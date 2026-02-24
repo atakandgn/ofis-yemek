@@ -2,7 +2,7 @@ import React, { useState, useEffect, useCallback } from 'react';
 import { useNavigate } from 'react-router-dom';
 import confetti from 'canvas-confetti';
 import { toast } from 'react-toastify';
-import { Order, OrderState, OrderItem, MenuItem, Settings } from '../types';
+import { OrderState, OrderItem } from '../types';
 import { orderService } from '../services/orderService';
 import { useAuth } from '../context/AuthContext';
 import OrderForm from '../components/OrderForm';
@@ -14,6 +14,7 @@ import ColorPicker from '../components/ColorPicker';
 import { API_BASE_URL } from '../constants';
 import FloatPayment from '../components/FloatPayment';
 import LiveChat from '../components/LiveChat';
+import { ChevronRight, LogOut, Settings, User } from 'lucide-react';
 
 const API_URL = API_BASE_URL;
 
@@ -316,18 +317,16 @@ const OrderPage: React.FC = () => {
             {user ? (
               <div className="flex items-center gap-2">
                 <div
-                  className="hidden md:flex items-center gap-2 text-sm font-medium text-slate-700 dark:text-zinc-300 bg-slate-100 dark:bg-zinc-700 px-3 py-2 rounded-xl transition-all cursor-pointer hover:bg-indigo-100 dark:hover:bg-indigo-900/30 hover:text-indigo-700 dark:hover:text-indigo-300"
+                  className="h-[44px] hidden md:flex items-center gap-2 text-sm font-medium text-slate-700 dark:text-zinc-300 bg-slate-100 dark:bg-zinc-700 px-3 py-2 rounded-xl transition-all cursor-pointer hover:bg-indigo-100 dark:hover:bg-indigo-900/30 hover:text-indigo-700 dark:hover:text-indigo-300"
                   onClick={() => navigate(user.role === 'admin' ? '/admin' : '/settings')}
                   title={user.role === 'admin' ? 'Admin Paneline Git' : 'Hesap Ayarları'}
                 >
-                  <span className="text-lg">👤</span>
+                  <User size={18} className="text-slate-500 dark:text-zinc-400" />
                   <span>{user.username}</span>
                   {user.role === 'admin' ? (
-                    <span className="text-xs text-indigo-500 dark:text-indigo-400 font-bold">⚙️</span>
+                    <Settings size={16} className="text-indigo-500 dark:text-indigo-400" />
                   ) : (
-                    <svg xmlns="http://www.w3.org/2000/svg" className="h-3.5 w-3.5 text-slate-400 dark:text-zinc-500" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2}>
-                      <path strokeLinecap="round" strokeLinejoin="round" d="M9 5l7 7-7 7" />
-                    </svg>
+                    <ChevronRight size={16} className="text-slate-400 dark:text-zinc-500" />
                   )}
                 </div>
                 <button
@@ -335,9 +334,7 @@ const OrderPage: React.FC = () => {
                   className="p-3 bg-slate-100 dark:bg-zinc-700 text-slate-600 dark:text-zinc-200 rounded-2xl hover:bg-rose-500 hover:text-white transition-all shadow-sm"
                   title="Çıkış Yap"
                 >
-                  <svg xmlns="http://www.w3.org/2000/svg" className="h-5 w-5" fill="none" viewBox="0 0 24 24" stroke="currentColor">
-                    <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M17 16l4-4m0 0l-4-4m4 4H7m6 4v1a3 3 0 01-3 3H6a3 3 0 01-3-3V7a3 3 0 013-3h4a3 3 0 013 3v1" />
-                  </svg>
+                  <LogOut size={20} />
                 </button>
               </div>
             ) : (
