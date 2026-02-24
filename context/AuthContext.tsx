@@ -1,0 +1,128 @@
+import React, { createContext, useContext, useState, useEffect, ReactNode } from 'react';
+import { User, AuthState } from '../types';
+import { API_BASE_URL } from '../constants';
+
+const API_URL = API_BASE_URL;
+
+interface AuthContextType extends AuthState {
+  login: (username: string, password: string) => Promise<void>;
+  register: (username: string, password: string) => Promise<string>;
+  logout: () => void;
+  updateProfile: (token: string, user: User) => void;
+}
+
+const AuthContext = createContext<AuthContextType | undefined>(undefined);
+
+export const useAuth = () => {
+  const context = useContext(AuthContext);
+  if (!context) {
+    throw new Error('useAuth must be used within AuthProvider');
+  }
+  return context;
+};
+
+export const AuthProvider: React.FC<{ children: ReactNode }> = ({ children }) => {
+  const [state, setState] = useState<AuthState>({
+    user: null,
+    token: localStorage.getItem('token'),
+    isAuthenticated: false,
+    loading: true
+  });
+
+  useEffect(() => {
+    const checkAuth = async () => {
+      const token = localStorage.getItem('token');
+      if (token) {
+        try {
+          const response = await fetch(`${API_URL}/auth/me`, {
+            headers: { Authorization: `Bearer ${token}` }
+          });
+
+          if (response.ok) {
+            const user = await response.json();
+            setState({
+              user,
+              token,
+              isAuthenticated: true,
+              loading: false
+            });
+          } else {
+            localStorage.removeItem('token');
+            setState({ user: null, token: null, isAuthenticated: false, loading: false });
+          }
+        } catch {
+          localStorage.removeItem('token');
+          setState({ user: null, token: null, isAuthenticated: false, loading: false });
+        }
+      } else {
+        setState(prev => ({ ...prev, loading: false }));
+      }
+    };
+
+    checkAuth();
+  }, []);
+
+  const login = async (username: string, password: string) => {
+    const response = await fetch(`${API_URL}/auth/login`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ username, password })
+    });
+
+    const data = await response.json();
+
+    if (!response.ok) {
+      throw new Error(data.error || 'Giriş başarısız');
+    }
+
+    localStorage.setItem('token', data.token);
+    setState({
+      user: data.user,
+      token: data.token,
+      isAuthenticated: true,
+      loading: false
+    });
+  };
+
+  const register = async (username: string, password: string): Promise<string> => {
+    const response = await fetch(`${API_URL}/auth/register`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ username, password })
+    });
+
+    const data = await response.json();
+
+    if (!response.ok) {
+      throw new Error(data.error || 'Kayıt başarısız');
+    }
+
+    return data.message;
+  };
+
+  const logout = () => {
+    localStorage.removeItem('token');
+    setState({
+      user: null,
+      token: null,
+      isAuthenticated: false,
+      loading: false
+    });
+  };
+
+  const updateProfile = (newToken: string, updatedUser: User) => {
+    localStorage.setItem('token', newToken);
+    setState({
+      user: updatedUser,
+      token: newToken,
+      isAuthenticated: true,
+      loading: false
+    });
+  };
+
+  return (
+    <AuthContext.Provider value={{ ...state, login, register, logout, updateProfile }}>
+      {children}
+    </AuthContext.Provider>
+  );
+};

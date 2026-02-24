@@ -1,0 +1,426 @@
+import React, { useState, useEffect, useCallback } from 'react';
+import { useNavigate } from 'react-router-dom';
+import confetti from 'canvas-confetti';
+import { toast } from 'react-toastify';
+import { Order, OrderState, OrderItem, MenuItem, Settings } from '../types';
+import { orderService } from '../services/orderService';
+import { useAuth } from '../context/AuthContext';
+import OrderForm from '../components/OrderForm';
+import Summary from '../components/Summary';
+import OrderList from '../components/OrderList';
+import CountdownTimer from '../components/CountdownTimer';
+import Leaderboard from '../components/Leaderboard';
+import ColorPicker from '../components/ColorPicker';
+import { API_BASE_URL } from '../constants';
+import FloatPayment from '../components/FloatPayment';
+import LiveChat from '../components/LiveChat';
+
+const API_URL = API_BASE_URL;
+
+const OrderPage: React.FC = () => {
+  const navigate = useNavigate();
+  const { user, token, logout } = useAuth();
+  const [chatMessages, setChatMessages] = useState<any[]>([]);
+
+  const [isDark, setIsDark] = useState(() => {
+    if (typeof window !== 'undefined') {
+      const saved = localStorage.getItem('theme');
+      if (saved === 'dark') return true;
+      if (saved === 'light') return false;
+      return window.matchMedia('(prefers-color-scheme: dark)').matches;
+    }
+    return false;
+  });
+
+  const [state, setState] = useState<OrderState>({
+    orders: [],
+    loading: true,
+    status: { message: '', type: 'none' },
+    menu: [],
+    settings: null
+  });
+
+  const [showLeaderboard, setShowLeaderboard] = useState(false);
+  const [orderingAllowed, setOrderingAllowed] = useState(true);
+  const [orderingMessage, setOrderingMessage] = useState('');
+
+  useEffect(() => {
+    const root = window.document.documentElement;
+    if (isDark) {
+      root.classList.add('dark');
+      localStorage.setItem('theme', 'dark');
+    } else {
+      root.classList.remove('dark');
+      localStorage.setItem('theme', 'light');
+    }
+  }, [isDark]);
+
+  const authHeaders = token ? {
+    'Authorization': `Bearer ${token}`,
+    'Content-Type': 'application/json'
+  } : { 'Content-Type': 'application/json' };
+
+  const checkOrderingStatus = useCallback(async () => {
+    try {
+      const res = await fetch(`${API_URL}/ordering-status`);
+      if (res.ok) {
+        const data = await res.json();
+        setOrderingAllowed(data.allowed);
+        setOrderingMessage(data.message);
+      }
+    } catch (error) {
+      console.error('Ordering status check failed:', error);
+    }
+  }, []);
+
+  const loadMenu = useCallback(async () => {
+    try {
+      const res = await fetch(`${API_URL}/menu`);
+      if (res.ok) {
+        const menu = await res.json();
+        setState(prev => ({ ...prev, menu }));
+      }
+    } catch (error) {
+      console.error('Menü yükleme hatası:', error);
+    }
+  }, []);
+
+  const loadSettings = useCallback(async () => {
+    try {
+      const res = await fetch(`${API_URL}/settings`);
+      if (res.ok) {
+        const settings = await res.json();
+        setState(prev => ({ ...prev, settings }));
+      }
+    } catch (error) {
+      console.error('Ayarlar yükleme hatası:', error);
+    }
+  }, []);
+
+  const loadOrders = useCallback(async () => {
+    setState(prev => ({ ...prev, loading: true }));
+    try {
+      const orders = await orderService.getOrders();
+      setState(prev => ({
+        ...prev,
+        orders,
+        loading: false
+      }));
+    } catch (error) {
+      setState(prev => ({
+        ...prev,
+        loading: false
+      }));
+      toast.error('Yükleme sırasında hata oluştu.');
+    }
+  }, []);
+
+  useEffect(() => {
+    loadOrders();
+    loadMenu();
+    loadSettings();
+    checkOrderingStatus();
+
+    // Her dakika sipariş durumunu kontrol et
+    const statusInterval = setInterval(checkOrderingStatus, 60000);
+
+    // SSE bağlantısı kur (token ile)
+    const sseUrl = token ? `${API_URL}/events?token=${token}` : `${API_URL}/events`;
+    const eventSource = new EventSource(sseUrl);
+
+    eventSource.onmessage = (event) => {
+      try {
+        const data = JSON.parse(event.data);
+
+        if (data.type === 'init') {
+          setState(prev => ({ ...prev, orders: data.orders, loading: false }));
+        } else if (data.type === 'orderSaved') {
+          setState(prev => ({ ...prev, orders: data.orders }));
+          toast.info('📢 Yeni sipariş geldi!', {
+            position: 'top-right',
+            autoClose: 3000
+          });
+        } else if (data.type === 'orderDeleted') {
+          setState(prev => ({ ...prev, orders: data.orders }));
+          toast.warning('📢 Bir sipariş silindi', {
+            position: 'top-right',
+            autoClose: 3000
+          });
+        } else if (data.type === 'menuUpdated' || data.type === 'settingsUpdated') {
+          loadMenu();
+          loadSettings();
+          checkOrderingStatus();
+        } else if (data.type === 'chatMessage') {
+          setChatMessages(prev => [...prev, data.chatMessage]);
+        } else if (data.type === 'chatMessageEdited') {
+          setChatMessages(prev => prev.map(m => m.id === data.chatMessage.id ? data.chatMessage : m));
+        }
+      } catch (error) {
+        console.error('SSE mesaj işleme hatası:', error);
+      }
+    };
+
+    eventSource.onerror = () => {
+      eventSource.close();
+    };
+
+    return () => {
+      eventSource.close();
+      clearInterval(statusInterval);
+    };
+  }, [loadOrders, loadMenu, loadSettings, checkOrderingStatus]);
+
+  const handleSave = async (name: string, choices: OrderItem[]) => {
+    if (!orderingAllowed) {
+      toast.error(orderingMessage || 'Şu anda sipariş verilemez.');
+      return;
+    }
+
+    setState(prev => ({ ...prev, loading: true }));
+    try {
+      const updatedOrders = await orderService.saveOrUpdateOrder(name, choices);
+
+      // Trigger confetti
+      const duration = 3000;
+      const animationEnd = Date.now() + duration;
+      const defaults = { startVelocity: 30, spread: 360, ticks: 60, zIndex: 0 };
+
+      const randomInRange = (min: number, max: number) => Math.random() * (max - min) + min;
+
+      const interval: any = setInterval(() => {
+        const timeLeft = animationEnd - Date.now();
+        if (timeLeft <= 0) return clearInterval(interval);
+
+        const particleCount = 50 * (timeLeft / duration);
+        confetti({ ...defaults, particleCount, origin: { x: randomInRange(0.1, 0.3), y: Math.random() - 0.2 } });
+        confetti({ ...defaults, particleCount, origin: { x: randomInRange(0.7, 0.9), y: Math.random() - 0.2 } });
+      }, 250);
+
+      setState(prev => ({ ...prev, orders: updatedOrders, loading: false }));
+
+      toast.success('Siparişiniz başarıyla alındı! Afiyet olsun! 🎉😋', {
+        position: 'top-center',
+        autoClose: 4000,
+        theme: isDark ? 'dark' : 'light'
+      });
+    } catch (error: any) {
+      setState(prev => ({ ...prev, loading: false }));
+      toast.error(error.message || 'Bir sorun oluştu.', {
+        position: 'top-center',
+        theme: isDark ? 'dark' : 'light'
+      });
+    }
+  };
+
+  const handleDelete = async (name: string) => {
+    setState(prev => ({ ...prev, loading: true }));
+    try {
+      const updatedOrders = await orderService.deleteOrder(name);
+      setState(prev => ({ ...prev, orders: updatedOrders, loading: false }));
+      toast.success('Kayıt başarıyla silindi.', {
+        position: 'top-center',
+        theme: isDark ? 'dark' : 'light'
+      });
+    } catch (error) {
+      setState(prev => ({ ...prev, loading: false }));
+      toast.error('Silme hatası.', {
+        position: 'top-center',
+        theme: isDark ? 'dark' : 'light'
+      });
+    }
+  };
+
+  const toggleTheme = () => setIsDark(!isDark);
+
+  return (
+    <div className="min-h-screen transition-colors duration-300 bg-slate-50 dark:bg-zinc-900">
+      {/* Header */}
+      <header className="bg-white/80 dark:bg-zinc-800/90 backdrop-blur-md border-b border-indigo-50 dark:border-zinc-700 sticky top-0 z-50 px-6 py-4 mb-10 shadow-sm transition-colors duration-300">
+        <div className="max-w-7xl mx-auto flex items-center justify-between">
+          <div className="flex flex-col md:flex-row md:items-center gap-2 md:gap-4">
+            <div className="flex items-center gap-3">
+              <div className="w-12 h-12 bg-gradient-to-br from-indigo-600 to-violet-600 rounded-2xl flex items-center justify-center text-white shadow-lg shadow-indigo-200 dark:shadow-none">
+                <svg xmlns="http://www.w3.org/2000/svg" className="h-7 w-7" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+                  <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M12 6.253v13m0-13C10.832 5.477 9.246 5 7.5 5S4.168 5.477 3 6.253v13C4.168 18.477 5.754 18 7.5 18s3.332.477 4.5 1.253m0-13C13.168 5.477 14.754 5 16.5 5s3.332.477 4.5 1.253v13C19.832 18.477 18.246 18 16.5 18c-1.746 0-3.332.477-4.5 1.253" />
+                </svg>
+              </div>
+              <div>
+                <h1 className="text-2xl font-extrabold text-slate-900 dark:text-white tracking-tight leading-none">ETE <span className="text-indigo-600">Foody Office</span></h1>
+                <p className="text-xs font-semibold text-slate-400 mt-1 uppercase tracking-wider">Yemek Sipariş Paneli</p>
+              </div>
+            </div>
+
+            <div className="hidden md:block h-8 w-[1px] bg-slate-200 dark:bg-zinc-700 mx-2"></div>
+
+            {!orderingAllowed && orderingMessage && (
+              <div className="flex items-center gap-2 text-sm font-medium text-rose-700 dark:text-rose-400 bg-rose-50 dark:bg-rose-900/20 border border-rose-100 dark:border-rose-900/30 px-4 py-1.5 rounded-full">
+                <span className="text-lg">⏰</span>
+                {orderingMessage}
+              </div>
+            )}
+
+            {orderingAllowed && (
+              <div className="flex items-center gap-2 text-sm font-medium text-amber-700 dark:text-amber-400 bg-amber-50 dark:bg-amber-900/20 border border-amber-100 dark:border-amber-900/30 px-4 py-1.5 rounded-full animate-fade-in-up">
+                <span className="relative flex h-2 w-2">
+                  <span className="animate-ping absolute inline-flex h-full w-full rounded-full bg-amber-400 opacity-75"></span>
+                  <span className="relative inline-flex rounded-full h-2 w-2 bg-amber-500"></span>
+                </span>
+                Lütfen herkes sadece kendi seçimini yapsın.
+              </div>
+            )}
+          </div>
+
+          <div className="flex items-center gap-3">
+            {state.loading && (
+              <div className="hidden sm:flex items-center gap-2 text-indigo-600 dark:text-indigo-400 text-sm font-bold bg-indigo-50 dark:bg-indigo-900/20 px-3 py-1.5 rounded-lg animate-pulse">
+                İşleniyor...
+              </div>
+            )}
+
+            {/* Leaderboard Toggle */}
+            <button
+              onClick={() => setShowLeaderboard(!showLeaderboard)}
+              className={`p-3 rounded-2xl transition-all shadow-sm ${showLeaderboard
+                ? 'bg-indigo-600 text-white'
+                : 'bg-slate-100 dark:bg-zinc-700 text-slate-600 dark:text-zinc-200 hover:bg-indigo-600 hover:text-white dark:hover:bg-indigo-600'
+                }`}
+              title="Liderlik Tablosu"
+            >
+              🏆
+            </button>
+
+            {/* Color Picker */}
+            <ColorPicker />
+
+            {/* Theme Toggle */}
+            <button
+              onClick={toggleTheme}
+              className="p-3 bg-slate-100 dark:bg-zinc-700 text-slate-600 dark:text-zinc-200 rounded-2xl hover:bg-indigo-600 hover:text-white dark:hover:bg-indigo-600 transition-all shadow-sm group"
+              title={isDark ? "Aydınlık Moda Geç" : "Karanlık Moda Geç"}
+            >
+              {isDark ? (
+                <svg xmlns="http://www.w3.org/2000/svg" className="h-5 w-5 transition-transform group-hover:rotate-45" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={2} strokeLinecap="round" strokeLinejoin="round">
+                  <circle cx="12" cy="12" r="4" />
+                  <path d="M12 2v2M12 20v2M4.93 4.93l1.41 1.41M17.66 17.66l1.41 1.41M2 12h2M20 12h2M6.34 17.66l-1.41 1.41M19.07 4.93l-1.41 1.41" />
+                </svg>
+              ) : (
+                <svg xmlns="http://www.w3.org/2000/svg" className="h-5 w-5 transition-transform group-hover:-rotate-12" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={2} strokeLinecap="round" strokeLinejoin="round">
+                  <path d="M21 12.79A9 9 0 1111.21 3a7 7 0 009.79 9.79z" />
+                </svg>
+              )}
+            </button>
+
+            {/* User Menu */}
+            {user ? (
+              <div className="flex items-center gap-2">
+                <div
+                  className="hidden md:flex items-center gap-2 text-sm font-medium text-slate-700 dark:text-zinc-300 bg-slate-100 dark:bg-zinc-700 px-3 py-2 rounded-xl transition-all cursor-pointer hover:bg-indigo-100 dark:hover:bg-indigo-900/30 hover:text-indigo-700 dark:hover:text-indigo-300"
+                  onClick={() => navigate(user.role === 'admin' ? '/admin' : '/settings')}
+                  title={user.role === 'admin' ? 'Admin Paneline Git' : 'Hesap Ayarları'}
+                >
+                  <span className="text-lg">👤</span>
+                  <span>{user.username}</span>
+                  {user.role === 'admin' ? (
+                    <span className="text-xs text-indigo-500 dark:text-indigo-400 font-bold">⚙️</span>
+                  ) : (
+                    <svg xmlns="http://www.w3.org/2000/svg" className="h-3.5 w-3.5 text-slate-400 dark:text-zinc-500" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2}>
+                      <path strokeLinecap="round" strokeLinejoin="round" d="M9 5l7 7-7 7" />
+                    </svg>
+                  )}
+                </div>
+                <button
+                  onClick={logout}
+                  className="p-3 bg-slate-100 dark:bg-zinc-700 text-slate-600 dark:text-zinc-200 rounded-2xl hover:bg-rose-500 hover:text-white transition-all shadow-sm"
+                  title="Çıkış Yap"
+                >
+                  <svg xmlns="http://www.w3.org/2000/svg" className="h-5 w-5" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+                    <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M17 16l4-4m0 0l-4-4m4 4H7m6 4v1a3 3 0 01-3 3H6a3 3 0 01-3-3V7a3 3 0 013-3h4a3 3 0 013 3v1" />
+                  </svg>
+                </button>
+              </div>
+            ) : (
+              <button
+                onClick={() => navigate('/login')}
+                className="px-4 py-2 bg-indigo-600 text-white rounded-xl font-bold hover:bg-indigo-700 transition-colors shadow-sm"
+              >
+                Giriş Yap
+              </button>
+            )}
+          </div>
+        </div>
+      </header>
+
+      <main className="max-w-7xl mx-auto px-6">
+        {/* Countdown Timer */}
+        {state.settings?.orderDayMode === 'lastWeekday' && (
+          <div className="mb-8">
+            <CountdownTimer />
+          </div>
+        )}
+
+        {/* Leaderboard Modal */}
+        {showLeaderboard && (
+          <div className="mb-8 animate-fade-in-up">
+            <Leaderboard onClose={() => setShowLeaderboard(false)} />
+          </div>
+        )}
+
+        <div className="grid grid-cols-1 lg:grid-cols-12 gap-10 pb-20">
+          <div className="lg:col-span-5 space-y-8 animate-fade-in-up" style={{ animationDelay: '0.1s' }}>
+            <OrderForm
+              onSave={handleSave}
+              onRefresh={loadOrders}
+              isSubmitting={state.loading}
+              menu={state.menu}
+              orderingAllowed={orderingAllowed}
+              settings={state.settings}
+              onCountdownEnd={checkOrderingStatus}
+            />
+            <Summary orders={state.orders} menu={state.menu} />
+          </div>
+
+          <div className="lg:col-span-7 animate-fade-in-up" style={{ animationDelay: '0.2s' }}>
+            <div className="flex items-center justify-between mb-6">
+              <div>
+                <h2 className="text-2xl font-bold text-slate-800 dark:text-slate-100">Aktif Siparişler</h2>
+                <p className="text-sm text-slate-500 dark:text-slate-400 font-medium">Toplam {state.orders.length} kişi katıldı</p>
+              </div>
+              <button
+                onClick={loadOrders}
+                className="p-3 text-slate-400 dark:text-slate-500 hover:text-indigo-600 dark:hover:text-indigo-400 hover:bg-indigo-50 dark:hover:bg-indigo-900/20 rounded-xl transition-all"
+                title="Listeyi Yenile"
+              >
+                <svg xmlns="http://www.w3.org/2000/svg" className="h-6 w-6" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+                  <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M4 4v5h.582m15.356 2A8.001 8.001 0 004.582 9m0 0H9m11 11v-5h-.581m0 0a8.003 8.003 0 01-15.357-2m15.357 2H15" />
+                </svg>
+              </button>
+            </div>
+            <OrderList
+              orders={state.orders}
+              onDelete={handleDelete}
+              menu={state.menu}
+              currentUser={user?.username}
+              isAdmin={user?.role === 'admin'}
+              orderingAllowed={orderingAllowed}
+            />
+          </div>
+        </div>
+      </main>
+
+      {/* Float Payment Button */}
+      <FloatPayment
+        orders={state.orders}
+        menu={state.menu}
+        currentUser={user?.username}
+      />
+      {/* Live Chat */}
+      <LiveChat sseMessages={chatMessages} />
+
+      <footer className="py-8 text-center text-slate-400 dark:text-slate-600 text-sm font-medium border-t border-slate-100 dark:border-slate-900 transition-colors duration-300">
+        &copy; 2026 ETE Foody Office &bull; Ekip Yemek Siparişi
+      </footer>
+    </div>
+  );
+};
+
+export default OrderPage;

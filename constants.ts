@@ -1,0 +1,13 @@
+
+export const API_BASE_URL = 'http://10.3.0.208:3001/api';
+
+export const MENU_OPTIONS = [
+  "1 tavuk döner",
+  "1.5 tavuk döner",
+  "1 et döner",
+  "1.5 et döner",
+  "ayran",
+  "kola"
+] as const;
+
+export type MenuOption = typeof MENU_OPTIONS[number];

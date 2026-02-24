@@ -1,0 +1,67 @@
+
+export interface OrderItem {
+  item: string;
+  quantity: number;
+  price?: number;
+}
+
+export interface Order {
+  userId: number;
+  name: string;
+  choices: OrderItem[];
+  totalPrice: number;
+  createdAt: string;
+  updatedAt: string;
+}
+
+export interface User {
+  id: number;
+  username: string;
+  role: 'admin' | 'user';
+  stats: {
+    totalOrders: number;
+    totalSpent: number;
+  };
+}
+
+export interface MenuItem {
+  id: number;
+  name: string;
+  price: number;
+  active: boolean;
+}
+
+export interface Settings {
+  orderStartTime: string;
+  orderEndTime: string;
+  isOrderingEnabled: boolean;
+  orderDayMode: 'lastWeekday' | 'always';
+  nextOrderDate?: string;
+  orderStatus?: {
+    allowed: boolean;
+    reason?: string;
+    nextOrderDate?: string;
+  };
+}
+
+export interface LeaderboardEntry {
+  username: string;
+  totalOrders: number;
+  totalSpent: number;
+  score: number;
+}
+
+export interface OrderState {
+  orders: Order[];
+  menu: MenuItem[];
+  settings: Settings | null;
+  loading: boolean;
+  status: { message: string; type: 'none' | 'success' | 'error' };
+}
+
+export interface AuthState {
+  user: User | null;
+  token: string | null;
+  isAuthenticated: boolean;
+  loading: boolean;
+}

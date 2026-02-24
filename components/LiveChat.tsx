@@ -1,0 +1,457 @@
+
+import React, { useState, useEffect, useRef, useCallback } from 'react';
+import { useAuth } from '../context/AuthContext';
+import { API_BASE_URL } from '../constants';
+
+const API_URL = API_BASE_URL;
+
+interface ChatMessage {
+    id: number;
+    userId: number;
+    username: string;
+    message: string;
+    createdAt: string;
+    isEdited?: number;
+}
+
+interface LiveChatProps {
+    sseMessages?: ChatMessage[];
+}
+
+const LiveChat: React.FC<LiveChatProps> = ({ sseMessages = [] }) => {
+    const { user, token } = useAuth();
+    const [isOpen, setIsOpen] = useState(false);
+    const [messages, setMessages] = useState<ChatMessage[]>([]);
+    const [newMessage, setNewMessage] = useState('');
+    const [sending, setSending] = useState(false);
+    const [unreadCount, setUnreadCount] = useState(0);
+    const messagesEndRef = useRef<HTMLDivElement>(null);
+    const chatContainerRef = useRef<HTMLDivElement>(null);
+    const panelRef = useRef<HTMLDivElement>(null);
+    const buttonRef = useRef<HTMLButtonElement>(null);
+    const inputRef = useRef<HTMLInputElement>(null);
+    const editInputRef = useRef<HTMLInputElement>(null);
+
+    const [editingId, setEditingId] = useState<number | null>(null);
+    const [editValue, setEditValue] = useState('');
+    const [currentTime, setCurrentTime] = useState(new Date());
+
+    // Periyodik zaman güncellemesi (1 dakikalık düzenleme süresini canlı takip etmek için)
+    useEffect(() => {
+        const timer = setInterval(() => setCurrentTime(new Date()), 10000); // 10 saniyede bir
+        return () => clearInterval(timer);
+    }, []);
+
+    // Mesajları yükle
+    const loadMessages = useCallback(async () => {
+        try {
+            const res = await fetch(`${API_URL}/chat?limit=50`, {
+                headers: { 'Authorization': `Bearer ${token}` }
+            });
+            if (res.ok) {
+                const data = await res.json();
+                setMessages(data);
+            }
+        } catch (error) {
+            console.error('Chat mesajları yüklenemedi:', error);
+        }
+    }, [token]);
+
+    // Panel açıldığında mesajları yükle
+    useEffect(() => {
+        if (isOpen) {
+            loadMessages();
+            setUnreadCount(0);
+            setTimeout(() => inputRef.current?.focus(), 300);
+        }
+    }, [isOpen, loadMessages]);
+
+    // SSE'den gelen mesajları dinle
+    useEffect(() => {
+        if (sseMessages.length > 0) {
+            const latestMsg = sseMessages[sseMessages.length - 1];
+            setMessages(prev => {
+                const exists = prev.find(m => m.id === latestMsg.id);
+                if (exists) {
+                    // Var olan mesaj güncellendi (düzenleme)
+                    return prev.map(m =>
+                        m.id === latestMsg.id ? { ...m, ...latestMsg } : m
+                    );
+                }
+                // Yeni mesaj
+                if (!isOpen) {
+                    setUnreadCount(c => c + 1);
+                }
+                return [...prev, latestMsg];
+            });
+        }
+    }, [sseMessages, isOpen]);
+
+    // Otomatik scroll
+    useEffect(() => {
+        messagesEndRef.current?.scrollIntoView({ behavior: 'smooth' });
+    }, [messages]);
+
+    // Dışarı tıklama
+    useEffect(() => {
+        const handleClickOutside = (e: MouseEvent) => {
+            if (
+                panelRef.current && !panelRef.current.contains(e.target as Node) &&
+                buttonRef.current && !buttonRef.current.contains(e.target as Node)
+            ) {
+                setIsOpen(false);
+            }
+        };
+        if (isOpen) {
+            document.addEventListener('mousedown', handleClickOutside);
+        }
+        return () => document.removeEventListener('mousedown', handleClickOutside);
+    }, [isOpen]);
+
+    // Mesaj gönder
+    const handleSend = async (e: React.FormEvent) => {
+        e.preventDefault();
+        if (!newMessage.trim() || sending) return;
+
+        setSending(true);
+        try {
+            const res = await fetch(`${API_URL}/chat`, {
+                method: 'POST',
+                headers: {
+                    'Content-Type': 'application/json',
+                    'Authorization': `Bearer ${token}`
+                },
+                body: JSON.stringify({ message: newMessage.trim() })
+            });
+            if (res.ok) {
+                setNewMessage('');
+                inputRef.current?.focus();
+            }
+        } catch (error) {
+            console.error('Mesaj gönderilemedi:', error);
+        } finally {
+            setSending(false);
+        }
+    };
+
+    // Mesaj düzenle
+    const handleUpdate = async (e: React.FormEvent) => {
+        e.preventDefault();
+        if (!editingId || !editValue.trim() || sending) return;
+
+        setSending(true);
+        try {
+            const res = await fetch(`${API_URL}/chat/${editingId}`, {
+                method: 'PUT',
+                headers: {
+                    'Content-Type': 'application/json',
+                    'Authorization': `Bearer ${token}`
+                },
+                body: JSON.stringify({ message: editValue.trim() })
+            });
+
+            if (res.ok) {
+                // Local state'i anında güncelle (F5 gerektirmeden)
+                setMessages(prev =>
+                    prev.map(m =>
+                        m.id === editingId
+                            ? { ...m, message: editValue.trim(), isEdited: 1 }
+                            : m
+                    )
+                );
+                setEditingId(null);
+                setEditValue('');
+            } else {
+                const data = await res.json();
+                alert(data.error || 'Mesaj güncellenemedi');
+                setEditingId(null);
+            }
+        } catch (error) {
+            console.error('Mesaj güncellenemedi:', error);
+        } finally {
+            setSending(false);
+        }
+    };
+
+    const startEditing = (msg: ChatMessage) => {
+        setEditingId(msg.id);
+        setEditValue(msg.message);
+        setTimeout(() => editInputRef.current?.focus(), 100);
+    };
+
+    // Zaman formatla
+    const formatTime = (dateStr: string) => {
+        const date = new Date(dateStr);
+        return date.toLocaleTimeString('tr-TR', { hour: '2-digit', minute: '2-digit' });
+    };
+
+    // Tarih formatla
+    const formatDate = (dateStr: string) => {
+        const date = new Date(dateStr);
+        const today = new Date();
+        const diffTime = Math.abs(today.getTime() - date.getTime());
+        const diffDays = Math.floor(diffTime / (1000 * 60 * 60 * 24));
+
+        if (date.toDateString() === today.toDateString()) return 'Bugün';
+
+        const yesterday = new Date(today);
+        yesterday.setDate(yesterday.getDate() - 1);
+        if (date.toDateString() === yesterday.toDateString()) return 'Dün';
+
+        if (diffDays < 7) {
+            return `${diffDays} gün önce`;
+        }
+
+        return date.toLocaleDateString('tr-TR', { day: 'numeric', month: 'long', year: 'numeric' });
+    };
+
+    // Mesajları tarihe göre grupla
+    const groupedMessages = messages.reduce((groups, msg) => {
+        const date = formatDate(msg.createdAt);
+        if (!groups[date]) groups[date] = [];
+        groups[date].push(msg);
+        return groups;
+    }, {} as Record<string, ChatMessage[]>);
+
+    // Kullanıcı rengi — username'e göre sabit renk
+    const getUserColor = (username: string) => {
+        let hash = 0;
+        for (let i = 0; i < username.length; i++) {
+            hash = username.charCodeAt(i) + ((hash << 5) - hash);
+        }
+        const colors = [
+            'text-indigo-600 dark:text-indigo-400',
+            'text-violet-600 dark:text-violet-400',
+            'text-rose-600 dark:text-rose-400',
+            'text-emerald-600 dark:text-emerald-400',
+            'text-amber-600 dark:text-amber-400',
+            'text-cyan-600 dark:text-cyan-400',
+            'text-pink-600 dark:text-pink-400',
+            'text-teal-600 dark:text-teal-400',
+        ];
+        return colors[Math.abs(hash) % colors.length];
+    };
+
+    const getUserBg = (username: string) => {
+        let hash = 0;
+        for (let i = 0; i < username.length; i++) {
+            hash = username.charCodeAt(i) + ((hash << 5) - hash);
+        }
+        const colors = [
+            'bg-indigo-600', 'bg-violet-600', 'bg-rose-600', 'bg-emerald-600',
+            'bg-amber-600', 'bg-cyan-600', 'bg-pink-600', 'bg-teal-600',
+        ];
+        return colors[Math.abs(hash) % colors.length];
+    };
+
+    return (
+        <>
+            {/* Backdrop */}
+            {isOpen && (
+                <div
+                    className="fixed inset-0 bg-black/30 backdrop-blur-sm z-[996] animate-backdrop-fade"
+                    onClick={() => setIsOpen(false)}
+                />
+            )}
+
+            {/* Float Chat Button */}
+            <button
+                ref={buttonRef}
+                onClick={() => setIsOpen(!isOpen)}
+                className={`fixed bottom-6 right-6 z-[1000] w-14 h-14 rounded-2xl shadow-2xl flex items-center justify-center transition-all duration-300 group ${isOpen
+                    ? 'bg-rose-500 hover:bg-rose-600 scale-95'
+                    : 'bg-gradient-to-br from-emerald-500 to-teal-600 hover:from-emerald-600 hover:to-teal-700 hover:scale-110 hover:shadow-emerald-300/50 dark:hover:shadow-emerald-900/50'
+                    }`}
+                title="Sohbet"
+            >
+                {isOpen ? (
+                    <svg xmlns="http://www.w3.org/2000/svg" className="h-6 w-6 text-white" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2.5}>
+                        <path strokeLinecap="round" strokeLinejoin="round" d="M6 18L18 6M6 6l12 12" />
+                    </svg>
+                ) : (
+                    <svg xmlns="http://www.w3.org/2000/svg" className="h-6 w-6 text-white group-hover:scale-110 transition-transform" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2}>
+                        <path strokeLinecap="round" strokeLinejoin="round" d="M8 12h.01M12 12h.01M16 12h.01M21 12c0 4.418-4.03 8-9 8a9.863 9.863 0 01-4.255-.949L3 20l1.395-3.72C3.512 15.042 3 13.574 3 12c0-4.418 4.03-8 9-8s9 3.582 9 8z" />
+                    </svg>
+                )}
+                {/* Unread Badge */}
+                {!isOpen && unreadCount > 0 && (
+                    <span className="absolute -top-1 -right-1 min-w-[20px] h-5 bg-rose-500 text-white text-[10px] font-extrabold rounded-full flex items-center justify-center px-1 animate-scale-in shadow-lg">
+                        {unreadCount > 9 ? '9+' : unreadCount}
+                    </span>
+                )}
+            </button>
+
+            {/* Chat Panel */}
+            {isOpen && (
+                <div
+                    ref={panelRef}
+                    className="fixed bottom-[88px] right-6 z-[997] w-[420px] h-[600px] bg-white dark:bg-zinc-800 rounded-3xl shadow-2xl shadow-slate-300/50 dark:shadow-none border border-slate-100 dark:border-zinc-700 animate-payment-slide-up transition-colors duration-300 flex flex-col overflow-hidden"
+                >
+                    {/* Chat Header */}
+                    <div className="px-5 py-4 bg-gradient-to-br from-emerald-500 to-teal-600 relative overflow-hidden flex-shrink-0">
+                        <div className="absolute top-0 right-0 -mr-6 -mt-6 w-20 h-20 bg-white/10 rounded-full blur-2xl" />
+                        <div className="relative flex items-center gap-3">
+                            <div className="w-9 h-9 bg-white/20 rounded-xl flex items-center justify-center backdrop-blur-sm">
+                                <svg xmlns="http://www.w3.org/2000/svg" className="h-5 w-5 text-white" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2}>
+                                    <path strokeLinecap="round" strokeLinejoin="round" d="M17 8h2a2 2 0 012 2v6a2 2 0 01-2 2h-2v4l-4-4H9a1.994 1.994 0 01-1.414-.586m0 0L11 14h4a2 2 0 002-2V6a2 2 0 00-2-2H5a2 2 0 00-2 2v6a2 2 0 002 2h2v4l.586-.586z" />
+                                </svg>
+                            </div>
+                            <div>
+                                <h3 className="text-base font-extrabold text-white leading-none">Ofis Sohbet</h3>
+                                <p className="text-[11px] text-emerald-100 font-medium mt-0.5">
+                                    {messages.length} mesaj
+                                </p>
+                            </div>
+                        </div>
+                    </div>
+
+                    {/* Messages */}
+                    <div
+                        ref={chatContainerRef}
+                        className="flex-1 overflow-y-auto px-4 py-3 space-y-1 scroll-smooth"
+                        style={{ scrollbarWidth: 'thin' }}
+                    >
+                        {messages.length === 0 ? (
+                            <div className="flex flex-col items-center justify-center h-full text-center">
+                                <div className="w-16 h-16 bg-slate-100 dark:bg-zinc-700 rounded-2xl flex items-center justify-center mb-3">
+                                    <svg xmlns="http://www.w3.org/2000/svg" className="h-8 w-8 text-slate-300 dark:text-zinc-500" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={1.5}>
+                                        <path strokeLinecap="round" strokeLinejoin="round" d="M8 12h.01M12 12h.01M16 12h.01M21 12c0 4.418-4.03 8-9 8a9.863 9.863 0 01-4.255-.949L3 20l1.395-3.72C3.512 15.042 3 13.574 3 12c0-4.418 4.03-8 9-8s9 3.582 9 8z" />
+                                    </svg>
+                                </div>
+                                <p className="text-slate-400 dark:text-zinc-500 text-sm font-medium">Henüz mesaj yok</p>
+                                <p className="text-slate-300 dark:text-zinc-600 text-xs mt-1">Sohbeti başlatan ilk siz olun! 🎉</p>
+                            </div>
+                        ) : (
+                            (Object.entries(groupedMessages) as [string, ChatMessage[]][]).map(([date, msgs]) => (
+                                <div key={date}>
+                                    {/* Date Separator */}
+                                    <div className="flex items-center justify-center my-6 relative">
+                                        <div className="absolute inset-0 flex items-center">
+                                            <div className="w-full border-t border-slate-100 dark:border-zinc-700"></div>
+                                        </div>
+                                        <span className="relative px-3 py-1 bg-slate-50 dark:bg-zinc-800 text-[10px] font-bold text-slate-400 dark:text-zinc-500 uppercase tracking-widest rounded-full border border-slate-100 dark:border-zinc-700 shadow-sm">
+                                            {date}
+                                        </span>
+                                    </div>
+
+                                    {msgs.map((msg, idx) => {
+                                        const isMe = msg.userId === user?.id;
+                                        const prevMsg = idx > 0 ? msgs[idx - 1] : null;
+                                        const showName = !prevMsg || prevMsg.userId !== msg.userId;
+
+                                        return (
+                                            <div
+                                                key={msg.id}
+                                                className={`flex ${isMe ? 'justify-end' : 'justify-start'} ${showName ? 'mt-3' : 'mt-0.5'}`}
+                                            >
+                                                <div className={`max-w-[80%] ${isMe ? 'items-end' : 'items-start'} group/msg relative`}>
+                                                    {/* Username */}
+                                                    {!isMe && showName && (
+                                                        <div className="flex items-center gap-1.5 mb-1 ml-1">
+                                                            <div className={`w-5 h-5 rounded-md ${getUserBg(msg.username)} flex items-center justify-center`}>
+                                                                <span className="text-[9px] font-bold text-white uppercase">
+                                                                    {msg.username.charAt(0)}
+                                                                </span>
+                                                            </div>
+                                                            <span className={`text-[11px] font-bold ${getUserColor(msg.username)}`}>
+                                                                {msg.username}
+                                                            </span>
+                                                        </div>
+                                                    )}
+                                                    {/* Edit Button - Reactive logic using currentTime */}
+                                                    {isMe && !editingId && (currentTime.getTime() - new Date(msg.createdAt).getTime() < 60000) && (
+                                                        <button
+                                                            onClick={() => startEditing(msg)}
+                                                            type="button"
+                                                            className="absolute -left-8 top-1/2 -translate-y-1/2 p-1.5 text-slate-400 hover:text-indigo-500 opacity-0 group-hover/msg:opacity-100 transition-all rounded-lg hover:bg-slate-100 dark:hover:bg-zinc-700"
+                                                            title="Düzenle"
+                                                        >
+                                                            <svg xmlns="http://www.w3.org/2000/svg" className="h-4 w-4" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2}>
+                                                                <path strokeLinecap="round" strokeLinejoin="round" d="M15.232 5.232l3.536 3.536m-2.036-5.036a2.5 2.5 0 113.536 3.536L6.5 21.036H3v-3.572L16.732 3.732z" />
+                                                            </svg>
+                                                        </button>
+                                                    )}
+
+                                                    {/* Bubble or Edit Input */}
+                                                    {editingId === msg.id ? (
+                                                        <form onSubmit={handleUpdate} className="min-w-[200px]">
+                                                            <input
+                                                                ref={editInputRef}
+                                                                type="text"
+                                                                value={editValue}
+                                                                onChange={(e) => setEditValue(e.target.value)}
+                                                                className="w-full px-3 py-1.5 bg-white dark:bg-zinc-800 border-2 border-indigo-500 rounded-xl text-sm focus:outline-none shadow-lg dark:text-white"
+                                                                onKeyDown={(e) => {
+                                                                    if (e.key === 'Escape') setEditingId(null);
+                                                                }}
+                                                            />
+                                                            <div className="flex justify-end gap-2 mt-1 px-1">
+                                                                <button type="button" onClick={() => setEditingId(null)} className="text-[10px] font-bold text-slate-400 hover:text-slate-600">İptal (Esc)</button>
+                                                                <button type="submit" className="text-[10px] font-bold text-indigo-500 hover:text-indigo-600">Kaydet (Enter)</button>
+                                                            </div>
+                                                        </form>
+                                                    ) : (
+                                                        <div
+                                                            className={`px-3.5 py-2 rounded-2xl text-sm leading-relaxed break-words shadow-sm relative ${isMe
+                                                                ? 'bg-gradient-to-br from-indigo-500 to-violet-500 text-white rounded-br-md shadow-indigo-200/50 dark:shadow-none'
+                                                                : 'bg-slate-100 dark:bg-zinc-700 text-slate-800 dark:text-zinc-200 rounded-bl-md shadow-slate-100 dark:shadow-none'
+                                                                }`}
+                                                        >
+                                                            <p>{msg.message}</p>
+                                                            <div className="flex items-center justify-end gap-1.5 mt-1 border-t border-black/5 dark:border-white/5 pt-1">
+                                                                {msg.isEdited === 1 && (
+                                                                    <span className={`text-[8px] font-bold px-1.5 py-0.5 rounded-md ${isMe ? 'bg-white/20 text-indigo-50' : 'bg-slate-200 dark:bg-zinc-600 text-slate-500 dark:text-zinc-400'}`}>DÜZENLENDİ</span>
+                                                                )}
+                                                                <p className={`text-[9px] font-medium ${isMe ? 'text-indigo-100' : 'text-slate-400 dark:text-zinc-500'}`}>
+                                                                    {formatTime(msg.createdAt)}
+                                                                </p>
+                                                            </div>
+                                                        </div>
+                                                    )}
+                                                </div>
+                                            </div>
+                                        );
+                                    })}
+                                </div>
+                            ))
+                        )}
+                        <div ref={messagesEndRef} />
+                    </div>
+
+                    {/* Input */}
+                    <form onSubmit={handleSend} className="px-4 py-3 border-t border-slate-100 dark:border-zinc-700 bg-white dark:bg-zinc-800 flex-shrink-0">
+                        <div className="flex items-center gap-2">
+                            <input
+                                ref={inputRef}
+                                type="text"
+                                value={newMessage}
+                                onChange={(e) => setNewMessage(e.target.value)}
+                                placeholder="Mesajınızı yazın..."
+                                maxLength={500}
+                                className="flex-1 px-4 py-2.5 bg-slate-50 dark:bg-zinc-700 border border-slate-200 dark:border-zinc-600 rounded-xl text-sm text-slate-800 dark:text-white font-medium focus:outline-none focus:ring-2 focus:ring-emerald-500/50 focus:border-emerald-500 transition-all placeholder:text-slate-400 dark:placeholder:text-zinc-500"
+                            />
+                            <button
+                                type="submit"
+                                disabled={!newMessage.trim() || sending}
+                                className="w-10 h-10 bg-gradient-to-br from-emerald-500 to-teal-600 text-white rounded-xl flex items-center justify-center hover:from-emerald-600 hover:to-teal-700 transition-all disabled:opacity-40 disabled:cursor-not-allowed flex-shrink-0 shadow-sm"
+                            >
+                                {sending ? (
+                                    <svg className="animate-spin h-4 w-4" viewBox="0 0 24 24">
+                                        <circle className="opacity-25" cx="12" cy="12" r="10" stroke="currentColor" strokeWidth="4" fill="none" />
+                                        <path className="opacity-75" fill="currentColor" d="M4 12a8 8 0 018-8V0C5.373 0 0 5.373 0 12h4z" />
+                                    </svg>
+                                ) : (
+                                    <svg xmlns="http://www.w3.org/2000/svg" className="h-5 w-5" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2}>
+                                        <path strokeLinecap="round" strokeLinejoin="round" d="M12 19l9 2-9-18-9 18 9-2zm0 0v-8" />
+                                    </svg>
+                                )}
+                            </button>
+                        </div>
+                    </form>
+                </div>
+            )}
+        </>
+    );
+};
+
+export default LiveChat;
