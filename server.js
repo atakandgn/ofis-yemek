@@ -813,7 +813,7 @@ app.get('/api/admin/order-history', authMiddleware, adminMiddleware, (req, res) 
 app.get('/api/chat', authMiddleware, (req, res) => {
   const limit = parseInt(req.query.limit) || 50;
   const messages = db.prepare(`
-    SELECT id, user_id, username, message, created_at 
+    SELECT id, user_id, username, message, created_at, is_edited
     FROM chat_messages 
     ORDER BY id DESC 
     LIMIT ?
@@ -824,7 +824,8 @@ app.get('/api/chat', authMiddleware, (req, res) => {
     userId: m.user_id,
     username: m.username,
     message: m.message,
-    createdAt: m.created_at
+    createdAt: m.created_at,
+    isEdited: m.is_edited
   })));
 });
 
@@ -858,29 +859,41 @@ app.put('/api/chat/:id', authMiddleware, (req, res) => {
   const { id } = req.params;
   const { message } = req.body;
 
+  // 1. Girdi kontrolü
   if (!message || message.trim().length === 0) {
     return res.status(400).json({ error: 'Mesaj boş olamaz' });
   }
 
+  // 2. Mesajı veritabanından bul
   const chatMsg = db.prepare('SELECT * FROM chat_messages WHERE id = ?').get(id);
-
   if (!chatMsg) {
     return res.status(404).json({ error: 'Mesaj bulunamadı' });
   }
 
-  if (chatMsg.user_id !== req.user.id) {
-    return res.status(403).json({ error: 'Bu mesajı düzenleme yetkiniz yok' });
+  // 3. Rol ve sahiplik değişkenlerini güvenli hale getir
+  // req.user.role 'Admin' veya 'admin' gelse bile toLowerCase() ile eşitleriz.
+  // ID'leri kesin olarak sayıya çevirip kıyaslarız (biri string biri int olabilir).
+  const isAdmin = req.user.role && req.user.role.toLowerCase() === 'admin';
+  const isOwner = Number(chatMsg.user_id) === Number(req.user.id);
+
+  // 4. Yetki Mantığı
+  if (!isAdmin) {
+    // Admin değilse, mesajın sahibi olup olmadığına bak
+    if (!isOwner) {
+      return res.status(403).json({ error: 'Bu mesajı düzenleme yetkiniz yok' });
+    }
+
+    // Mesajın sahibiyse, 1 dakikalık süre sınırını kontrol et
+    const createdAt = new Date(chatMsg.created_at);
+    const now = new Date();
+    const diffInMinutes = (now.getTime() - createdAt.getTime()) / (1000 * 60);
+    
+    if (diffInMinutes > 1) {
+      return res.status(400).json({ error: 'Mesaj gönderildikten sonra en fazla 1 dakika içerisinde düzenlenebilir' });
+    }
   }
 
-  // 1 dakika kontrolü
-  const createdAt = new Date(chatMsg.created_at);
-  const now = new Date();
-  const diffInMinutes = (now.getTime() - createdAt.getTime()) / (1000 * 60);
-
-  if (diffInMinutes > 1) {
-    return res.status(400).json({ error: 'Mesaj gönderildikten sonra en fazla 1 dakika içerisinde düzenlenebilir' });
-  }
-
+  // 5. Güncelleme İşlemi (Buraya sadece Adminler veya süresi geçmemiş sahipler ulaşabilir)
   db.prepare('UPDATE chat_messages SET message = ?, is_edited = 1 WHERE id = ?').run(message.trim(), id);
 
   const updatedMessage = {
@@ -892,12 +905,33 @@ app.put('/api/chat/:id', authMiddleware, (req, res) => {
     isEdited: 1
   };
 
+  // 6. WebSocket/SSE üzerinden istemcilere bildir
   notifyClients('chatMessageEdited', { chatMessage: updatedMessage });
+  
   res.json(updatedMessage);
 });
 
-// Endpoint to clear chat_messages table
-db.prepare('DELETE FROM chat_messages').run();
+app.delete('/api/chat/:id', authMiddleware, (req, res) => {
+  const { id } = req.params;
+  const chatMsg = db.prepare('SELECT id FROM chat_messages WHERE id = ?').get(id);
+
+  if (!chatMsg) {
+    return res.status(404).json({ error: 'Mesaj bulunamadı' });
+  }
+
+  if (req.user.role !== 'admin') {
+    return res.status(403).json({ error: 'Bu mesajı silme yetkiniz yok' });
+  }
+
+  db.prepare('DELETE FROM chat_messages WHERE id = ?').run(id);
+
+  notifyClients('chatMessageDeleted', {
+    chatMessageId: Number(id),
+    deletedBy: req.user.username
+  });
+
+  res.json({ message: 'Mesaj silindi', chatMessageId: Number(id) });
+});
 
 // Start server
 app.listen(PORT, '0.0.0.0', () => {

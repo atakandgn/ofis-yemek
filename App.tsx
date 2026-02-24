@@ -9,6 +9,7 @@ import RegisterPage from './pages/RegisterPage';
 import OrderPage from './pages/OrderPage';
 import AdminPage from './pages/AdminPage';
 import UserSettingsPage from './pages/UserSettingsPage';
+import './app.css';
 
 // Protected Route component
 const ProtectedRoute: React.FC<{ children: React.ReactNode; adminOnly?: boolean }> = ({

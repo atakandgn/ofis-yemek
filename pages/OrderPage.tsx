@@ -154,6 +154,8 @@ const OrderPage: React.FC = () => {
           setChatMessages(prev => [...prev, data.chatMessage]);
         } else if (data.type === 'chatMessageEdited') {
           setChatMessages(prev => prev.map(m => m.id === data.chatMessage.id ? data.chatMessage : m));
+        } else if (data.type === 'chatMessageDeleted') {
+          setChatMessages(prev => prev.filter(m => m.id !== data.chatMessageId));
         }
       } catch (error) {
         console.error('SSE mesaj işleme hatası:', error);

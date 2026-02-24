@@ -1,7 +1,8 @@
-
 import React, { useState, useEffect, useRef, useCallback } from 'react';
 import { useAuth } from '../context/AuthContext';
 import { API_BASE_URL } from '../constants';
+import { toast } from 'react-toastify';
+import PopConfirm from './PopConfirm'; // Componentin doğru yolda olduğundan emin ol
 
 const API_URL = API_BASE_URL;
 
@@ -35,6 +36,7 @@ const LiveChat: React.FC<LiveChatProps> = ({ sseMessages = [] }) => {
     const [editingId, setEditingId] = useState<number | null>(null);
     const [editValue, setEditValue] = useState('');
     const [currentTime, setCurrentTime] = useState(new Date());
+    const [deletingId, setDeletingId] = useState<number | null>(null);
 
     // Periyodik zaman güncellemesi (1 dakikalık düzenleme süresini canlı takip etmek için)
     useEffect(() => {
@@ -95,18 +97,27 @@ const LiveChat: React.FC<LiveChatProps> = ({ sseMessages = [] }) => {
     // Dışarı tıklama
     useEffect(() => {
         const handleClickOutside = (e: MouseEvent) => {
+            const target = e.target as HTMLElement;
+
+            // EKLENEN KISIM: Eğer tıklanan yer PopConfirm'in içindeyse işlemi iptal et (kapatma)
+            if (target.closest('.popconfirm-content')) {
+                return;
+            }
+
             if (
-                panelRef.current && !panelRef.current.contains(e.target as Node) &&
-                buttonRef.current && !buttonRef.current.contains(e.target as Node)
+                panelRef.current && !panelRef.current.contains(target) &&
+                buttonRef.current && !buttonRef.current.contains(target)
             ) {
                 setIsOpen(false);
             }
         };
+
         if (isOpen) {
             document.addEventListener('mousedown', handleClickOutside);
         }
         return () => document.removeEventListener('mousedown', handleClickOutside);
     }, [isOpen]);
+
 
     // Mesaj gönder
     const handleSend = async (e: React.FormEvent) => {
@@ -163,13 +174,41 @@ const LiveChat: React.FC<LiveChatProps> = ({ sseMessages = [] }) => {
                 setEditValue('');
             } else {
                 const data = await res.json();
-                alert(data.error || 'Mesaj güncellenemedi');
+                toast.error(data.error || 'Mesaj güncellenemedi');
                 setEditingId(null);
             }
         } catch (error) {
             console.error('Mesaj güncellenemedi:', error);
+            toast.error('Mesaj güncellenemedi');
         } finally {
             setSending(false);
+        }
+    };
+
+    // SİLME İŞLEMİ GÜNCELLENDİ: window.confirm kaldırıldı
+    const handleDelete = async (msg: ChatMessage) => {
+        if (!user || user.role !== 'admin') return;
+
+        setDeletingId(msg.id);
+        try {
+            const res = await fetch(`${API_URL}/chat/${msg.id}`, {
+                method: 'DELETE',
+                headers: {
+                    'Authorization': `Bearer ${token}`
+                }
+            });
+
+            if (res.ok) {
+                setMessages(prev => prev.filter(m => m.id !== msg.id));
+            } else {
+                const data = await res.json();
+                toast.error(data.error || 'Mesaj silinemedi');
+            }
+        } catch (error) {
+            console.error('Mesaj silinemedi:', error);
+            toast.error('Mesaj silinemedi');
+        } finally {
+            setDeletingId(null);
         }
     };
 
@@ -305,11 +344,21 @@ const LiveChat: React.FC<LiveChatProps> = ({ sseMessages = [] }) => {
                         </div>
                     </div>
 
+                    <div className="bg-gradient-to-r from-amber-50 to-orange-50 dark:from-amber-900/20 dark:to-orange-900/20 border-b border-amber-100/60 dark:border-amber-800/30 px-4 py-2.5 flex items-center gap-3 flex-shrink-0 shadow-sm relative z-10">
+                        <div className="w-7 h-7 rounded-full bg-amber-100 dark:bg-amber-800/50 flex items-center justify-center flex-shrink-0 shadow-inner">
+                            <svg xmlns="http://www.w3.org/2000/svg" className="h-4 w-4 text-amber-600 dark:text-amber-400" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2.5}>
+                                <path strokeLinecap="round" strokeLinejoin="round" d="M12 9v2m0 4h.01m-6.938 4h13.856c1.54 0 2.502-1.667 1.732-3L13.732 4c-.77-1.333-2.694-1.333-3.464 0L3.34 16c-.77 1.333.192 3 1.732 3z" />
+                            </svg>
+                        </div>
+                        <p className="text-[11px] text-amber-800 dark:text-amber-300 font-medium leading-relaxed">
+                            Lütfen sohbet esnasında karşılıklı saygıya ve profesyonel iletişim kurallarına dikkat edelim. ✨
+                        </p>
+                    </div>
+
                     {/* Messages */}
                     <div
                         ref={chatContainerRef}
-                        className="flex-1 overflow-y-auto px-4 py-3 space-y-1 scroll-smooth"
-                        style={{ scrollbarWidth: 'thin' }}
+                        className="flex-1 overflow-y-auto px-4 py-3 space-y-1 scroll-smooth custom-scrollbar"
                     >
                         {messages.length === 0 ? (
                             <div className="flex flex-col items-center justify-center h-full text-center">
@@ -336,6 +385,9 @@ const LiveChat: React.FC<LiveChatProps> = ({ sseMessages = [] }) => {
 
                                     {msgs.map((msg, idx) => {
                                         const isMe = msg.userId === user?.id;
+                                        const isAdmin = user?.role === 'admin';
+                                        const isWithinEditWindow = currentTime.getTime() - new Date(msg.createdAt).getTime() < 60000;
+                                        const canEditMessage = isAdmin || (isMe && isWithinEditWindow);
                                         const prevMsg = idx > 0 ? msgs[idx - 1] : null;
                                         const showName = !prevMsg || prevMsg.userId !== msg.userId;
 
@@ -358,12 +410,12 @@ const LiveChat: React.FC<LiveChatProps> = ({ sseMessages = [] }) => {
                                                             </span>
                                                         </div>
                                                     )}
-                                                    {/* Edit Button - Reactive logic using currentTime */}
-                                                    {isMe && !editingId && (currentTime.getTime() - new Date(msg.createdAt).getTime() < 60000) && (
+                                                    {/* Edit Button */}
+                                                    {canEditMessage && !editingId && (
                                                         <button
                                                             onClick={() => startEditing(msg)}
                                                             type="button"
-                                                            className="absolute -left-8 top-1/2 -translate-y-1/2 p-1.5 text-slate-400 hover:text-indigo-500 opacity-0 group-hover/msg:opacity-100 transition-all rounded-lg hover:bg-slate-100 dark:hover:bg-zinc-700"
+                                                            className={`absolute top-1/2 -translate-y-1/2 p-1.5 text-slate-400 hover:text-indigo-500 transition-all rounded-lg hover:bg-slate-100 dark:hover:bg-zinc-700 ${isMe ? '-left-8' : '-right-16'} opacity-0 group-hover/msg:opacity-100`}
                                                             title="Düzenle"
                                                         >
                                                             <svg xmlns="http://www.w3.org/2000/svg" className="h-4 w-4" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2}>
@@ -371,6 +423,39 @@ const LiveChat: React.FC<LiveChatProps> = ({ sseMessages = [] }) => {
                                                             </svg>
                                                         </button>
                                                     )}
+
+                                                    {/* --- GÜNCELLENEN SİLME BUTONU VE POPCONFIRM --- */}
+                                                    {user?.role === 'admin' && !editingId && (
+                                                        <div className="absolute -right-8 top-1/2 -translate-y-1/2 opacity-0 group-hover/msg:opacity-100 transition-all">
+                                                            <PopConfirm
+                                                                title="Mesajı Sil"
+                                                                description={`"${msg.username}" adlı kullanıcının mesajı silinecek. Emin misiniz?`}
+                                                                onConfirm={() => handleDelete(msg)}
+                                                                confirmText="Sil"
+                                                                cancelText="Vazgeç"
+                                                                variant="danger"
+                                                            >
+                                                                <button
+                                                                    type="button"
+                                                                    disabled={deletingId === msg.id}
+                                                                    className="p-1.5 text-slate-400 hover:text-rose-500 rounded-lg hover:bg-slate-100 dark:hover:bg-zinc-700 disabled:opacity-40"
+                                                                    title="Mesajı Sil"
+                                                                >
+                                                                    {deletingId === msg.id ? (
+                                                                        <svg className="animate-spin h-4 w-4" viewBox="0 0 24 24">
+                                                                            <circle className="opacity-25" cx="12" cy="12" r="10" stroke="currentColor" strokeWidth="4" fill="none" />
+                                                                            <path className="opacity-75" fill="currentColor" d="M4 12a8 8 0 018-8V0C5.373 0 0 5.373 0 12h4z" />
+                                                                        </svg>
+                                                                    ) : (
+                                                                        <svg xmlns="http://www.w3.org/2000/svg" className="h-4 w-4" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2}>
+                                                                            <path strokeLinecap="round" strokeLinejoin="round" d="M19 7l-.867 12.142A2 2 0 0116.138 21H7.862a2 2 0 01-1.995-1.858L5 7m5 4v6m4-6v6M9 7h6m-7 0V5a1 1 0 011-1h4a1 1 0 011 1v2" />
+                                                                        </svg>
+                                                                    )}
+                                                                </button>
+                                                            </PopConfirm>
+                                                        </div>
+                                                    )}
+                                                    {/* ----------------------------------------------- */}
 
                                                     {/* Bubble or Edit Input */}
                                                     {editingId === msg.id ? (
