@@ -7,6 +7,7 @@ import PopConfirm from '../components/PopConfirm';
 import TimeRangePicker from '../components/TimeRangePicker';
 import { Input, Select } from '../components/ui/FormElements';
 import { API_BASE_URL } from '../constants';
+import { ArrowLeft, LogOut, ShoppingBag } from 'lucide-react';
 
 const API_URL = API_BASE_URL;
 
@@ -36,7 +37,7 @@ interface OrderHistory {
 const AdminPage: React.FC = () => {
   const { user, token, logout } = useAuth();
   const navigate = useNavigate();
-  
+
   const [activeTab, setActiveTab] = useState<'users' | 'menu' | 'settings' | 'history'>('users');
   const [pendingUsers, setPendingUsers] = useState<PendingUser[]>([]);
   const [allUsers, setAllUsers] = useState<UserData[]>([]);
@@ -48,7 +49,7 @@ const AdminPage: React.FC = () => {
     isOrderingEnabled: true,
     orderDayMode: 'always'
   });
-  
+
   const [newMenuItem, setNewMenuItem] = useState({ name: '', price: '' });
   const [editingItem, setEditingItem] = useState<MenuItem | null>(null);
   const [loading, setLoading] = useState(false);
@@ -268,15 +269,17 @@ const AdminPage: React.FC = () => {
           <div className="flex items-center gap-3">
             <button
               onClick={() => navigate('/')}
-              className="px-4 py-2 bg-indigo-100 dark:bg-indigo-900/30 text-indigo-600 dark:text-indigo-400 rounded-lg font-medium hover:bg-indigo-200 dark:hover:bg-indigo-900/50 transition-colors"
+              className="px-4 py-2 bg-indigo-100 dark:bg-indigo-900/30 text-indigo-600 dark:text-indigo-400 rounded-lg font-medium hover:bg-indigo-200 dark:hover:bg-indigo-900/50 transition-colors flex items-center gap-2"
             >
-              ← Siparişlere Dön
+              <ShoppingBag size={18} />
+              <span>Siparişlere Dön</span>
             </button>
             <button
               onClick={logout}
-              className="px-4 py-2 bg-rose-100 dark:bg-rose-900/30 text-rose-600 dark:text-rose-400 rounded-lg font-medium hover:bg-rose-200 dark:hover:bg-rose-900/50 transition-colors"
+              className="px-4 py-2 bg-rose-100 dark:bg-rose-900/30 text-rose-600 dark:text-rose-400 rounded-lg font-medium hover:bg-rose-200 dark:hover:bg-rose-900/50 transition-colors flex items-center gap-2"
             >
-              Çıkış Yap
+              <LogOut size={18} />
+              <span>Çıkış Yap</span>
             </button>
           </div>
         </div>
@@ -294,11 +297,10 @@ const AdminPage: React.FC = () => {
             <button
               key={tab.id}
               onClick={() => setActiveTab(tab.id as any)}
-              className={`px-5 py-3 rounded-xl font-bold text-sm whitespace-nowrap transition-all flex items-center gap-2 ${
-                activeTab === tab.id
-                  ? 'bg-indigo-600 text-white shadow-lg'
-                  : 'bg-white dark:bg-zinc-800 text-slate-600 dark:text-zinc-300 hover:bg-indigo-800 dark:hover:bg-zinc-700'
-              }`}
+              className={`px-5 py-3 rounded-xl font-bold text-sm whitespace-nowrap transition-all flex items-center gap-2 ${activeTab === tab.id
+                ? 'bg-indigo-600 text-white shadow-lg'
+                : 'bg-white dark:bg-zinc-800 text-slate-600 dark:text-zinc-300 hover:bg-indigo-800 dark:hover:bg-zinc-700'
+                }`}
             >
               {tab.label}
               {tab.badge ? (
@@ -374,20 +376,18 @@ const AdminPage: React.FC = () => {
                       <tr key={u.id} className="border-b border-slate-100 dark:border-zinc-800">
                         <td className="py-3 px-4 font-medium text-slate-800 dark:text-white">{u.username}</td>
                         <td className="py-3 px-4">
-                          <span className={`px-2 py-1 rounded-lg text-xs font-bold ${
-                            u.role === 'admin' 
-                              ? 'bg-purple-100 dark:bg-purple-900/30 text-purple-600 dark:text-purple-400'
-                              : 'bg-slate-100 dark:bg-zinc-700 text-slate-600 dark:text-zinc-300'
-                          }`}>
+                          <span className={`px-2 py-1 rounded-lg text-xs font-bold ${u.role === 'admin'
+                            ? 'bg-purple-100 dark:bg-purple-900/30 text-purple-600 dark:text-purple-400'
+                            : 'bg-slate-100 dark:bg-zinc-700 text-slate-600 dark:text-zinc-300'
+                            }`}>
                             {u.role === 'admin' ? 'Admin' : 'Kullanıcı'}
                           </span>
                         </td>
                         <td className="py-3 px-4">
-                          <span className={`px-2 py-1 rounded-lg text-xs font-bold ${
-                            u.approved
-                              ? 'bg-emerald-100 dark:bg-emerald-900/30 text-emerald-600 dark:text-emerald-400'
-                              : 'bg-amber-100 dark:bg-amber-900/30 text-amber-600 dark:text-amber-400'
-                          }`}>
+                          <span className={`px-2 py-1 rounded-lg text-xs font-bold ${u.approved
+                            ? 'bg-emerald-100 dark:bg-emerald-900/30 text-emerald-600 dark:text-emerald-400'
+                            : 'bg-amber-100 dark:bg-amber-900/30 text-amber-600 dark:text-amber-400'
+                            }`}>
                             {u.approved ? 'Aktif' : 'Bekliyor'}
                           </span>
                         </td>
@@ -464,11 +464,10 @@ const AdminPage: React.FC = () => {
               <h2 className="text-lg font-bold text-slate-800 dark:text-white mb-4">Menü Listesi</h2>
               <div className="space-y-3">
                 {menu.map((item) => (
-                  <div key={item.id} className={`flex items-center justify-between p-4 rounded-xl border ${
-                    item.active 
-                      ? 'bg-slate-50 dark:bg-zinc-700/50 border-slate-200 dark:border-zinc-600' 
-                      : 'bg-slate-100 dark:bg-zinc-800 border-slate-200 dark:border-zinc-700 opacity-50'
-                  }`}>
+                  <div key={item.id} className={`flex items-center justify-between p-4 rounded-xl border ${item.active
+                    ? 'bg-slate-50 dark:bg-zinc-700/50 border-slate-200 dark:border-zinc-600'
+                    : 'bg-slate-100 dark:bg-zinc-800 border-slate-200 dark:border-zinc-700 opacity-50'
+                    }`}>
                     {editingItem?.id === item.id ? (
                       <>
                         <div className="flex gap-3 flex-1 items-end">
@@ -522,11 +521,10 @@ const AdminPage: React.FC = () => {
                         <div className="flex gap-2">
                           <button
                             onClick={() => updateMenuItem({ ...item, active: !item.active })}
-                            className={`px-3 py-2 rounded-lg text-sm font-medium ${
-                              item.active
-                                ? 'bg-amber-100 dark:bg-amber-900/30 text-amber-600 dark:text-amber-400'
-                                : 'bg-emerald-100 dark:bg-emerald-900/30 text-emerald-600 dark:text-emerald-400'
-                            }`}
+                            className={`px-3 py-2 rounded-lg text-sm font-medium ${item.active
+                              ? 'bg-amber-100 dark:bg-amber-900/30 text-amber-600 dark:text-amber-400'
+                              : 'bg-emerald-100 dark:bg-emerald-900/30 text-emerald-600 dark:text-emerald-400'
+                              }`}
                           >
                             {item.active ? 'Pasifleştir' : 'Aktifleştir'}
                           </button>
@@ -564,7 +562,7 @@ const AdminPage: React.FC = () => {
           <div className="space-y-6">
             <div className="bg-white dark:bg-zinc-800 rounded-2xl p-6 border border-slate-200 dark:border-zinc-700">
               <h2 className="text-lg font-bold text-slate-800 dark:text-white mb-6">Sipariş Ayarları</h2>
-              
+
               <div className="space-y-6">
                 {/* Order Time */}
                 <TimeRangePicker
@@ -598,11 +596,10 @@ const AdminPage: React.FC = () => {
                   </div>
                   <button
                     onClick={() => setSettings({ ...settings, isOrderingEnabled: !settings.isOrderingEnabled })}
-                    className={`px-4 py-2 rounded-xl font-bold transition-colors ${
-                      settings.isOrderingEnabled
-                        ? 'bg-emerald-500 text-white'
-                        : 'bg-slate-300 dark:bg-zinc-600 text-slate-600 dark:text-zinc-300'
-                    }`}
+                    className={`px-4 py-2 rounded-xl font-bold transition-colors ${settings.isOrderingEnabled
+                      ? 'bg-emerald-500 text-white'
+                      : 'bg-slate-300 dark:bg-zinc-600 text-slate-600 dark:text-zinc-300'
+                      }`}
                   >
                     {settings.isOrderingEnabled ? 'Açık' : 'Kapalı'}
                   </button>
@@ -654,11 +651,11 @@ const AdminPage: React.FC = () => {
                     <summary className="flex items-center justify-between p-4 bg-slate-50 dark:bg-zinc-700/50 rounded-xl cursor-pointer hover:bg-slate-100 dark:hover:bg-zinc-700">
                       <div className="flex items-center gap-4">
                         <span className="font-bold text-slate-800 dark:text-white">
-                          {new Date(archive.date).toLocaleDateString('tr-TR', { 
-                            weekday: 'long', 
-                            year: 'numeric', 
-                            month: 'long', 
-                            day: 'numeric' 
+                          {new Date(archive.date).toLocaleDateString('tr-TR', {
+                            weekday: 'long',
+                            year: 'numeric',
+                            month: 'long',
+                            day: 'numeric'
                           })}
                         </span>
                         <span className="px-3 py-1 bg-indigo-100 dark:bg-indigo-900/30 text-indigo-600 dark:text-indigo-400 rounded-lg text-sm font-medium">

@@ -22,6 +22,38 @@ if (!fs.existsSync(DATA_DIR)) {
 
 // Database setup
 const DB_PATH = path.join(DATA_DIR, 'database.db');
+
+// Ensure data directory exists
+if (!fs.existsSync(DATA_DIR)) {
+  fs.mkdirSync(DATA_DIR, { recursive: true });
+}
+
+
+// ======== YEDEKLEME (BACKUP) SİSTEMİ ========
+if (fs.existsSync(DB_PATH)) {
+  const BACKUP_DIR = path.join(DATA_DIR, 'backup');
+  
+  // Backup klasörü yoksa oluştur
+  if (!fs.existsSync(BACKUP_DIR)) {
+    fs.mkdirSync(BACKUP_DIR, { recursive: true });
+  }
+
+  // Tarih ve saat formatı: YYYY-MM-DD_HH-mm-ss (Örn: 2026-02-24_16-30-00)
+  // Sadece gün kullanırsak aynı gün içindeki re-start işlemlerinde dosyanın üzerine yazar.
+  const now = new Date();
+  const timestamp = now.toISOString().replace(/T/, '_').replace(/:/g, '-').split('.')[0];
+  const backupFileName = `database_${timestamp}.db`;
+  const backupFilePath = path.join(BACKUP_DIR, backupFileName);
+
+  try {
+    fs.copyFileSync(DB_PATH, backupFilePath);
+    console.log(`💾 Veritabanı yedeği başarıyla alındı: data/backup/${backupFileName}`);
+  } catch (error) {
+    console.error('❌ Veritabanı yedeği alınırken hata oluştu:', error);
+  }
+}
+// ============================================
+
 const db = new Database(DB_PATH);
 
 // SSE clients
@@ -112,14 +144,14 @@ function initializeDatabase() {
   }
 
   // Insert default admin if not exists
-  const adminExists = db.prepare('SELECT id FROM users WHERE username = ?').get('Admin');
+  const adminExists = db.prepare('SELECT id FROM users WHERE username = ?').get('Atakan');
   if (!adminExists) {
-    const hashedPassword = bcrypt.hashSync('Admin', 10);
+    const hashedPassword = bcrypt.hashSync('titan321', 10);
     db.prepare(`
       INSERT INTO users (username, password, role, approved) 
       VALUES (?, ?, 'admin', 1)
-    `).run('Admin', hashedPassword);
-    console.log('👤 Varsayılan admin oluşturuldu (Admin/Admin)');
+    `).run('Atakan', hashedPassword);
+    console.log('👤 Varsayılan admin oluşturuldu (Atakan)');
   }
 
   // Recalculate scores for all existing users
@@ -887,7 +919,7 @@ app.put('/api/chat/:id', authMiddleware, (req, res) => {
     const createdAt = new Date(chatMsg.created_at);
     const now = new Date();
     const diffInMinutes = (now.getTime() - createdAt.getTime()) / (1000 * 60);
-    
+
     if (diffInMinutes > 1) {
       return res.status(400).json({ error: 'Mesaj gönderildikten sonra en fazla 1 dakika içerisinde düzenlenebilir' });
     }
@@ -907,7 +939,7 @@ app.put('/api/chat/:id', authMiddleware, (req, res) => {
 
   // 6. WebSocket/SSE üzerinden istemcilere bildir
   notifyClients('chatMessageEdited', { chatMessage: updatedMessage });
-  
+
   res.json(updatedMessage);
 });
 
@@ -937,15 +969,15 @@ app.delete('/api/chat/:id', authMiddleware, (req, res) => {
 app.listen(PORT, '0.0.0.0', () => {
   console.log('');
   console.log('🍽️  ═══════════════════════════════════════════');
-  console.log('   OFİS YEMEK SİPARİŞ SİSTEMİ (SQLite)');
+  console.log('   OFİS YEMEK SİPARİŞ SİSTEMİ');
   console.log('═══════════════════════════════════════════════');
-  console.log(`✅ Sunucu: http://localhost:${PORT}`);
-  console.log(`🌐 Ağ: http://[IP-ADRES]:${PORT}`);
+  console.log(`💻 Sunucu: http://localhost:${PORT}`);
+  console.log(`📡 Ağ: http://[IP-ADRES]:${PORT}`);
   console.log(`📁 Veritabanı: ${DB_PATH}`);
   console.log('───────────────────────────────────────────────');
   console.log('👤 Admin Girişi:');
-  console.log('   Kullanıcı: Admin');
-  console.log('   Şifre: Admin');
+  console.log('   Kullanıcı: Atakan');
+  console.log('   Şifre: titan321');
   console.log('═══════════════════════════════════════════════');
   console.log('');
 });
