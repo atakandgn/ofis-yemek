@@ -1287,6 +1287,30 @@ curl -X DELETE http://localhost:3001/api/chat/11 \
 | `chatMessageEdited`  | Chat mesajı düzenleme             | `{ "type":"chatMessageEdited", "chatMessage":{...} }`                              |
 | `chatMessageDeleted` | Chat mesajı silme                 | `{ "type":"chatMessageDeleted", "chatMessageId":11, "deletedBy":"Atakan" }`        |
 
+### 10.1 server.js Üzerindeki Yayın Noktaları
+
+Not: Gerçek zamanlı katman `socket.io` değil, **SSE (Server-Sent Events)** kullanır.
+
+- SSE bağlantı yönetimi:
+  - `GET /api/events` içinde `text/event-stream` açılır.
+  - Bağlanan client `clients` listesine eklenir.
+  - İlk bağlantıda `init` event’i yazılır.
+  - `req.on('close')` ile bağlantı kapanınca client listeden çıkarılır.
+- Ortak yayın fonksiyonu:
+  - `notifyClients(type, data)` fonksiyonu tüm bağlı client’lara `data: ...` formatında event yazar.
+- Event tetiklediğin endpoint noktaları:
+  - `POST /api/auth/register` -> `newUserRegistered`
+  - `POST /api/admin/menu` -> `menuUpdated`
+  - `PUT /api/admin/menu/:id` -> `menuUpdated`
+  - `DELETE /api/admin/menu/:id` -> `menuUpdated`
+  - `PUT /api/admin/settings` -> `settingsUpdated`
+  - `POST /api/orders` -> `orderSaved`
+  - `DELETE /api/orders/:identifier` -> `orderDeleted`
+  - `POST /api/admin/archive-orders` -> `ordersArchived`
+  - `POST /api/chat` -> `chatMessage`
+  - `PUT /api/chat/:id` -> `chatMessageEdited`
+  - `DELETE /api/chat/:id` -> `chatMessageDeleted`
+
 ---
 
 ## 11. Veritabanı Şeması
