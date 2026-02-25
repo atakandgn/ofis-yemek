@@ -166,11 +166,10 @@ const FloatPayment: React.FC<FloatPaymentProps> = ({
       <button
         ref={buttonRef}
         onClick={() => setIsOpen(!isOpen)}
-        className={`fixed bottom-6 left-6 z-[1000] w-14 h-14 rounded-2xl shadow-2xl flex items-center justify-center transition-all duration-300 group ${
-          isOpen
-            ? "bg-rose-500 hover:bg-rose-600 rotate-45 scale-95"
-            : "bg-gradient-to-br from-indigo-600 to-violet-600 hover:from-indigo-700 hover:to-violet-700 hover:scale-110 hover:shadow-indigo-300/50 dark:hover:shadow-indigo-900/50"
-        }`}
+        className={`fixed bottom-6 left-6 z-[1000] w-14 h-14 rounded-2xl shadow-2xl flex items-center justify-center transition-all duration-300 group ${isOpen
+          ? "bg-rose-500 hover:bg-rose-600 rotate-45 scale-95"
+          : "bg-gradient-to-br from-indigo-600 to-violet-600 hover:from-indigo-700 hover:to-violet-700 hover:scale-110 hover:shadow-indigo-300/50 dark:hover:shadow-indigo-900/50"
+          }`}
         title="Hesap Öde"
       >
         {isOpen ? (
@@ -286,9 +285,12 @@ const FloatPayment: React.FC<FloatPaymentProps> = ({
                   </div>
                 )}
               </div>
-              <p className="text-[10px] text-slate-400 dark:text-zinc-500 font-medium uppercase tracking-wider">
-                QR ile ödeme yapabilirsiniz (büyütmek için tıklayın)
+              <p className="text-[10px] text-slate-600 dark:text-zinc-400 font-medium uppercase tracking-wider">
+                QR ile ödeme yapabilirsiniz
               </p>
+              <span className="text-[9px] text-slate-500 dark:text-zinc-500 mt-0.5">
+                 (Büyütmek için tıklayınız)
+              </span>
             </div>
 
             {/* IBAN Bilgileri */}
@@ -328,11 +330,10 @@ const FloatPayment: React.FC<FloatPaymentProps> = ({
                   </span>
                   <button
                     onClick={handleCopyIban}
-                    className={`text-xs font-bold px-2.5 py-1 rounded-lg transition-all inline-flex items-center gap-1.5 ${
-                      copied
-                        ? "bg-emerald-100 dark:bg-emerald-900/30 text-emerald-600 dark:text-emerald-400"
-                        : "bg-indigo-100 dark:bg-indigo-900/30 text-indigo-600 dark:text-indigo-400 hover:bg-indigo-200 dark:hover:bg-indigo-900/50"
-                    }`}
+                    className={`text-xs font-bold px-2.5 py-1 rounded-lg transition-all inline-flex items-center gap-1.5 ${copied
+                      ? "bg-emerald-100 dark:bg-emerald-900/30 text-emerald-600 dark:text-emerald-400"
+                      : "bg-indigo-100 dark:bg-indigo-900/30 text-indigo-600 dark:text-indigo-400 hover:bg-indigo-200 dark:hover:bg-indigo-900/50"
+                      }`}
                   >
                     {copied ? (
                       <>
@@ -411,7 +412,7 @@ const FloatPayment: React.FC<FloatPaymentProps> = ({
                   <p className="text-slate-400 dark:text-zinc-500 text-sm font-medium">
                     📭 Henüz siparişiniz bulunmuyor
                   </p>
-                  <p className="text-slate-300 dark:text-zinc-600 text-xs mt-1">
+                  <p className="text-slate-300 dark:text-zinc-400 text-xs mt-1">
                     Sipariş verdikten sonra burada görünecek
                   </p>
                 </div>
@@ -421,8 +422,36 @@ const FloatPayment: React.FC<FloatPaymentProps> = ({
 
           {/* Footer note */}
           <div className="px-5 pb-4">
-            <p className="text-[10px] text-center text-slate-400 dark:text-zinc-500 font-medium">
-              Ödeme yaptıktan sonra bildirmeyi unutmayın 😊
+            <style>
+              {`
+                @keyframes rgbFlow {
+                  0% { background-position: 0% 50%; }
+                  50% { background-position: 100% 50%; }
+                  100% { background-position: 0% 50%; }
+                }
+                .rgb-text-animate {
+                  background: linear-gradient(
+                    -45deg, 
+                    #fb7185, /* Rose */
+                    #fbbf24, /* Amber */
+                    #34d399, /* Emerald */
+                    #38bdf8, /* Sky Blue */
+                    #818cf8, /* Indigo */
+                    #e879f9, /* Fuchsia */
+                    #fb7185  /* Rose (Kusursuz döngü için tekrar) */
+                  );
+                  background-size: 400% 400%;
+                  -webkit-background-clip: text;
+                  -webkit-text-fill-color: transparent;
+                  animation: rgbFlow 6s ease-in-out infinite;
+                }
+              `}
+            </style>
+
+            <p className="text-[10px] text-center font-bold flex items-center justify-center gap-1 cursor-default">
+              <span className="text-[12px]">📢</span>
+              <span className="rgb-text-animate">Ödeme yaptıktan sonra bildirmeyi unutmayın!!!</span>
+              <span className="text-[12px]">💸✨</span>
             </p>
           </div>
         </div>
