@@ -29,30 +29,51 @@ if (!fs.existsSync(DATA_DIR)) {
 }
 
 
-// ======== YEDEKLEME (BACKUP) SİSTEMİ ========
+// ============================================ YEDEKLEME (BACKUP) SİSTEMİ ============================================
 if (fs.existsSync(DB_PATH)) {
   const BACKUP_DIR = path.join(DATA_DIR, 'backup');
+  const MAX_BACKUPS = 3; // Tutulacak maksimum yedek sayısı
   
   // Backup klasörü yoksa oluştur
   if (!fs.existsSync(BACKUP_DIR)) {
     fs.mkdirSync(BACKUP_DIR, { recursive: true });
   }
 
-  // Tarih ve saat formatı: YYYY-MM-DD_HH-mm-ss (Örn: 2026-02-24_16-30-00)
-  // Sadece gün kullanırsak aynı gün içindeki re-start işlemlerinde dosyanın üzerine yazar.
+  // Tarih ve saat formatı: YYYY-MM-DD_HH-mm-ss
   const now = new Date();
   const timestamp = now.toISOString().replace(/T/, '_').replace(/:/g, '-').split('.')[0];
   const backupFileName = `database_${timestamp}.db`;
   const backupFilePath = path.join(BACKUP_DIR, backupFileName);
 
   try {
+    // 1. Yeni yedeği al
     fs.copyFileSync(DB_PATH, backupFilePath);
     console.log(`💾 Veritabanı yedeği başarıyla alındı: data/backup/${backupFileName}`);
+
+    // --- ESKİ YEDEKLERİ TEMİZLEME İŞLEMİ ---
+    // 2. Klasördeki dosyaları oku ve sadece bizim veritabanı yedeklerimizi filtrele
+    const files = fs.readdirSync(BACKUP_DIR);
+    const backupFiles = files.filter(f => f.startsWith('database_') && f.endsWith('.db'));
+
+    // 3. Dosyaları ismine göre sırala (İsimdeki tarih formatından dolayı eskiden yeniye sıralanır)
+    backupFiles.sort();
+
+    // 4. Eğer limit aşılmışsa, en baştaki (en eski) dosyaları sil
+    if (backupFiles.length > MAX_BACKUPS) {
+      const filesToDelete = backupFiles.slice(0, backupFiles.length - MAX_BACKUPS);
+      
+      filesToDelete.forEach(file => {
+        const filePath = path.join(BACKUP_DIR, file);
+        fs.unlinkSync(filePath);
+        console.log(`🗑️ Eski yedek silindi: ${file}`);
+      });
+    }
+
   } catch (error) {
-    console.error('❌ Veritabanı yedeği alınırken hata oluştu:', error);
+    console.error('❌ Veritabanı yedeği veya temizliği sırasında hata oluştu:', error);
   }
 }
-// ============================================
+// ====================================================================================================================
 
 const db = new Database(DB_PATH);
 
