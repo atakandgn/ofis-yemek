@@ -66,7 +66,7 @@ const OrderList: React.FC<OrderListProps> = ({ orders, onDelete, menu = [], curr
             {sortedOrders.map((order, idx) => {
               const orderPrice = getOrderPrice(order);
               const isCurrentUser = currentUser && order.name === currentUser;
-              
+
               return (
                 <tr key={order.name} className="hover:bg-indigo-50/30 dark:hover:bg-indigo-900/10 transition-all group animate-fade-in-up" style={{ animationDelay: `${idx * 0.05}s` }}>
                   <td className="px-8 py-5 align-top">
@@ -78,9 +78,12 @@ const OrderList: React.FC<OrderListProps> = ({ orders, onDelete, menu = [], curr
                           .filter(n => n)   // Fazladan boşlukları temizle
                           .slice(0, 2)      // Sadece ilk 2 ismi al
                           .map(n => n[0])   // Her ismin ilk harfini al
-                          .join('')}        
+                          .join('')}
                       </div>
-                      <span className="text-slate-800 dark:text-slate-200 font-bold text-lg tracking-tight">
+                      <span
+                        className="text-slate-800 dark:text-slate-200 font-bold text-lg tracking-tight truncate block max-w-[150px] xl:max-w-[175px]"
+                        title={order.name}
+                      >
                         {order.name}
                       </span>
                     </div>
@@ -90,7 +93,7 @@ const OrderList: React.FC<OrderListProps> = ({ orders, onDelete, menu = [], curr
                       {order.choices.map((choice, i) => {
                         const menuItem = menu.find(m => m.name === choice.item);
                         const itemPrice = menuItem?.price || 0;
-                        
+
                         return (
                           <span key={i} className="inline-flex items-center gap-2 px-3 py-1.5 rounded-xl text-xs font-bold bg-white dark:bg-zinc-700 border border-slate-200 dark:border-zinc-600 text-slate-700 dark:text-zinc-200 shadow-sm transition-all hover:scale-105">
                             <span className="flex items-center justify-center w-5 h-5 bg-indigo-600 text-white rounded-lg text-[10px]">

@@ -397,15 +397,18 @@ const LiveChat: React.FC<LiveChatProps> = ({ sseMessages = [] }) => {
                                                 className={`flex ${isMe ? 'justify-end' : 'justify-start'} ${showName ? 'mt-3' : 'mt-0.5'}`}
                                             >
                                                 <div className={`max-w-[80%] ${isMe ? 'items-end' : 'items-start'} group/msg relative`}>
-                                                    {/* Username */}
+                                                   {/* Username */}
                                                     {!isMe && showName && (
-                                                        <div className="flex items-center gap-1.5 mb-1 ml-1">
-                                                            <div className={`w-5 h-5 rounded-md ${getUserBg(msg.username)} flex items-center justify-center`}>
+                                                        <div className="flex items-center gap-1.5 mb-1 ml-1 max-w-[200px]"> {/* Maksimum genişlik eklendi */}
+                                                            <div className={`w-5 h-5 flex-shrink-0 rounded-md ${getUserBg(msg.username)} flex items-center justify-center`}> {/* flex-shrink-0 eklendi */}
                                                                 <span className="text-[9px] font-bold text-white uppercase">
                                                                     {msg.username.charAt(0)}
                                                                 </span>
                                                             </div>
-                                                            <span className={`text-[11px] font-bold ${getUserColor(msg.username)}`}>
+                                                            <span 
+                                                                className={`text-[11px] font-bold ${getUserColor(msg.username)} truncate block`} 
+                                                                title={msg.username} 
+                                                            >
                                                                 {msg.username}
                                                             </span>
                                                         </div>

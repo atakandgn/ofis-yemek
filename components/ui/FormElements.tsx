@@ -216,7 +216,7 @@ export const Select: React.FC<SelectProps> = ({
   };
 
   return (
-    <div className="group" ref={ref}>
+    <div className={`group ${open ? 'relative z-[100]' : ''}`} ref={ref}>
       {label && (
         <label className={`block text-sm font-bold mb-2 transition-colors ${
           error
@@ -281,7 +281,7 @@ export const Select: React.FC<SelectProps> = ({
 
         {/* Dropdown */}
         {open && (
-          <div className="absolute z-50 mt-1.5 w-full bg-white dark:bg-zinc-800 rounded-xl shadow-2xl border border-slate-200 dark:border-zinc-600 overflow-hidden animate-in fade-in slide-in-from-top-2 duration-150">
+          <div className="absolute z-[9999] mt-1.5 w-full bg-white dark:bg-zinc-800 rounded-xl shadow-2xl border border-slate-200 dark:border-zinc-600 overflow-hidden animate-in fade-in slide-in-from-top-2 duration-150">
             {/* Search (only if many items) */}
             {options.length > 6 && (
               <div className="p-2 border-b border-slate-100 dark:border-zinc-700">

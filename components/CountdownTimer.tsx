@@ -1,5 +1,6 @@
 import { CalendarClock } from "lucide-react";
 import React, { useState, useEffect } from "react";
+import confetti from "canvas-confetti";
 
 // Ayın son iş gününü hesapla
 const getLastWeekdayOfMonth = (year: number, month: number): Date => {
@@ -51,17 +52,16 @@ const CountdownTimer: React.FC = () => {
   });
 
   const [orderDay, setOrderDay] = useState<Date>(getNextOrderDay());
-  const [progress, setProgress] = useState<number>(0); // ay başından targetStart'a ilerleme
+  const [progress, setProgress] = useState<number>(0);
 
+  // Zaman sayacı (Öncekiyle aynı)
   useEffect(() => {
     const calculateTimeLeft = () => {
       const now = new Date();
       const target = getNextOrderDay();
 
-      // Gereksiz re-render önle
       setOrderDay((prev) => (prev.getTime() === target.getTime() ? prev : target));
 
-      // Sipariş günü bugün mü?
       const isToday =
         now.getDate() === target.getDate() &&
         now.getMonth() === target.getMonth() &&
@@ -73,7 +73,6 @@ const CountdownTimer: React.FC = () => {
         return;
       }
 
-      // Hedef günün başlangıcı (00:00)
       const targetStart = new Date(target);
       targetStart.setHours(0, 0, 0, 0);
 
@@ -104,6 +103,86 @@ const CountdownTimer: React.FC = () => {
     return () => clearInterval(timer);
   }, []);
 
+  // --- CANVAS CONFETTI (5 SANİYELİK ŞÖLEN VE SESSION KONTROLÜ) ---
+  useEffect(() => {
+    if (!timeLeft.isToday) return; // Bugün değilse zaten çalışma
+
+    // SessionStorage kontrolü: Bu oturumda animasyon zaten gösterildi mi?
+    const hasSeenConfetti = sessionStorage.getItem("orderDayConfetti");
+    if (hasSeenConfetti) return;
+
+    let animationFrameId: number;
+    const duration = 5 * 1000; // 5 saniye
+    const animationEnd = Date.now() + duration;
+
+    // Kullanıcı sayfayı 5 saniye dolmadan yenilerse diye bayrağı hemen dikiyoruz
+    sessionStorage.setItem("orderDayConfetti", "true");
+
+    // Çözünürlüğü yüksek tutmak için buradaki scalar'ı 3 yapıyoruz
+    const moneyBill = confetti.shapeFromText({ text: '💸', scalar: 3 });
+    const coin = confetti.shapeFromText({ text: '💰', scalar: 3 });
+    const colors = ['#10b981', '#0ea5e9', '#fbbf24', '#f43f5e'];
+
+    const frame = () => {
+      // --- SOL TARAFTAN FIRLATILANLAR ---
+      confetti({
+        particleCount: 2,
+        angle: 60,
+        spread: 55,
+        origin: { x: 0 },
+        colors: colors,
+        shapes: ["circle", "square"],
+        zIndex: 200
+      });
+
+      confetti({
+        particleCount: 1,
+        angle: 60,
+        spread: 55,
+        origin: { x: 0 },
+        shapes: [moneyBill, coin],
+        scalar: 2.5, // EKRANDAKİ BOYUT: Orta büyüklük için ideal değer (2.5)
+        zIndex: 210
+      });
+
+      // --- SAĞ TARAFTAN FIRLATILANLAR ---
+      confetti({
+        particleCount: 2,
+        angle: 120,
+        spread: 55,
+        origin: { x: 1 },
+        colors: colors,
+        shapes: ["circle", "square"],
+        zIndex: 200
+      });
+
+      confetti({
+        particleCount: 1,
+        angle: 120,
+        spread: 55,
+        origin: { x: 1 },
+        shapes: [moneyBill, coin],
+        scalar: 2.5, // EKRANDAKİ BOYUT: Orta büyüklük için ideal değer (2.5)
+        zIndex: 210
+      });
+
+      // Kalan süreyi kontrol et
+      if (Date.now() < animationEnd) {
+        // 5 saniye dolmadıysa devam et
+        animationFrameId = requestAnimationFrame(frame);
+      }
+    };
+
+    frame(); // Animasyonu başlat
+
+    // Component unmount olursa (veya gün değişirse) asılı kalanları temizle
+    return () => {
+      cancelAnimationFrame(animationFrameId);
+      confetti.reset();
+    };
+  }, [timeLeft.isToday]);
+  // --------------------------------------------------------
+
   const formatDate = (date: Date): string => {
     return date.toLocaleDateString("tr-TR", {
       weekday: "long",
@@ -126,7 +205,7 @@ const CountdownTimer: React.FC = () => {
 
             <div className="relative flex items-start gap-4">
               <div className="grid place-items-center w-14 h-14 rounded-2xl bg-emerald-500/10 dark:bg-emerald-400/10 border border-emerald-500/15">
-                <span className="text-3xl">🎉</span>
+                <span className="text-3xl animate-bounce">🎉</span>
               </div>
 
               <div className="flex-1">
@@ -163,7 +242,6 @@ const CountdownTimer: React.FC = () => {
     <div className="relative">
       <div className="rounded-3xl p-[1px] bg-gradient-to-r from-slate-200 via-slate-300/40 to-slate-200 dark:from-white/10 dark:via-white/5 dark:to-white/10 shadow-lg shadow-black/5 dark:shadow-black/30">
         <div className="relative overflow-hidden rounded-3xl bg-white/80 dark:bg-zinc-900/70 backdrop-blur-xl border border-white/50 dark:border-white/10 p-6">
-          {/* soft blobs */}
           <div className="absolute -top-28 -right-24 h-64 w-64 rounded-full bg-indigo-400/10 blur-3xl" />
           <div className="absolute -bottom-28 -left-24 h-64 w-64 rounded-full bg-emerald-400/10 blur-3xl" />
 
@@ -172,9 +250,9 @@ const CountdownTimer: React.FC = () => {
             <div className="flex items-start justify-between gap-4">
               <div className="flex items-start gap-3">
                 <div className="grid place-items-center w-12 h-12 rounded-2xl bg-slate-900/5 dark:bg-white/5 border border-slate-900/10 dark:border-white/10">
-                    <div className="flex h-12 w-12 shrink-0 items-center justify-center rounded-2xl bg-blue-50 dark:bg-blue-500/10 text-blue-600 dark:text-blue-400">
-                      <CalendarClock className="h-6 w-6" />
-                    </div>
+                  <div className="flex h-12 w-12 shrink-0 items-center justify-center rounded-2xl bg-blue-50 dark:bg-blue-500/10 text-blue-600 dark:text-blue-400">
+                    <CalendarClock className="h-6 w-6" />
+                  </div>
                 </div>
 
                 <div>
@@ -184,9 +262,6 @@ const CountdownTimer: React.FC = () => {
                   <div className="mt-1 text-lg md:text-xl font-extrabold text-slate-900 dark:text-white">
                     {formatDate(orderDay)}
                   </div>
-                  {/* <div className="mt-1 text-sm text-slate-600 dark:text-zinc-300/80">
-                    Sayaç, hedef günün <span className="font-semibold">00:00</span> başlangıcına göre hesaplanır.
-                  </div> */}
                 </div>
               </div>
 

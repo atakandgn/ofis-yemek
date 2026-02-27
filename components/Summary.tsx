@@ -58,7 +58,7 @@ const Summary: React.FC<SummaryProps> = ({ orders, menu = [] }) => {
       {/* Background Decor */}
       <div className="absolute top-0 right-0 -mr-8 -mt-8 w-32 h-32 bg-indigo-50 dark:bg-indigo-900/20 rounded-full blur-3xl opacity-50"></div>
       
-      <h2 className="text-xl font-bold text-slate-800 dark:text-slate-100 mb-6 flex items-center gap-2 relative">
+      <h2 className="text-xl font-bold text-slate-800 dark:text-slate-100 mb-6 flex items-center gap-2 relative MT-">
         <span className="w-2 h-6 bg-violet-500 rounded-full"></span>
         Sipariş Özeti
       </h2>
