@@ -804,7 +804,6 @@ app.get('/api/leaderboard', authMiddleware, (req, res) => {
     FROM users 
     WHERE approved = 1 AND total_orders > 0 
     ORDER BY score DESC, total_orders DESC 
-    LIMIT 10
   `).all().map(u => ({
     username: u.username,
     totalOrders: u.total_orders,
