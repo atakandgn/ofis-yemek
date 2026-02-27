@@ -1423,7 +1423,7 @@ Seed ve migration notları:
 ### 12.5 Puanlama Formülü
 
 ```text
-score = (total_orders * 10) + (total_spent / 10)
+score = (total_orders * 15) + (total_spent / 10)
 ```
 
 Leaderboard sıralaması:

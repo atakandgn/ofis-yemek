@@ -1,4 +1,3 @@
-
 import React, { useMemo } from 'react';
 import { Order, MenuItem } from '../types';
 import PopConfirm from './PopConfirm';
@@ -24,12 +23,10 @@ const OrderList: React.FC<OrderListProps> = ({ orders, onDelete, menu = [], curr
   // Siparişleri sırala: kullanıcının siparişi en üstte, sonrası en yeniden eskiye
   const sortedOrders = useMemo(() => {
     return [...orders].sort((a, b) => {
-      // Kullanıcının siparişi en üstte
       if (currentUser) {
         if (a.name === currentUser && b.name !== currentUser) return -1;
         if (a.name !== currentUser && b.name === currentUser) return 1;
       }
-      // Sonrası createdAt'e göre azalan sıra (en yeni üstte)
       return new Date(b.createdAt).getTime() - new Date(a.createdAt).getTime();
     });
   }, [orders, currentUser]);
@@ -54,12 +51,27 @@ const OrderList: React.FC<OrderListProps> = ({ orders, onDelete, menu = [], curr
         <table className="w-full text-left border-collapse">
           <thead>
             <tr className="bg-slate-50/50 dark:bg-zinc-800/50 border-b border-slate-100 dark:border-zinc-700">
-              <th className="px-8 py-5 text-[11px] font-black text-slate-400 dark:text-slate-500 uppercase tracking-widest transition-colors">Kişi</th>
-              <th className="px-8 py-5 text-[11px] font-black text-slate-400 dark:text-slate-500 uppercase tracking-widest transition-colors">Sipariş Detayı</th>
+              {/* Kişi - Dar ve sınırlandırılmış sütun */}
+              <th className="w-[200px] sm:w-[250px] px-6 py-5 text-[11px] font-black text-slate-400 dark:text-slate-500 uppercase tracking-widest transition-colors">
+                Kişi
+              </th>
+              
+              {/* Sipariş Detayı - Kalan TÜM alanı kaplar (w-full) */}
+              <th className="w-full px-6 py-5 text-[11px] font-black text-slate-400 dark:text-slate-500 uppercase tracking-widest transition-colors">
+                Sipariş Detayı
+              </th>
+              
+              {/* Tutar - Sadece içeriği kadar (daracık) yer kaplar (w-px whitespace-nowrap) */}
               {menu.length > 0 && menu.some(m => m.price > 0) && (
-                <th className="px-4 py-5 text-[11px] font-black text-slate-400 dark:text-slate-500 uppercase tracking-widest text-right transition-colors">Tutar</th>
+                <th className="w-px whitespace-nowrap px-6 py-5 text-[11px] font-black text-slate-400 dark:text-slate-500 uppercase tracking-widest text-right transition-colors">
+                  Tutar
+                </th>
               )}
-              <th className="px-8 py-5 text-[11px] font-black text-slate-400 dark:text-slate-500 uppercase tracking-widest text-right transition-colors">Aksiyon</th>
+              
+              {/* Aksiyon - Sadece içeriği kadar (daracık) yer kaplar */}
+              <th className="w-px whitespace-nowrap px-6 py-5 text-[11px] font-black text-slate-400 dark:text-slate-500 uppercase tracking-widest text-right transition-colors">
+                Aksiyon
+              </th>
             </tr>
           </thead>
           <tbody className="divide-y divide-slate-50 dark:divide-zinc-700 transition-colors">
@@ -69,15 +81,14 @@ const OrderList: React.FC<OrderListProps> = ({ orders, onDelete, menu = [], curr
 
               return (
                 <tr key={order.name} className="hover:bg-indigo-50/30 dark:hover:bg-indigo-900/10 transition-all group animate-fade-in-up" style={{ animationDelay: `${idx * 0.05}s` }}>
-                  <td className="px-8 py-5 align-top">
+                  <td className="px-6 py-5 align-top">
                     <div className="flex items-center gap-3">
-                      {/* shrink-0: Kutu boyutunu korur */}
                       <div className="w-10 h-10 shrink-0 rounded-xl bg-gradient-to-br from-indigo-100 to-violet-100 dark:from-indigo-900/30 dark:to-violet-900/30 text-indigo-600 dark:text-indigo-400 flex items-center justify-center font-black text-sm uppercase transition-colors">
                         {order.name
-                          .split(' ')       // İsmi boşluklardan parçala
-                          .filter(n => n)   // Fazladan boşlukları temizle
-                          .slice(0, 2)      // Sadece ilk 2 ismi al
-                          .map(n => n[0])   // Her ismin ilk harfini al
+                          .split(' ')
+                          .filter(n => n)
+                          .slice(0, 2)
+                          .map(n => n[0])
                           .join('')}
                       </div>
                       <span
@@ -88,7 +99,7 @@ const OrderList: React.FC<OrderListProps> = ({ orders, onDelete, menu = [], curr
                       </span>
                     </div>
                   </td>
-                  <td className="px-8 py-5">
+                  <td className="px-6 py-5">
                     <div className="flex flex-wrap gap-2">
                       {order.choices.map((choice, i) => {
                         const menuItem = menu.find(m => m.name === choice.item);
@@ -96,7 +107,7 @@ const OrderList: React.FC<OrderListProps> = ({ orders, onDelete, menu = [], curr
 
                         return (
                           <span key={i} className="inline-flex items-center gap-2 px-3 py-1.5 rounded-xl text-xs font-bold bg-white dark:bg-zinc-700 border border-slate-200 dark:border-zinc-600 text-slate-700 dark:text-zinc-200 shadow-sm transition-all hover:scale-105">
-                            <span className="flex items-center justify-center w-5 h-5 bg-indigo-600 text-white rounded-lg text-[10px]">
+                            <span className="flex shrink-0 items-center justify-center w-5 h-5 bg-indigo-600 text-white rounded-md font-black text-[10px]">
                               {choice.quantity}
                             </span>
                             <span className="capitalize">{choice.item}</span>
@@ -111,7 +122,7 @@ const OrderList: React.FC<OrderListProps> = ({ orders, onDelete, menu = [], curr
                     </div>
                   </td>
                   {menu.length > 0 && menu.some(m => m.price > 0) && (
-                    <td className="px-4 py-5 text-right align-top">
+                    <td className="px-6 py-5 text-right align-top">
                       {orderPrice > 0 && (
                         <span className="inline-flex items-center px-3 py-1.5 bg-emerald-50 dark:bg-emerald-900/20 text-emerald-600 dark:text-emerald-400 rounded-xl font-bold">
                           ₺{orderPrice.toFixed(0)}
@@ -119,7 +130,7 @@ const OrderList: React.FC<OrderListProps> = ({ orders, onDelete, menu = [], curr
                       )}
                     </td>
                   )}
-                  <td className="px-8 py-5 text-right align-top">
+                  <td className="px-6 py-5 text-right align-top">
                     {(isCurrentUser || isAdmin) && (orderingAllowed || isAdmin) && (
                       <PopConfirm
                         title={`${order.name} isimli kaydı silmek istediğinize emin misiniz?`}

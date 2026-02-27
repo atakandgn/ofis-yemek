@@ -83,7 +83,7 @@ const AdminPage: React.FC = () => {
           toast.info(`👤 Yeni kullanıcı kaydı: ${data.username}`, {
             position: "top-right",
             autoClose: 8000,
-            icon: "🆕",
+            icon: <span role="img" aria-label="new">🆕</span>,
           });
           // Kullanıcı listesini yeniden yükle
           loadData();
@@ -407,7 +407,7 @@ const AdminPage: React.FC = () => {
                 <table className="w-full">
                   <thead>
                     <tr className="border-b border-slate-200 dark:border-zinc-700">
-                      <th className="text-center py-3 px-4 text-xs font-bold text-slate-500 dark:text-zinc-400 uppercase">
+                      <th className="text-left py-3 px-4 text-xs font-bold text-slate-500 dark:text-zinc-400 uppercase">
                         Kullanıcı
                       </th>
                       <th className="text-center py-3 px-4 text-xs font-bold text-slate-500 dark:text-zinc-400 uppercase">
@@ -433,7 +433,7 @@ const AdminPage: React.FC = () => {
                         key={u.id}
                         className="border-b border-slate-100 dark:border-zinc-800"
                       >
-                        <td className="text-center py-3 px-4 font-medium text-slate-800 dark:text-white">
+                        <td className="text-left py-3 px-4 font-medium text-slate-800 dark:text-white">
                           {u.username}
                         </td>
                         <td className="text-center py-3 px-4">

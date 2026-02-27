@@ -450,7 +450,7 @@ const FloatPayment: React.FC<FloatPaymentProps> = ({
 
             <p className="text-[10px] text-center font-bold flex items-center justify-center gap-1 cursor-default">
               <span className="text-[12px]">📢</span>
-              <span className="rgb-text-animate">Ödeme yaptıktan sonra bildirmeyi unutmayın!!!</span>
+              <span className="rgb-text-animate">Ödeme yaptıktan sonra sohbet üzerinden bildiriniz!</span>
               <span className="text-[12px]">💸✨</span>
             </p>
           </div>

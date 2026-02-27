@@ -6,6 +6,7 @@ import { fileURLToPath } from 'url';
 import jwt from 'jsonwebtoken';
 import bcrypt from 'bcryptjs';
 import Database from 'better-sqlite3';
+import os from 'os';
 
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
@@ -791,14 +792,6 @@ app.delete('/api/orders/:identifier', authMiddleware, (req, res) => {
 });
 
 app.get('/api/leaderboard', authMiddleware, (req, res) => {
-  // Debug: Check all users with orders
-  const allUsersWithOrders = db.prepare(`
-    SELECT username, total_orders, total_spent, score, approved 
-    FROM users 
-    WHERE total_orders > 0
-  `).all();
-  console.log('📊 Sipariş geçmişi olan kullanıcılar:', allUsersWithOrders);
-
   const leaderboard = db.prepare(`
     SELECT username, total_orders, total_spent, score 
     FROM users 
@@ -811,7 +804,7 @@ app.get('/api/leaderboard', authMiddleware, (req, res) => {
     score: u.score
   }));
 
-  console.log('🏆 Leaderboard sonucu:', leaderboard);
+  // console.log('🏆 Leaderboard sonucu:', leaderboard);
   res.json(leaderboard);
 });
 
@@ -830,7 +823,7 @@ app.post('/api/admin/archive-orders', authMiddleware, adminMiddleware, (req, res
         const user = db.prepare('SELECT total_orders, total_spent FROM users WHERE id = ?').get(order.userId);
         if (user) {
           // Score'u yeniden hesapla (güvenlik için)
-          const newScore = (user.total_orders * 10) + (user.total_spent / 10);
+          const newScore = (user.total_orders * 15) + (user.total_spent / 10);
           db.prepare('UPDATE users SET score = ? WHERE id = ?').run(newScore, order.userId);
         }
       }
@@ -987,12 +980,28 @@ app.delete('/api/chat/:id', authMiddleware, (req, res) => {
 
 // Start server
 app.listen(PORT, '0.0.0.0', () => {
+  // Gerçek IP adresini bulan kod parçası
+  const networkInterfaces = os.networkInterfaces();
+  let localIp = 'localhost';
+
+  for (const interfaceName in networkInterfaces) {
+    const interfaces = networkInterfaces[interfaceName];
+    for (const iface of interfaces) {
+      // IPv4 ve internal (localhost) olmayan ilk adresi al (Node.js 18 öncesi 'IPv4', sonrası 4 dönebilir)
+      if ((iface.family === 'IPv4' || iface.family === 4) && !iface.internal) {
+        localIp = iface.address;
+        break; // IP'yi bulduk, döngüden çık
+      }
+    }
+    if (localIp !== 'localhost') break;
+  }
+
   console.log('');
   console.log('🍽️  ═══════════════════════════════════════════');
   console.log('   OFİS YEMEK SİPARİŞ SİSTEMİ');
   console.log('═══════════════════════════════════════════════');
   console.log(`💻 Sunucu: http://localhost:${PORT}`);
-  console.log(`📡 Ağ: http://[IP-ADRES]:${PORT}`);
+  console.log(`📡 Ağ: http://${localIp}:${PORT}`); // <-- ARTIK GERÇEK IP YAZACAK
   console.log(`📁 Veritabanı: ${DB_PATH}`);
   console.log('───────────────────────────────────────────────');
   console.log('👤 Admin Girişi:');
