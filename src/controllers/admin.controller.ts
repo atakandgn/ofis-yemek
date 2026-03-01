@@ -1,0 +1,46 @@
+import type { Request, Response, NextFunction } from "express";
+import { adminService } from "../services/admin.service.js";
+
+export const adminController = {
+  getPendingUsers(_req: Request, res: Response, next: NextFunction): void {
+    try {
+      res.json(adminService.getPendingUsers());
+    } catch (error) {
+      next(error);
+    }
+  },
+
+  getAllUsers(_req: Request, res: Response, next: NextFunction): void {
+    try {
+      res.json(adminService.getAllUsers());
+    } catch (error) {
+      next(error);
+    }
+  },
+
+  approveUser(req: Request, res: Response, next: NextFunction): void {
+    try {
+      adminService.approveUser(parseInt(req.params.id as string, 10));
+      res.json({ message: "Kullanıcı onaylandı" });
+    } catch (error) {
+      next(error);
+    }
+  },
+
+  deleteUser(req: Request, res: Response, next: NextFunction): void {
+    try {
+      adminService.deleteUser(parseInt(req.params.id as string, 10));
+      res.json({ message: "Kullanıcı silindi" });
+    } catch (error) {
+      next(error);
+    }
+  },
+
+  getOrderHistory(_req: Request, res: Response, next: NextFunction): void {
+    try {
+      res.json(adminService.getOrderHistory());
+    } catch (error) {
+      next(error);
+    }
+  },
+};

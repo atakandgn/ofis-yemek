@@ -1,0 +1,32 @@
+import { Router } from "express";
+import { adminController } from "../controllers/admin.controller.js";
+import { menuController } from "../controllers/menu.controller.js";
+import { ordersController } from "../controllers/orders.controller.js";
+import { settingsController } from "../controllers/settings.controller.js";
+import { authMiddleware } from "../middlewares/auth.js";
+import { requireRole } from "../middlewares/requireRole.js";
+
+const router = Router();
+
+const adminOnly = [authMiddleware, requireRole("admin")];
+
+// User management
+router.get("/pending-users", ...adminOnly, adminController.getPendingUsers);
+router.get("/users", ...adminOnly, adminController.getAllUsers);
+router.post("/approve-user/:id", ...adminOnly, adminController.approveUser);
+router.delete("/user/:id", ...adminOnly, adminController.deleteUser);
+
+// Menu management (admin)
+router.get("/menu", ...adminOnly, menuController.getAdminMenu);
+router.post("/menu", ...adminOnly, menuController.addMenuItem);
+router.put("/menu/:id", ...adminOnly, menuController.updateMenuItem);
+router.delete("/menu/:id", ...adminOnly, menuController.deleteMenuItem);
+
+// Settings
+router.put("/settings", ...adminOnly, settingsController.updateSettings);
+
+// Orders
+router.post("/archive-orders", ...adminOnly, ordersController.archiveOrders);
+router.get("/order-history", ...adminOnly, adminController.getOrderHistory);
+
+export default router;
