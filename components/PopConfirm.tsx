@@ -124,16 +124,17 @@ const PopConfirm: React.FC<PopConfirmProps> = ({
     ),
   };
 
-  const popoverContent = open
+const popoverContent = open
     ? ReactDOM.createPortal(
         <>
-          {/* Backdrop for mobile */}
-          <div className="fixed inset-0 z-[9998] sm:hidden" onClick={() => setOpen(false)} />
+          {/* Backdrop for mobile - BURAYA EKLENDİ */}
+          <div className="fixed inset-0 z-[9998] sm:hidden popconfirm-content" onClick={() => setOpen(false)} />
 
           <div
             ref={popoverRef}
             style={{ position: 'absolute', top: coords.top, left: coords.left }}
-            className="z-[9999] w-72 animate-in fade-in slide-in-from-bottom-2 duration-150"
+            /* BURANIN SONUNA EKLENDİ */
+            className="z-[9999] w-72 animate-in fade-in slide-in-from-bottom-2 duration-150 popconfirm-content"
           >
             {/* Arrow */}
             <div

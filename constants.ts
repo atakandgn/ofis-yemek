@@ -1,5 +1,4 @@
-
-export const API_BASE_URL = 'http://10.3.0.208:3001/api';
+export const API_BASE_URL = "http://10.3.0.208:3001/api"; // "http://192.168.1.62:3001/api";
 
 export const MENU_OPTIONS = [
   "1 tavuk döner",
@@ -7,7 +6,7 @@ export const MENU_OPTIONS = [
   "1 et döner",
   "1.5 et döner",
   "ayran",
-  "kola"
+  "kola",
 ] as const;
 
-export type MenuOption = typeof MENU_OPTIONS[number];
+export type MenuOption = (typeof MENU_OPTIONS)[number];

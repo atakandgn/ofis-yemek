@@ -6,6 +6,7 @@ import { fileURLToPath } from 'url';
 import jwt from 'jsonwebtoken';
 import bcrypt from 'bcryptjs';
 import Database from 'better-sqlite3';
+import os from 'os';
 
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
@@ -22,6 +23,59 @@ if (!fs.existsSync(DATA_DIR)) {
 
 // Database setup
 const DB_PATH = path.join(DATA_DIR, 'database.db');
+
+// Ensure data directory exists
+if (!fs.existsSync(DATA_DIR)) {
+  fs.mkdirSync(DATA_DIR, { recursive: true });
+}
+
+
+// ============================================ YEDEKLEME (BACKUP) SİSTEMİ ============================================
+if (fs.existsSync(DB_PATH)) {
+  const BACKUP_DIR = path.join(DATA_DIR, 'backup');
+  const MAX_BACKUPS = 3; // Tutulacak maksimum yedek sayısı
+  
+  // Backup klasörü yoksa oluştur
+  if (!fs.existsSync(BACKUP_DIR)) {
+    fs.mkdirSync(BACKUP_DIR, { recursive: true });
+  }
+
+  // Tarih ve saat formatı: YYYY-MM-DD_HH-mm-ss
+  const now = new Date();
+  const timestamp = now.toISOString().replace(/T/, '_').replace(/:/g, '-').split('.')[0];
+  const backupFileName = `database_${timestamp}.db`;
+  const backupFilePath = path.join(BACKUP_DIR, backupFileName);
+
+  try {
+    // 1. Yeni yedeği al
+    fs.copyFileSync(DB_PATH, backupFilePath);
+    console.log(`💾 Veritabanı yedeği başarıyla alındı: data/backup/${backupFileName}`);
+
+    // --- ESKİ YEDEKLERİ TEMİZLEME İŞLEMİ ---
+    // 2. Klasördeki dosyaları oku ve sadece bizim veritabanı yedeklerimizi filtrele
+    const files = fs.readdirSync(BACKUP_DIR);
+    const backupFiles = files.filter(f => f.startsWith('database_') && f.endsWith('.db'));
+
+    // 3. Dosyaları ismine göre sırala (İsimdeki tarih formatından dolayı eskiden yeniye sıralanır)
+    backupFiles.sort();
+
+    // 4. Eğer limit aşılmışsa, en baştaki (en eski) dosyaları sil
+    if (backupFiles.length > MAX_BACKUPS) {
+      const filesToDelete = backupFiles.slice(0, backupFiles.length - MAX_BACKUPS);
+      
+      filesToDelete.forEach(file => {
+        const filePath = path.join(BACKUP_DIR, file);
+        fs.unlinkSync(filePath);
+        console.log(`🗑️ Eski yedek silindi: ${file}`);
+      });
+    }
+
+  } catch (error) {
+    console.error('❌ Veritabanı yedeği veya temizliği sırasında hata oluştu:', error);
+  }
+}
+// ====================================================================================================================
+
 const db = new Database(DB_PATH);
 
 // SSE clients
@@ -112,14 +166,14 @@ function initializeDatabase() {
   }
 
   // Insert default admin if not exists
-  const adminExists = db.prepare('SELECT id FROM users WHERE username = ?').get('Admin');
+  const adminExists = db.prepare('SELECT id FROM users WHERE username = ?').get('Atakan');
   if (!adminExists) {
-    const hashedPassword = bcrypt.hashSync('Admin', 10);
+    const hashedPassword = bcrypt.hashSync('titan321', 10);
     db.prepare(`
       INSERT INTO users (username, password, role, approved) 
       VALUES (?, ?, 'admin', 1)
-    `).run('Admin', hashedPassword);
-    console.log('👤 Varsayılan admin oluşturuldu (Admin/Admin)');
+    `).run('Atakan', hashedPassword);
+    console.log('👤 Varsayılan admin oluşturuldu (Atakan)');
   }
 
   // Recalculate scores for all existing users
@@ -738,20 +792,11 @@ app.delete('/api/orders/:identifier', authMiddleware, (req, res) => {
 });
 
 app.get('/api/leaderboard', authMiddleware, (req, res) => {
-  // Debug: Check all users with orders
-  const allUsersWithOrders = db.prepare(`
-    SELECT username, total_orders, total_spent, score, approved 
-    FROM users 
-    WHERE total_orders > 0
-  `).all();
-  console.log('📊 Sipariş geçmişi olan kullanıcılar:', allUsersWithOrders);
-
   const leaderboard = db.prepare(`
     SELECT username, total_orders, total_spent, score 
     FROM users 
     WHERE approved = 1 AND total_orders > 0 
     ORDER BY score DESC, total_orders DESC 
-    LIMIT 10
   `).all().map(u => ({
     username: u.username,
     totalOrders: u.total_orders,
@@ -759,7 +804,7 @@ app.get('/api/leaderboard', authMiddleware, (req, res) => {
     score: u.score
   }));
 
-  console.log('🏆 Leaderboard sonucu:', leaderboard);
+  // console.log('🏆 Leaderboard sonucu:', leaderboard);
   res.json(leaderboard);
 });
 
@@ -778,7 +823,7 @@ app.post('/api/admin/archive-orders', authMiddleware, adminMiddleware, (req, res
         const user = db.prepare('SELECT total_orders, total_spent FROM users WHERE id = ?').get(order.userId);
         if (user) {
           // Score'u yeniden hesapla (güvenlik için)
-          const newScore = (user.total_orders * 10) + (user.total_spent / 10);
+          const newScore = (user.total_orders * 15) + (user.total_spent / 10);
           db.prepare('UPDATE users SET score = ? WHERE id = ?').run(newScore, order.userId);
         }
       }
@@ -813,7 +858,7 @@ app.get('/api/admin/order-history', authMiddleware, adminMiddleware, (req, res) 
 app.get('/api/chat', authMiddleware, (req, res) => {
   const limit = parseInt(req.query.limit) || 50;
   const messages = db.prepare(`
-    SELECT id, user_id, username, message, created_at 
+    SELECT id, user_id, username, message, created_at, is_edited
     FROM chat_messages 
     ORDER BY id DESC 
     LIMIT ?
@@ -824,7 +869,8 @@ app.get('/api/chat', authMiddleware, (req, res) => {
     userId: m.user_id,
     username: m.username,
     message: m.message,
-    createdAt: m.created_at
+    createdAt: m.created_at,
+    isEdited: m.is_edited
   })));
 });
 
@@ -858,29 +904,41 @@ app.put('/api/chat/:id', authMiddleware, (req, res) => {
   const { id } = req.params;
   const { message } = req.body;
 
+  // 1. Girdi kontrolü
   if (!message || message.trim().length === 0) {
     return res.status(400).json({ error: 'Mesaj boş olamaz' });
   }
 
+  // 2. Mesajı veritabanından bul
   const chatMsg = db.prepare('SELECT * FROM chat_messages WHERE id = ?').get(id);
-
   if (!chatMsg) {
     return res.status(404).json({ error: 'Mesaj bulunamadı' });
   }
 
-  if (chatMsg.user_id !== req.user.id) {
-    return res.status(403).json({ error: 'Bu mesajı düzenleme yetkiniz yok' });
+  // 3. Rol ve sahiplik değişkenlerini güvenli hale getir
+  // req.user.role 'Admin' veya 'admin' gelse bile toLowerCase() ile eşitleriz.
+  // ID'leri kesin olarak sayıya çevirip kıyaslarız (biri string biri int olabilir).
+  const isAdmin = req.user.role && req.user.role.toLowerCase() === 'admin';
+  const isOwner = Number(chatMsg.user_id) === Number(req.user.id);
+
+  // 4. Yetki Mantığı
+  if (!isAdmin) {
+    // Admin değilse, mesajın sahibi olup olmadığına bak
+    if (!isOwner) {
+      return res.status(403).json({ error: 'Bu mesajı düzenleme yetkiniz yok' });
+    }
+
+    // Mesajın sahibiyse, 1 dakikalık süre sınırını kontrol et
+    const createdAt = new Date(chatMsg.created_at);
+    const now = new Date();
+    const diffInMinutes = (now.getTime() - createdAt.getTime()) / (1000 * 60);
+
+    if (diffInMinutes > 1) {
+      return res.status(400).json({ error: 'Mesaj gönderildikten sonra en fazla 1 dakika içerisinde düzenlenebilir' });
+    }
   }
 
-  // 1 dakika kontrolü
-  const createdAt = new Date(chatMsg.created_at);
-  const now = new Date();
-  const diffInMinutes = (now.getTime() - createdAt.getTime()) / (1000 * 60);
-
-  if (diffInMinutes > 1) {
-    return res.status(400).json({ error: 'Mesaj gönderildikten sonra en fazla 1 dakika içerisinde düzenlenebilir' });
-  }
-
+  // 5. Güncelleme İşlemi (Buraya sadece Adminler veya süresi geçmemiş sahipler ulaşabilir)
   db.prepare('UPDATE chat_messages SET message = ?, is_edited = 1 WHERE id = ?').run(message.trim(), id);
 
   const updatedMessage = {
@@ -892,26 +950,63 @@ app.put('/api/chat/:id', authMiddleware, (req, res) => {
     isEdited: 1
   };
 
+  // 6. WebSocket/SSE üzerinden istemcilere bildir
   notifyClients('chatMessageEdited', { chatMessage: updatedMessage });
+
   res.json(updatedMessage);
 });
 
-// Endpoint to clear chat_messages table
-db.prepare('DELETE FROM chat_messages').run();
+app.delete('/api/chat/:id', authMiddleware, (req, res) => {
+  const { id } = req.params;
+  const chatMsg = db.prepare('SELECT id FROM chat_messages WHERE id = ?').get(id);
+
+  if (!chatMsg) {
+    return res.status(404).json({ error: 'Mesaj bulunamadı' });
+  }
+
+  if (req.user.role !== 'admin') {
+    return res.status(403).json({ error: 'Bu mesajı silme yetkiniz yok' });
+  }
+
+  db.prepare('DELETE FROM chat_messages WHERE id = ?').run(id);
+
+  notifyClients('chatMessageDeleted', {
+    chatMessageId: Number(id),
+    deletedBy: req.user.username
+  });
+
+  res.json({ message: 'Mesaj silindi', chatMessageId: Number(id) });
+});
 
 // Start server
 app.listen(PORT, '0.0.0.0', () => {
+  // Gerçek IP adresini bulan kod parçası
+  const networkInterfaces = os.networkInterfaces();
+  let localIp = 'localhost';
+
+  for (const interfaceName in networkInterfaces) {
+    const interfaces = networkInterfaces[interfaceName];
+    for (const iface of interfaces) {
+      // IPv4 ve internal (localhost) olmayan ilk adresi al (Node.js 18 öncesi 'IPv4', sonrası 4 dönebilir)
+      if ((iface.family === 'IPv4' || iface.family === 4) && !iface.internal) {
+        localIp = iface.address;
+        break; // IP'yi bulduk, döngüden çık
+      }
+    }
+    if (localIp !== 'localhost') break;
+  }
+
   console.log('');
   console.log('🍽️  ═══════════════════════════════════════════');
-  console.log('   OFİS YEMEK SİPARİŞ SİSTEMİ (SQLite)');
+  console.log('   OFİS YEMEK SİPARİŞ SİSTEMİ');
   console.log('═══════════════════════════════════════════════');
-  console.log(`✅ Sunucu: http://localhost:${PORT}`);
-  console.log(`🌐 Ağ: http://[IP-ADRES]:${PORT}`);
+  console.log(`💻 Sunucu: http://localhost:${PORT}`);
+  console.log(`📡 Ağ: http://${localIp}:${PORT}`); // <-- ARTIK GERÇEK IP YAZACAK
   console.log(`📁 Veritabanı: ${DB_PATH}`);
   console.log('───────────────────────────────────────────────');
   console.log('👤 Admin Girişi:');
-  console.log('   Kullanıcı: Admin');
-  console.log('   Şifre: Admin');
+  console.log('   Kullanıcı: Atakan');
+  console.log('   Şifre: titan321');
   console.log('═══════════════════════════════════════════════');
   console.log('');
 });

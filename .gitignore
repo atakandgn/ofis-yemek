@@ -12,8 +12,10 @@ dist
 dist-ssr
 *.local
 
-# Sipariş verileri
-orders/
+# Backups
+data/backup/
+
+
 
 # Editor directories and files
 .vscode/*
