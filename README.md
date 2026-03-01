@@ -195,12 +195,13 @@ export const API_BASE_URL = "http://127.0.0.1:3001/api";
 Tüm sabitler `src/config/env.ts` içinde tanımlıdır ve ortam değişkenleriyle override edilebilir:
 
 ```ts
-export const PORT        = parseInt(process.env.PORT ?? "3001", 10);
-export const JWT_SECRET  = process.env.JWT_SECRET ?? "ofis-yemek-secret-key-2026";
+export const PORT = parseInt(process.env.PORT ?? "3001", 10);
+export const JWT_SECRET =
+  process.env.JWT_SECRET ?? "ofis-yemek-secret-key-2026";
 
-export const DATA_DIR    = path.join(ROOT_DIR, "data");
-export const DB_PATH     = path.join(DATA_DIR, "database.db");
-export const BACKUP_DIR  = path.join(DATA_DIR, "backup");
+export const DATA_DIR = path.join(ROOT_DIR, "data");
+export const DB_PATH = path.join(DATA_DIR, "database.db");
+export const BACKUP_DIR = path.join(DATA_DIR, "backup");
 export const MAX_BACKUPS = 3;
 ```
 
@@ -219,11 +220,11 @@ Backend, kök dizindeki `tsconfig.server.json` ile ayrı bir TypeScript konfigü
 
 Sunucu ilk açılışta admin kullanıcı yoksa otomatik oluşturur.
 
-| Alan | Değer |
-| --- | --- |
-| Kullanıcı adı | `Atakan` |
-| Şifre | `titan321` |
-| Rol | `admin` |
+| Alan          | Değer      |
+| ------------- | ---------- |
+| Kullanıcı adı | `Atakan`   |
+| Şifre         | `titan321` |
+| Rol           | `admin`    |
 
 > **Uyarı:** Bu bilgi yalnızca geliştirme kolaylığı içindir. Production ortamında mutlaka değiştirilmelidir.
 
@@ -405,7 +406,13 @@ curl -X POST http://localhost:3001/api/auth/login \
 
 ```json
 // Başarı 200
-{ "id": 2, "username": "Ali Veli", "role": "user", "approved": 1, "score": 42.5 }
+{
+  "id": 2,
+  "username": "Ali Veli",
+  "role": "user",
+  "approved": 1,
+  "score": 42.5
+}
 ```
 
 ```bash
@@ -818,6 +825,7 @@ curl http://localhost:3001/api/orders \
 ```
 
 İş Kuralları:
+
 - Mevcut sipariş varsa güncellenir, yoksa yeni kayıt açılır.
 - `total_orders`, `total_spent`, `score` güncellenir.
 - Admin değilse saat/gün kısıtları uygulanır.
@@ -837,6 +845,7 @@ curl -X POST http://localhost:3001/api/orders \
 - `identifier`: sayıysa `userId`, değilse `username` olarak çözümlenir.
 
 İş Kuralları:
+
 - Kullanıcı yalnızca kendi siparişini silebilir.
 - Admin tüm siparişleri silebilir.
 - Silme işlemi `total_orders`, `total_spent`, `score` değerlerini geri alır.
@@ -929,6 +938,7 @@ curl -X POST http://localhost:3001/api/chat \
 - Body: `{ "message": "Güncellenmiş mesaj" }`
 
 İş Kuralları:
+
 - Normal kullanıcı: kendi mesajını gönderimden sonra 1 dakika içinde düzenleyebilir.
 - Admin: zaman sınırı yoktur.
 
@@ -957,18 +967,18 @@ curl -X DELETE http://localhost:3001/api/chat/11 \
 
 `GET /api/events` stream'inden gelen event tipleri:
 
-| Event Type | Tetikleyici | Payload Özeti |
-| --- | --- | --- |
-| `init` | SSE bağlantısı açılınca | `{ orders, menu, settings, orderStatus }` |
-| `newUserRegistered` | Yeni kullanıcı kaydı | `{ username }` |
-| `menuUpdated` | Admin menü ekle/düzenle/sil | `{ menu: [...] }` |
-| `settingsUpdated` | Admin ayar güncelleme | `{ settings, orderStatus }` |
-| `orderSaved` | Sipariş create/update | `{ orders: [...], savedBy }` |
-| `orderDeleted` | Sipariş silme | `{ orders: [...] }` |
-| `ordersArchived` | Sipariş arşivleme | `{ orders: [] }` |
-| `chatMessage` | Yeni chat mesajı | `{ chatMessage }` |
-| `chatMessageEdited` | Chat mesajı düzenleme | `{ chatMessage }` |
-| `chatMessageDeleted` | Chat mesajı silme | `{ chatMessageId, deletedBy }` |
+| Event Type           | Tetikleyici                 | Payload Özeti                             |
+| -------------------- | --------------------------- | ----------------------------------------- |
+| `init`               | SSE bağlantısı açılınca     | `{ orders, menu, settings, orderStatus }` |
+| `newUserRegistered`  | Yeni kullanıcı kaydı        | `{ username }`                            |
+| `menuUpdated`        | Admin menü ekle/düzenle/sil | `{ menu: [...] }`                         |
+| `settingsUpdated`    | Admin ayar güncelleme       | `{ settings, orderStatus }`               |
+| `orderSaved`         | Sipariş create/update       | `{ orders: [...], savedBy }`              |
+| `orderDeleted`       | Sipariş silme               | `{ orders: [...] }`                       |
+| `ordersArchived`     | Sipariş arşivleme           | `{ orders: [] }`                          |
+| `chatMessage`        | Yeni chat mesajı            | `{ chatMessage }`                         |
+| `chatMessageEdited`  | Chat mesajı düzenleme       | `{ chatMessage }`                         |
+| `chatMessageDeleted` | Chat mesajı silme           | `{ chatMessageId, deletedBy }`            |
 
 SSE yönetim merkezi: `src/realtime/sseHub.ts` — `publish(type, data)` fonksiyonu tüm bağlı istemcilere event gönderir.
 
@@ -978,81 +988,81 @@ SSE yönetim merkezi: `src/realtime/sseHub.ts` — `publish(type, data)` fonksiy
 
 ### `users`
 
-| Alan | Tip | Açıklama |
-| --- | --- | --- |
-| `id` | INTEGER PK | Kullanıcı ID |
-| `username` | TEXT UNIQUE | Kullanıcı adı |
-| `password` | TEXT | Hashlenmiş şifre |
-| `role` | TEXT | `admin` / `user` |
-| `approved` | INTEGER | Onay durumu (0/1) |
-| `total_orders` | INTEGER | Toplam sipariş sayısı |
-| `total_spent` | REAL | Toplam harcama |
-| `score` | REAL | Liderlik puanı |
-| `created_at` | TEXT | Oluşturulma tarihi |
+| Alan           | Tip         | Açıklama              |
+| -------------- | ----------- | --------------------- |
+| `id`           | INTEGER PK  | Kullanıcı ID          |
+| `username`     | TEXT UNIQUE | Kullanıcı adı         |
+| `password`     | TEXT        | Hashlenmiş şifre      |
+| `role`         | TEXT        | `admin` / `user`      |
+| `approved`     | INTEGER     | Onay durumu (0/1)     |
+| `total_orders` | INTEGER     | Toplam sipariş sayısı |
+| `total_spent`  | REAL        | Toplam harcama        |
+| `score`        | REAL        | Liderlik puanı        |
+| `created_at`   | TEXT        | Oluşturulma tarihi    |
 
 ### `menu`
 
-| Alan | Tip | Açıklama |
-| --- | --- | --- |
-| `id` | INTEGER PK | Menü ID |
-| `name` | TEXT | Ürün adı |
-| `price` | REAL | Ürün fiyatı |
-| `active` | INTEGER | Aktiflik (0/1) |
+| Alan            | Tip        | Açıklama                          |
+| --------------- | ---------- | --------------------------------- |
+| `id`            | INTEGER PK | Menü ID                           |
+| `name`          | TEXT       | Ürün adı                          |
+| `price`         | REAL       | Ürün fiyatı                       |
+| `active`        | INTEGER    | Aktiflik (0/1)                    |
 | `restaurant_id` | INTEGER FK | Bağlı restoran ID (NULL olabilir) |
 
 ### `restaurants`
 
-| Alan | Tip | Açıklama |
-| --- | --- | --- |
-| `id` | INTEGER PK | Restoran ID |
-| `name` | TEXT | Restoran adı |
-| `is_active` | INTEGER | Aktif mi? (0/1) |
-| `created_at` | TEXT | Oluşturulma tarihi |
+| Alan         | Tip        | Açıklama           |
+| ------------ | ---------- | ------------------ |
+| `id`         | INTEGER PK | Restoran ID        |
+| `name`       | TEXT       | Restoran adı       |
+| `is_active`  | INTEGER    | Aktif mi? (0/1)    |
+| `created_at` | TEXT       | Oluşturulma tarihi |
 
 > Bir anda yalnızca bir restoran `is_active = 1` olabilir.
 
 ### `orders`
 
-| Alan | Tip | Açıklama |
-| --- | --- | --- |
-| `id` | INTEGER PK | Sipariş satırı ID |
-| `user_id` | INTEGER FK | Kullanıcı ID |
-| `username` | TEXT | Kullanıcı adı (snapshot) |
-| `choices` | TEXT | JSON string: `[{item, quantity, price}]` |
-| `total_price` | REAL | Sipariş toplamı |
-| `created_at` | TEXT | Oluşturulma zamanı |
-| `updated_at` | TEXT | Güncellenme zamanı |
+| Alan          | Tip        | Açıklama                                 |
+| ------------- | ---------- | ---------------------------------------- |
+| `id`          | INTEGER PK | Sipariş satırı ID                        |
+| `user_id`     | INTEGER FK | Kullanıcı ID                             |
+| `username`    | TEXT       | Kullanıcı adı (snapshot)                 |
+| `choices`     | TEXT       | JSON string: `[{item, quantity, price}]` |
+| `total_price` | REAL       | Sipariş toplamı                          |
+| `created_at`  | TEXT       | Oluşturulma zamanı                       |
+| `updated_at`  | TEXT       | Güncellenme zamanı                       |
 
 ### `order_history`
 
-| Alan | Tip | Açıklama |
-| --- | --- | --- |
-| `id` | INTEGER PK | Arşiv ID |
-| `date` | TEXT | Arşiv zamanı |
-| `orders` | TEXT | Arşivlenmiş siparişlerin JSON'u |
-| `total_amount` | REAL | Arşiv toplam tutarı |
-| `total_items` | INTEGER | Toplam ürün adedi |
+| Alan           | Tip        | Açıklama                        |
+| -------------- | ---------- | ------------------------------- |
+| `id`           | INTEGER PK | Arşiv ID                        |
+| `date`         | TEXT       | Arşiv zamanı                    |
+| `orders`       | TEXT       | Arşivlenmiş siparişlerin JSON'u |
+| `total_amount` | REAL       | Arşiv toplam tutarı             |
+| `total_items`  | INTEGER    | Toplam ürün adedi               |
 
 ### `settings`
 
-| Alan | Tip | Açıklama |
-| --- | --- | --- |
-| `id` | INTEGER PK (1) | Tek satır ayar kaydı |
-| `order_start_time` | TEXT | Başlangıç saati |
-| `order_end_time` | TEXT | Bitiş saati |
-| `is_ordering_enabled` | INTEGER | Sipariş sistemi açık/kapalı |
-| `order_day_mode` | TEXT | `always` / `lastWeekday` |
+| Alan                  | Tip            | Açıklama                    |
+| --------------------- | -------------- | --------------------------- |
+| `id`                  | INTEGER PK (1) | Tek satır ayar kaydı        |
+| `order_start_time`    | TEXT           | Başlangıç saati             |
+| `order_end_time`      | TEXT           | Bitiş saati                 |
+| `is_ordering_enabled` | INTEGER        | Sipariş sistemi açık/kapalı |
+| `order_day_mode`      | TEXT           | `always` / `lastWeekday`    |
 
 ### `chat_messages`
 
-| Alan | Tip | Açıklama |
-| --- | --- | --- |
-| `id` | INTEGER PK | Mesaj ID |
-| `user_id` | INTEGER FK | Mesaj sahibi |
-| `username` | TEXT | Kullanıcı adı |
-| `message` | TEXT | Mesaj metni |
-| `created_at` | TEXT | Mesaj zamanı |
-| `is_edited` | INTEGER | Düzenleme flag'i (0/1) |
+| Alan         | Tip        | Açıklama               |
+| ------------ | ---------- | ---------------------- |
+| `id`         | INTEGER PK | Mesaj ID               |
+| `user_id`    | INTEGER FK | Mesaj sahibi           |
+| `username`   | TEXT       | Kullanıcı adı          |
+| `message`    | TEXT       | Mesaj metni            |
+| `created_at` | TEXT       | Mesaj zamanı           |
+| `is_edited`  | INTEGER    | Düzenleme flag'i (0/1) |
 
 ### Migration Notları
 
@@ -1142,15 +1152,15 @@ Leaderboard sıralaması:
 
 ## 14. Sorun Giderme
 
-| Belirti | Olası Neden | Çözüm |
-| --- | --- | --- |
-| Backend başlamıyor | `tsx` yüklü değil | `npm install` çalıştır |
-| `401 Token gerekli` | Header eksik | `Authorization: Bearer <TOKEN>` ekle |
-| Sipariş kaydedilemiyor | Saat/gün kısıtı | Admin ile giriş yap veya ayarları güncelle |
-| DB bozuldu | Hatalı işlem | `data/backup/` altındaki son yedeği kullan |
-| SSE bağlantısı kopuyor | Network timeout | Frontend otomatik yeniden bağlanır |
-| Restoran silinemiyor | Aktif restoran | Önce başka bir restoranı aktif et, sonra sil |
-| Kullanıcı giremiyor | Onay bekliyor | Admin panelinden onaylı olarak işaretle |
+| Belirti                | Olası Neden       | Çözüm                                        |
+| ---------------------- | ----------------- | -------------------------------------------- |
+| Backend başlamıyor     | `tsx` yüklü değil | `npm install` çalıştır                       |
+| `401 Token gerekli`    | Header eksik      | `Authorization: Bearer <TOKEN>` ekle         |
+| Sipariş kaydedilemiyor | Saat/gün kısıtı   | Admin ile giriş yap veya ayarları güncelle   |
+| DB bozuldu             | Hatalı işlem      | `data/backup/` altındaki son yedeği kullan   |
+| SSE bağlantısı kopuyor | Network timeout   | Frontend otomatik yeniden bağlanır           |
+| Restoran silinemiyor   | Aktif restoran    | Önce başka bir restoranı aktif et, sonra sil |
+| Kullanıcı giremiyor    | Onay bekliyor     | Admin panelinden onaylı olarak işaretle      |
 
 ---
 
