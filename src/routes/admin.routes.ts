@@ -15,12 +15,18 @@ router.get("/pending-users", ...adminOnly, adminController.getPendingUsers);
 router.get("/users", ...adminOnly, adminController.getAllUsers);
 router.post("/approve-user/:id", ...adminOnly, adminController.approveUser);
 router.delete("/user/:id", ...adminOnly, adminController.deleteUser);
+router.put("/user/:id", ...adminOnly, adminController.updateUser);
 
 // Menu management (admin)
 router.get("/menu", ...adminOnly, menuController.getAdminMenu);
 router.post("/menu", ...adminOnly, menuController.addMenuItem);
 router.put("/menu/:id", ...adminOnly, menuController.updateMenuItem);
 router.delete("/menu/:id", ...adminOnly, menuController.deleteMenuItem);
+router.put(
+  "/menu/:id/assign-restaurant",
+  ...adminOnly,
+  menuController.assignRestaurant,
+);
 
 // Settings
 router.put("/settings", ...adminOnly, settingsController.updateSettings);

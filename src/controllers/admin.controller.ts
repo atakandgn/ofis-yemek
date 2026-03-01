@@ -36,6 +36,22 @@ export const adminController = {
     }
   },
 
+  updateUser(req: Request, res: Response, next: NextFunction): void {
+    try {
+      const { username, approved } = req.body as {
+        username?: string;
+        approved?: boolean;
+      };
+      adminService.updateUser(parseInt(req.params.id as string, 10), {
+        username,
+        approved,
+      });
+      res.json({ message: "Kullanıcı güncellendi" });
+    } catch (error) {
+      next(error);
+    }
+  },
+
   getOrderHistory(_req: Request, res: Response, next: NextFunction): void {
     try {
       res.json(adminService.getOrderHistory());

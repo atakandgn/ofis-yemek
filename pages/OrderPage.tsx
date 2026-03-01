@@ -58,9 +58,9 @@ const OrderPage: React.FC = () => {
 
   const authHeaders = token
     ? {
-      Authorization: `Bearer ${token}`,
-      "Content-Type": "application/json",
-    }
+        Authorization: `Bearer ${token}`,
+        "Content-Type": "application/json",
+      }
     : { "Content-Type": "application/json" };
 
   const checkOrderingStatus = useCallback(async () => {
@@ -285,13 +285,17 @@ const OrderPage: React.FC = () => {
                 </svg>
               </div> */}
               <img
-                src={!isDark ? "/ico-removebg-preview-new.png" : "/bg-remove-removebg-preview.png"}
+                src={
+                  !isDark
+                    ? "/ico-removebg-preview-new.png"
+                    : "/bg-remove-removebg-preview.png"
+                }
                 alt="Logo"
                 className="rounded-md object-contain h-20 w-32"
               />
               <div className="flex flex-col">
                 <h1 className="text-2xl font-extrabold text-slate-900 dark:text-white tracking-tight leading-none">
-                   <span className="text-indigo-600">Foody </span>Office
+                  <span className="text-indigo-600">Foody </span>Office
                 </h1>
                 <p className="text-xs font-semibold text-slate-400 mt-1.5 uppercase tracking-wider">
                   Yemek Sipariş Paneli
@@ -329,10 +333,11 @@ const OrderPage: React.FC = () => {
             {/* Leaderboard Toggle */}
             <button
               onClick={() => setShowLeaderboard(!showLeaderboard)}
-              className={`p-3 rounded-2xl transition-all shadow-sm w-[44px] h-[44px] ${showLeaderboard
-                ? "bg-indigo-600 text-white"
-                : "bg-slate-100 dark:bg-zinc-700 text-slate-600 dark:text-zinc-200 hover:bg-indigo-600 hover:text-white dark:hover:bg-indigo-600"
-                }`}
+              className={`p-3 rounded-2xl transition-all shadow-sm w-[44px] h-[44px] ${
+                showLeaderboard
+                  ? "bg-indigo-600 text-white"
+                  : "bg-slate-100 dark:bg-zinc-700 text-slate-600 dark:text-zinc-200 hover:bg-indigo-600 hover:text-white dark:hover:bg-indigo-600"
+              }`}
               title="Liderlik Tablosu"
             >
               🏆
@@ -445,7 +450,7 @@ const OrderPage: React.FC = () => {
 
         <div className="grid grid-cols-1 lg:grid-cols-12 gap-10 pb-20">
           <div
-            className="lg:col-span-5 space-y-20 animate-fade-in-up"
+            className="lg:col-span-5 space-y-8 animate-fade-in-up"
             style={{ animationDelay: "0.1s" }}
           >
             <OrderForm

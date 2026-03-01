@@ -37,6 +37,26 @@ export const adminService = {
     orderRepo.deleteByUserId(userId);
   },
 
+  updateUser(
+    userId: number,
+    data: { username?: string; approved?: boolean },
+  ): void {
+    const user = userRepo.findById(userId);
+    if (!user) throw { status: 404, message: "Kullanıcı bulunamadı" };
+    if (data.username !== undefined && data.username.trim()) {
+      const conflict = userRepo.findByUsernameExcludingId(
+        data.username.trim(),
+        userId,
+      );
+      if (conflict)
+        throw { status: 409, message: "Bu kullanıcı adı zaten kullanılıyor" };
+      userRepo.updateUsername(userId, data.username.trim());
+    }
+    if (data.approved !== undefined) {
+      userRepo.setApproved(userId, data.approved);
+    }
+  },
+
   getOrderHistory() {
     return historyRepo.getAll();
   },

@@ -105,6 +105,13 @@ function createTables(): void {
       is_edited INTEGER DEFAULT 0,
       FOREIGN KEY (user_id) REFERENCES users(id)
     );
+
+    CREATE TABLE IF NOT EXISTS restaurants (
+      id INTEGER PRIMARY KEY AUTOINCREMENT,
+      name TEXT NOT NULL,
+      is_active INTEGER DEFAULT 0,
+      created_at TEXT DEFAULT CURRENT_TIMESTAMP
+    );
   `);
 }
 
@@ -130,6 +137,43 @@ function runMigrations(): void {
     }
   } catch (error) {
     console.error("Score kolonu eklenirken hata:", error);
+  }
+
+  // menu.restaurant_id – create default restaurant first, then assign
+  try {
+    const menuCols = db.prepare("PRAGMA table_info(menu)").all() as Array<{
+      name: string;
+    }>;
+    if (!menuCols.some((c) => c.name === "restaurant_id")) {
+      db.exec(
+        "ALTER TABLE menu ADD COLUMN restaurant_id INTEGER DEFAULT NULL REFERENCES restaurants(id)",
+      );
+      console.log("✅ menu.restaurant_id kolonu eklendi");
+
+      // Ensure a default restaurant exists and assign all current items to it
+      let defaultRestaurant = db
+        .prepare(
+          "SELECT id FROM restaurants WHERE name = 'Varsayılan Restoran' LIMIT 1",
+        )
+        .get() as { id: number } | undefined;
+
+      if (!defaultRestaurant) {
+        const r = db
+          .prepare(
+            "INSERT INTO restaurants (name, is_active) VALUES ('Varsayılan Restoran', 1)",
+          )
+          .run();
+        defaultRestaurant = { id: r.lastInsertRowid as number };
+        console.log("🏪 Varsayılan restoran oluşturuldu");
+      }
+
+      db.prepare(
+        "UPDATE menu SET restaurant_id = ? WHERE restaurant_id IS NULL",
+      ).run(defaultRestaurant.id);
+      console.log("🍽️ Mevcut menü öğeleri varsayılan restorana atandı");
+    }
+  } catch (error) {
+    console.error("restaurant_id migrasyonu sırasında hata:", error);
   }
 }
 
@@ -162,18 +206,43 @@ function seedData(): void {
     console.log(`📊 ${users.length} kullanıcının puanı yeniden hesaplandı`);
   }
 
+  // Default restaurant (fresh install)
+  const restaurantCount = (
+    db.prepare("SELECT COUNT(*) as count FROM restaurants").get() as {
+      count: number;
+    }
+  ).count;
+  let defaultRestaurantId: number;
+  if (restaurantCount === 0) {
+    const r = db
+      .prepare(
+        "INSERT INTO restaurants (name, is_active) VALUES ('Varsayılan Restoran', 1)",
+      )
+      .run();
+    defaultRestaurantId = r.lastInsertRowid as number;
+    console.log("🏪 Varsayılan restoran oluşturuldu");
+  } else {
+    const active = db
+      .prepare("SELECT id FROM restaurants WHERE is_active = 1 LIMIT 1")
+      .get() as { id: number } | undefined;
+    const any = db.prepare("SELECT id FROM restaurants LIMIT 1").get() as
+      | { id: number }
+      | undefined;
+    defaultRestaurantId = (active ?? any)!.id;
+  }
+
   // Default menu
   const menuCount = (
     db.prepare("SELECT COUNT(*) as count FROM menu").get() as { count: number }
   ).count;
   if (menuCount === 0) {
     const ins = db.prepare(
-      "INSERT INTO menu (name, price, active) VALUES (?, ?, 1)",
+      "INSERT INTO menu (name, price, active, restaurant_id) VALUES (?, ?, 1, ?)",
     );
-    ins.run("Tavuk Döner", 130);
-    ins.run("Et Döner", 250);
-    ins.run("Ayran", 40);
-    ins.run("Kola", 60);
+    ins.run("Tavuk Döner", 130, defaultRestaurantId);
+    ins.run("Et Döner", 250, defaultRestaurantId);
+    ins.run("Ayran", 40, defaultRestaurantId);
+    ins.run("Kola", 60, defaultRestaurantId);
     console.log("🍽️ Varsayılan menü oluşturuldu");
   }
 

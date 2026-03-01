@@ -8,6 +8,7 @@ import ordersRoutes from "./routes/orders.routes.js";
 import settingsRoutes from "./routes/settings.routes.js";
 import chatRoutes from "./routes/chat.routes.js";
 import eventsRoutes from "./routes/events.routes.js";
+import restaurantRoutes from "./routes/restaurant.routes.js";
 import { errorHandler } from "./middlewares/errorHandler.js";
 import { authMiddleware } from "./middlewares/auth.js";
 import { settingsController } from "./controllers/settings.controller.js";
@@ -22,6 +23,7 @@ app.use(express.json());
 // ── Routes ───────────────────────────────────────────────────────────────────
 app.use("/api/auth", authRoutes);
 app.use("/api/admin", adminRoutes);
+app.use("/api/admin/restaurants", authMiddleware, restaurantRoutes);
 app.use("/api/menu", menuRoutes);
 app.use("/api/orders", ordersRoutes);
 app.use("/api/settings", settingsRoutes);

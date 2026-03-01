@@ -58,6 +58,13 @@ export const userRepo = {
     db.prepare("UPDATE users SET approved = 1 WHERE id = ?").run(id);
   },
 
+  setApproved(id: number, approved: boolean): void {
+    db.prepare("UPDATE users SET approved = ? WHERE id = ?").run(
+      approved ? 1 : 0,
+      id,
+    );
+  },
+
   delete(id: number): void {
     db.prepare("DELETE FROM users WHERE id = ?").run(id);
   },

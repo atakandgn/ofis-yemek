@@ -2,7 +2,7 @@ import React, { useState, useEffect } from "react";
 import { useNavigate } from "react-router-dom";
 import { useAuth } from "../context/AuthContext";
 import { toast } from "react-toastify";
-import { MenuItem, LeaderboardEntry } from "../types";
+import { MenuItem, LeaderboardEntry, Restaurant } from "../types";
 import PopConfirm from "../components/PopConfirm";
 import TimeRangePicker from "../components/TimeRangePicker";
 import { Input, Select } from "../components/ui/FormElements";
@@ -51,6 +51,16 @@ const AdminPage: React.FC = () => {
   const [allUsers, setAllUsers] = useState<UserData[]>([]);
   const [menu, setMenu] = useState<MenuItem[]>([]);
   const [orderHistory, setOrderHistory] = useState<OrderHistory[]>([]);
+  const [restaurants, setRestaurants] = useState<Restaurant[]>([]);
+  const [selectedRestaurantId, setSelectedRestaurantId] = useState<
+    number | null
+  >(null);
+  const [newRestaurantName, setNewRestaurantName] = useState("");
+  const [editingRestaurantId, setEditingRestaurantId] = useState<number | null>(
+    null,
+  );
+  const [editingRestaurantName, setEditingRestaurantName] = useState("");
+  const [allMenuItems, setAllMenuItems] = useState<MenuItem[]>([]); // unfiltered, for restaurant tab
   const [settings, setSettings] = useState({
     orderStartTime: "09:00",
     orderEndTime: "11:30",
@@ -58,8 +68,17 @@ const AdminPage: React.FC = () => {
     orderDayMode: "always",
   });
 
-  const [newMenuItem, setNewMenuItem] = useState({ name: "", price: "" });
+  const [newMenuItem, setNewMenuItem] = useState<{
+    name: string;
+    price: string;
+    restaurantId?: number;
+  }>({ name: "", price: "" });
   const [editingItem, setEditingItem] = useState<MenuItem | null>(null);
+  const [editingUser, setEditingUser] = useState<{
+    id: number;
+    username: string;
+    approved: boolean;
+  } | null>(null);
   const [loading, setLoading] = useState(false);
 
   useEffect(() => {
@@ -83,7 +102,11 @@ const AdminPage: React.FC = () => {
           toast.info(`👤 Yeni kullanıcı kaydı: ${data.username}`, {
             position: "top-right",
             autoClose: 8000,
-            icon: <span role="img" aria-label="new">🆕</span>,
+            icon: (
+              <span role="img" aria-label="new">
+                🆕
+              </span>
+            ),
           });
           // Kullanıcı listesini yeniden yükle
           loadData();
@@ -112,16 +135,31 @@ const AdminPage: React.FC = () => {
     "Content-Type": "application/json",
   };
 
-  const loadData = async () => {
+  const loadData = async (restaurantIdOverride?: number | null) => {
     try {
-      const [pendingRes, usersRes, menuRes, settingsRes, historyRes] =
-        await Promise.all([
-          fetch(`${API_URL}/admin/pending-users`, { headers: authHeaders }),
-          fetch(`${API_URL}/admin/users`, { headers: authHeaders }),
-          fetch(`${API_URL}/admin/menu`, { headers: authHeaders }),
-          fetch(`${API_URL}/settings`, { headers: authHeaders }),
-          fetch(`${API_URL}/admin/order-history`, { headers: authHeaders }),
-        ]);
+      const rid =
+        restaurantIdOverride !== undefined
+          ? restaurantIdOverride
+          : selectedRestaurantId;
+      const menuUrl =
+        rid != null
+          ? `${API_URL}/admin/menu?restaurantId=${rid}`
+          : `${API_URL}/admin/menu`;
+      const [
+        pendingRes,
+        usersRes,
+        menuRes,
+        settingsRes,
+        historyRes,
+        restaurantsRes,
+      ] = await Promise.all([
+        fetch(`${API_URL}/admin/pending-users`, { headers: authHeaders }),
+        fetch(`${API_URL}/admin/users`, { headers: authHeaders }),
+        fetch(menuUrl, { headers: authHeaders }),
+        fetch(`${API_URL}/settings`, { headers: authHeaders }),
+        fetch(`${API_URL}/admin/order-history`, { headers: authHeaders }),
+        fetch(`${API_URL}/admin/restaurants`, { headers: authHeaders }),
+      ]);
 
       if (pendingRes.ok) setPendingUsers(await pendingRes.json());
       if (usersRes.ok) setAllUsers(await usersRes.json());
@@ -136,6 +174,16 @@ const AdminPage: React.FC = () => {
         });
       }
       if (historyRes.ok) setOrderHistory(await historyRes.json());
+      if (restaurantsRes.ok) {
+        const data = await restaurantsRes.json();
+        setRestaurants(data.restaurants ?? []);
+      }
+
+      // Load all menu items unfiltered for restaurant assignment panel
+      const allMenuRes = await fetch(`${API_URL}/admin/menu`, {
+        headers: authHeaders,
+      });
+      if (allMenuRes.ok) setAllMenuItems(await allMenuRes.json());
     } catch (error) {
       console.error("Veri yükleme hatası:", error);
     }
@@ -171,18 +219,45 @@ const AdminPage: React.FC = () => {
     }
   };
 
+  const updateUser = async () => {
+    if (!editingUser) return;
+    try {
+      const res = await fetch(`${API_URL}/admin/user/${editingUser.id}`, {
+        method: "PUT",
+        headers: authHeaders,
+        body: JSON.stringify({
+          username: editingUser.username,
+          approved: editingUser.approved,
+        }),
+      });
+      if (res.ok) {
+        toast.success("Kullanıcı güncellendi");
+        setEditingUser(null);
+        loadData();
+      } else {
+        const err = await res.json();
+        toast.error(err.message || "Güncelleme hatası");
+      }
+    } catch {
+      toast.error("Güncelleme hatası");
+    }
+  };
+
   const addMenuItem = async () => {
     if (!newMenuItem.name || !newMenuItem.price) {
       toast.error("İsim ve fiyat gerekli");
       return;
     }
     try {
+      // Use the selected restaurant in the left panel, or the dropdown in the form
+      const rId = selectedRestaurantId ?? newMenuItem.restaurantId ?? undefined;
       const res = await fetch(`${API_URL}/admin/menu`, {
         method: "POST",
         headers: authHeaders,
         body: JSON.stringify({
           name: newMenuItem.name,
           price: parseFloat(newMenuItem.price),
+          ...(rId !== undefined ? { restaurantId: rId } : {}),
         }),
       });
       if (res.ok) {
@@ -224,6 +299,118 @@ const AdminPage: React.FC = () => {
       }
     } catch (error) {
       toast.error("Silme hatası");
+    }
+  };
+
+  const addRestaurant = async () => {
+    if (!newRestaurantName.trim()) {
+      toast.error("Restoran adı gerekli");
+      return;
+    }
+    try {
+      const res = await fetch(`${API_URL}/admin/restaurants`, {
+        method: "POST",
+        headers: authHeaders,
+        body: JSON.stringify({ name: newRestaurantName.trim() }),
+      });
+      if (res.ok) {
+        toast.success("Restoran eklendi");
+        setNewRestaurantName("");
+        loadData();
+      } else {
+        const err = await res.json();
+        toast.error(err.message || "Ekleme hatası");
+      }
+    } catch {
+      toast.error("Ekleme hatası");
+    }
+  };
+
+  const updateRestaurant = async (id: number) => {
+    if (!editingRestaurantName.trim()) {
+      toast.error("Restoran adı gerekli");
+      return;
+    }
+    try {
+      const res = await fetch(`${API_URL}/admin/restaurants/${id}`, {
+        method: "PUT",
+        headers: authHeaders,
+        body: JSON.stringify({ name: editingRestaurantName.trim() }),
+      });
+      if (res.ok) {
+        toast.success("Restoran güncellendi");
+        setEditingRestaurantId(null);
+        setEditingRestaurantName("");
+        loadData();
+      } else {
+        const err = await res.json();
+        toast.error(err.message || "Güncelleme hatası");
+      }
+    } catch {
+      toast.error("Güncelleme hatası");
+    }
+  };
+
+  const activateRestaurant = async (id: number) => {
+    try {
+      const res = await fetch(`${API_URL}/admin/restaurants/${id}/activate`, {
+        method: "POST",
+        headers: authHeaders,
+      });
+      if (res.ok) {
+        toast.success("Restoran aktifleştirildi");
+        loadData();
+      } else {
+        const err = await res.json();
+        toast.error(err.message || "Aktivasyon hatası");
+      }
+    } catch {
+      toast.error("Aktivasyon hatası");
+    }
+  };
+
+  const deleteRestaurant = async (id: number) => {
+    try {
+      const res = await fetch(`${API_URL}/admin/restaurants/${id}`, {
+        method: "DELETE",
+        headers: authHeaders,
+      });
+      if (res.ok) {
+        toast.success("Restoran silindi");
+        loadData();
+      } else {
+        const err = await res.json();
+        toast.error(err.message || "Silme hatası");
+      }
+    } catch {
+      toast.error("Silme hatası");
+    }
+  };
+
+  const assignItemToRestaurant = async (
+    menuItemId: number,
+    restaurantId: number | null,
+  ) => {
+    try {
+      const res = await fetch(
+        `${API_URL}/admin/menu/${menuItemId}/assign-restaurant`,
+        {
+          method: "PUT",
+          headers: authHeaders,
+          body: JSON.stringify({ restaurantId }),
+        },
+      );
+      if (res.ok) {
+        toast.success(
+          restaurantId ? "Ürün restorana atandı" : "Ürün ataması kaldırıldı",
+        );
+        loadData();
+      } else {
+        const err = await res.json();
+        toast.error(err.message || "Atama hatası");
+      }
+    } catch {
+      toast.error("Atama hatası");
     }
   };
 
@@ -326,7 +513,7 @@ const AdminPage: React.FC = () => {
               label: "👥 Kullanıcılar",
               badge: pendingUsers.length,
             },
-            { id: "menu", label: "🍽️ Menü Yönetimi" },
+            { id: "menu", label: "🍽️ Menü & Restoranlar" },
             { id: "settings", label: "⚙️ Ayarlar" },
             { id: "history", label: "📊 Sipariş Geçmişi" },
           ].map((tab) => (
@@ -433,53 +620,198 @@ const AdminPage: React.FC = () => {
                         key={u.id}
                         className="border-b border-slate-100 dark:border-zinc-800"
                       >
-                        <td className="text-left py-3 px-4 font-medium text-slate-800 dark:text-white">
-                          {u.username}
-                        </td>
-                        <td className="text-center py-3 px-4">
-                          <span
-                            className={`p-2 rounded-lg text-xs font-bold ${
-                              u.role === "admin"
-                                ? "bg-purple-100 dark:bg-purple-900/50 text-purple-600 dark:text-purple-400"
-                                : "bg-slate-100 dark:bg-zinc-700 text-slate-600 dark:text-zinc-300"
-                            }`}
-                          >
-                            {u.role === "admin" ? "Admin" : "Kullanıcı"}
-                          </span>
-                        </td>
-                        <td className="text-center py-3 px-4">
-                          <span
-                            className={`px-2 py-1 rounded-lg text-xs font-bold ${
-                              u.approved
-                                ? "bg-emerald-100 dark:bg-emerald-900/30 text-emerald-600 dark:text-emerald-400"
-                                : "bg-amber-100 dark:bg-amber-900/30 text-amber-600 dark:text-amber-400"
-                            }`}
-                          >
-                            {u.approved ? "Aktif" : "Bekliyor"}
-                          </span>
-                        </td>
-                        <td className="text-center py-3 px-4 text-slate-600 dark:text-zinc-300">
-                          {u.stats?.totalOrders || 0}
-                        </td>
-                        <td className="text-center py-3 px-4 text-slate-600 dark:text-zinc-300">
-                          ₺{u.stats?.totalSpent || 0}
-                        </td>
-                        <td className="text-center py-3 px-4">
-                          {u.role !== "admin" && (
-                            <PopConfirm
-                              title="Bu kullanıcıyı silmek istediğinize emin misiniz?"
-                              description={`${u.username} ve tüm verileri kalıcı olarak silinecektir.`}
-                              onConfirm={() => deleteUser(u.id)}
-                              confirmText="Sil"
-                              variant="danger"
-                            >
-                              <button className="text-rose-500 hover:text-rose-600 font-medium text-sm bg-rose-100 dark:bg-rose-900/30 rounded-lg px-3 py-1 transition-colors flex items-center gap-1">
-                                <Trash size={16} />
-                                <span> Sil </span>
-                              </button>
-                            </PopConfirm>
-                          )}
-                        </td>
+                        {editingUser?.id === u.id ? (
+                          /* ── Inline edit row ── */
+                          <td colSpan={6} className="py-2 px-4">
+                            <div className="flex items-center gap-4 bg-slate-50 dark:bg-zinc-700/50 border border-slate-200 dark:border-zinc-600 rounded-xl px-4 py-3">
+                              {/* Username field */}
+                              <div className="flex flex-col gap-1 flex-1 min-w-[160px]">
+                                <div className="flex items-center justify-between">
+                                  <span className="text-[10px] font-bold uppercase text-slate-400 dark:text-zinc-500 tracking-wider">
+                                    Kullanıcı Adı
+                                  </span>
+                                  <span
+                                    className={`text-[10px] font-semibold tabular-nums ${editingUser.username.replace(/\s/g, "").length >= 25 ? "text-rose-400" : "text-slate-400 dark:text-zinc-500"}`}
+                                  >
+                                    {
+                                      editingUser.username.replace(/\s/g, "")
+                                        .length
+                                    }
+                                    /25
+                                  </span>
+                                </div>
+                                <input
+                                  type="text"
+                                  value={editingUser.username}
+                                  onChange={(e) => {
+                                    const val = e.target.value;
+                                    if (val.replace(/\s/g, "").length <= 25)
+                                      setEditingUser({
+                                        ...editingUser,
+                                        username: val,
+                                      });
+                                  }}
+                                  onKeyDown={(e) => {
+                                    if (e.key === "Enter") updateUser();
+                                    if (e.key === "Escape")
+                                      setEditingUser(null);
+                                  }}
+                                  className="px-3 py-2 text-sm rounded-lg border border-slate-300 dark:border-zinc-600 bg-white dark:bg-zinc-800 text-slate-900 dark:text-white focus:outline-none focus:ring-2 focus:ring-indigo-500 focus:border-indigo-500"
+                                  autoFocus
+                                />
+                              </div>
+
+                              {/* Divider */}
+                              <div className="h-10 w-px bg-slate-200 dark:bg-zinc-600 shrink-0" />
+
+                              {/* Status toggle */}
+                              <div className="flex flex-col gap-1.5 shrink-0">
+                                <span className="text-[10px] font-bold uppercase text-slate-400 dark:text-zinc-500 tracking-wider">
+                                  Durum
+                                </span>
+                                <button
+                                  type="button"
+                                  onClick={() =>
+                                    setEditingUser({
+                                      ...editingUser,
+                                      approved: !editingUser.approved,
+                                    })
+                                  }
+                                  className={`flex items-center gap-2 px-3 py-1.5 rounded-lg border text-sm font-semibold transition-colors ${
+                                    editingUser.approved
+                                      ? "bg-emerald-50 dark:bg-emerald-900/20 border-emerald-200 dark:border-emerald-800 text-emerald-700 dark:text-emerald-300"
+                                      : "bg-slate-100 dark:bg-zinc-700 border-slate-200 dark:border-zinc-600 text-slate-500 dark:text-zinc-400"
+                                  }`}
+                                >
+                                  <span
+                                    className={`w-2 h-2 rounded-full shrink-0 ${editingUser.approved ? "bg-emerald-500" : "bg-slate-400"}`}
+                                  />
+                                  {editingUser.approved ? "Aktif" : "Pasif"}
+                                  <svg
+                                    xmlns="http://www.w3.org/2000/svg"
+                                    className="h-3.5 w-3.5 opacity-50"
+                                    viewBox="0 0 20 20"
+                                    fill="currentColor"
+                                  >
+                                    <path
+                                      fillRule="evenodd"
+                                      d="M10 3a1 1 0 011 1v5h5a1 1 0 110 2h-5v5a1 1 0 11-2 0v-5H4a1 1 0 110-2h5V4a1 1 0 011-1z"
+                                      clipRule="evenodd"
+                                    />
+                                  </svg>
+                                </button>
+                              </div>
+
+                              {/* Divider */}
+                              <div className="h-10 w-px bg-slate-200 dark:bg-zinc-600 shrink-0" />
+
+                              {/* Actions */}
+                              <div className="flex flex-col gap-1.5 shrink-0 ml-auto">
+                                <span className="text-[10px] font-semibold uppercase tracking-wider text-slate-400 dark:text-zinc-500">
+                                  İşlem
+                                </span>
+                                <div className="flex items-center gap-2">
+                                  <button
+                                    onClick={updateUser}
+                                    className="px-4 py-2 bg-emerald-500 hover:bg-emerald-600 text-white rounded-lg text-sm font-bold transition-colors flex items-center gap-1.5"
+                                  >
+                                    <svg
+                                      xmlns="http://www.w3.org/2000/svg"
+                                      className="h-4 w-4"
+                                      viewBox="0 0 20 20"
+                                      fill="currentColor"
+                                    >
+                                      <path
+                                        fillRule="evenodd"
+                                        d="M16.707 5.293a1 1 0 010 1.414l-8 8a1 1 0 01-1.414 0l-4-4a1 1 0 011.414-1.414L8 12.586l7.293-7.293a1 1 0 011.414 0z"
+                                        clipRule="evenodd"
+                                      />
+                                    </svg>
+                                    Kaydet
+                                  </button>
+                                  <button
+                                    onClick={() => setEditingUser(null)}
+                                    className="px-4 py-2 bg-white dark:bg-zinc-800 border border-slate-200 dark:border-zinc-600 text-slate-600 dark:text-zinc-300 rounded-lg text-sm font-bold hover:bg-slate-50 dark:hover:bg-zinc-700 transition-colors"
+                                  >
+                                    İptal
+                                  </button>
+                                </div>
+                              </div>
+                            </div>
+                          </td>
+                        ) : (
+                          <>
+                            <td className="text-left py-3 px-4 font-medium text-slate-800 dark:text-white">
+                              {u.username}
+                            </td>
+                            <td className="text-center py-3 px-4">
+                              <span
+                                className={`p-2 rounded-lg text-xs font-bold ${
+                                  u.role === "admin"
+                                    ? "bg-purple-100 dark:bg-purple-900/50 text-purple-600 dark:text-purple-400"
+                                    : "bg-slate-100 dark:bg-zinc-700 text-slate-600 dark:text-zinc-300"
+                                }`}
+                              >
+                                {u.role === "admin" ? "Admin" : "Kullanıcı"}
+                              </span>
+                            </td>
+                            <td className="text-center py-3 px-4">
+                              <span
+                                className={`px-2 py-1 rounded-lg text-xs font-bold ${
+                                  u.approved
+                                    ? "bg-emerald-100 dark:bg-emerald-900/30 text-emerald-600 dark:text-emerald-400"
+                                    : "bg-amber-100 dark:bg-amber-900/30 text-amber-600 dark:text-amber-400"
+                                }`}
+                              >
+                                {u.approved ? "Aktif" : "Bekliyor"}
+                              </span>
+                            </td>
+                            <td className="text-center py-3 px-4 text-slate-600 dark:text-zinc-300">
+                              {u.stats?.totalOrders || 0}
+                            </td>
+                            <td className="text-center py-3 px-4 text-slate-600 dark:text-zinc-300">
+                              ₺{u.stats?.totalSpent || 0}
+                            </td>
+                            <td className="text-center py-3 px-4">
+                              <div className="flex items-center justify-center gap-2">
+                                <button
+                                  onClick={() =>
+                                    setEditingUser({
+                                      id: u.id,
+                                      username: u.username,
+                                      approved: u.approved,
+                                    })
+                                  }
+                                  className="text-indigo-600 dark:text-indigo-400 font-medium text-sm bg-slate-100 dark:bg-zinc-700 rounded-lg px-3 py-1 hover:bg-indigo-100 dark:hover:bg-indigo-900/30 transition-colors flex items-center gap-1"
+                                >
+                                  <svg
+                                    xmlns="http://www.w3.org/2000/svg"
+                                    className="h-4 w-4"
+                                    viewBox="0 0 20 20"
+                                    fill="currentColor"
+                                  >
+                                    <path d="M13.586 3.586a2 2 0 112.828 2.828l-.793.793-2.828-2.828.793-.793zM11.379 5.793L3 14.172V17h2.828l8.38-8.379-2.83-2.828z" />
+                                  </svg>
+                                  Düzenle
+                                </button>
+                                {u.role !== "admin" && (
+                                  <PopConfirm
+                                    title="Bu kullanıcıyı silmek istediğinize emin misiniz?"
+                                    description={`${u.username} ve tüm verileri kalıcı olarak silinecektir.`}
+                                    onConfirm={() => deleteUser(u.id)}
+                                    confirmText="Sil"
+                                    variant="danger"
+                                  >
+                                    <button className="text-rose-500 hover:text-rose-600 font-medium text-sm bg-rose-100 dark:bg-rose-900/30 rounded-lg px-3 py-1 transition-colors flex items-center gap-1">
+                                      <Trash size={16} />
+                                      <span> Sil </span>
+                                    </button>
+                                  </PopConfirm>
+                                )}
+                              </div>
+                            </td>
+                          </>
+                        )}
                       </tr>
                     ))}
                   </tbody>
@@ -489,179 +821,432 @@ const AdminPage: React.FC = () => {
           </div>
         )}
 
-        {/* Menu Tab */}
-        {activeTab === "menu" && (
-          <div className="space-y-6">
-            {/* Add New Item */}
-            <div className="bg-white dark:bg-zinc-800 rounded-2xl p-6 border border-slate-200 dark:border-zinc-700">
-              <h2 className="text-lg font-bold text-slate-800 dark:text-white mb-4">
-                Yeni Menü Öğesi Ekle
-              </h2>
-              <div className="flex gap-4 flex-wrap items-end">
-                <div className="flex-1 min-w-[200px]">
-                  <Input
-                    label="Ürün Adı"
-                    type="text"
-                    value={newMenuItem.name}
-                    onChange={(e) =>
-                      setNewMenuItem({ ...newMenuItem, name: e.target.value })
-                    }
-                    placeholder="Ürün adı"
-                    icon={
-                      <svg
-                        xmlns="http://www.w3.org/2000/svg"
-                        className="h-5 w-5"
-                        fill="none"
-                        viewBox="0 0 24 24"
-                        stroke="currentColor"
-                      >
-                        <path
-                          strokeLinecap="round"
-                          strokeLinejoin="round"
-                          strokeWidth={2}
-                          d="M12 6.253v13m0-13C10.832 5.477 9.246 5 7.5 5S4.168 5.477 3 6.253v13C4.168 18.477 5.754 18 7.5 18s3.332.477 4.5 1.253m0-13C13.168 5.477 14.754 5 16.5 5s3.332.477 4.5 1.253v13C19.832 18.477 18.246 18 16.5 18c-1.746 0-3.332.477-4.5 1.253"
-                        />
-                      </svg>
-                    }
-                  />
-                </div>
-                <div className="w-36">
-                  <Input
-                    label="Fiyat"
-                    type="number"
-                    value={newMenuItem.price}
-                    onChange={(e) =>
-                      setNewMenuItem({ ...newMenuItem, price: e.target.value })
-                    }
-                    placeholder="₺0"
-                    icon={<span className="text-sm font-bold">₺</span>}
-                  />
-                </div>
-                <button
-                  onClick={addMenuItem}
-                  className="px-6 py-3 bg-indigo-600 text-white rounded-xl font-bold hover:bg-indigo-700 transition-colors"
-                >
-                  + Ekle
-                </button>
-              </div>
-            </div>
+        {/* Menu & Restaurants Tab */}
+        {activeTab === "menu" &&
+          (() => {
+            const displayedItems =
+              selectedRestaurantId !== null
+                ? allMenuItems.filter(
+                    (m) => m.restaurantId === selectedRestaurantId,
+                  )
+                : allMenuItems;
+            const selectedRestaurant = restaurants.find(
+              (r) => r.id === selectedRestaurantId,
+            );
 
-            {/* Menu List */}
-            <div className="bg-white dark:bg-zinc-800 rounded-2xl p-6 border border-slate-200 dark:border-zinc-700">
-              <h2 className="text-lg font-bold text-slate-800 dark:text-white mb-4">
-                Menü Listesi
-              </h2>
-              <div className="space-y-3">
-                {menu.map((item) => (
-                  <div
-                    key={item.id}
-                    className={`flex items-center justify-between p-4 rounded-xl border ${
-                      item.active
-                        ? "bg-slate-50 dark:bg-zinc-700/50 border-slate-200 dark:border-zinc-600"
-                        : "bg-slate-100 dark:bg-zinc-800 border-slate-200 dark:border-zinc-700 opacity-50"
-                    }`}
-                  >
-                    {editingItem?.id === item.id ? (
-                      <>
-                        <div className="flex gap-3 flex-1 items-end">
-                          <div className="flex-1">
-                            <Input
-                              size="sm"
+            return (
+              <div className="flex flex-col lg:flex-row gap-6 items-start">
+                {/* ── LEFT: Restaurants Panel ─────────────────── */}
+                <div className="w-full lg:w-80 shrink-0 space-y-3">
+                  {/* Header */}
+                  <div className="bg-white dark:bg-zinc-800 rounded-2xl border border-slate-200 dark:border-zinc-700 overflow-hidden">
+                    <div className="px-4 py-3 border-b border-slate-100 dark:border-zinc-700 flex items-center justify-between">
+                      <h2 className="font-bold text-slate-800 dark:text-white text-sm">
+                        🏪 Restoranlar
+                      </h2>
+                      <span className="text-xs text-slate-400 dark:text-zinc-500">
+                        {restaurants.length} restoran
+                      </span>
+                    </div>
+
+                    {/* "All" button */}
+                    <button
+                      onClick={() => setSelectedRestaurantId(null)}
+                      className={`w-full text-left px-4 py-3 text-sm font-medium transition-colors border-b border-slate-100 dark:border-zinc-700 flex items-center justify-between ${
+                        selectedRestaurantId === null
+                          ? "bg-indigo-50 dark:bg-indigo-900/20 text-indigo-700 dark:text-indigo-300"
+                          : "text-slate-600 dark:text-zinc-300 hover:bg-slate-50 dark:hover:bg-zinc-700/50"
+                      }`}
+                    >
+                      <span>Tüm Ürünler</span>
+                      <span className="text-xs bg-slate-200 dark:bg-zinc-600 text-slate-600 dark:text-zinc-300 px-2 py-0.5 rounded-full">
+                        {allMenuItems.length}
+                      </span>
+                    </button>
+
+                    {/* Restaurant list */}
+                    {restaurants.map((r) => (
+                      <div key={r.id}>
+                        {editingRestaurantId === r.id ? (
+                          <div className="px-4 py-3 flex gap-2 items-center border-b border-slate-100 dark:border-zinc-700 bg-slate-50 dark:bg-zinc-700/50">
+                            <input
+                              autoFocus
                               type="text"
-                              value={editingItem.name}
+                              value={editingRestaurantName}
                               onChange={(e) =>
-                                setEditingItem({
-                                  ...editingItem,
-                                  name: e.target.value,
-                                })
+                                setEditingRestaurantName(e.target.value)
                               }
-                              placeholder="Ürün adı"
+                              onKeyDown={(e) => {
+                                if (e.key === "Enter") updateRestaurant(r.id);
+                                if (e.key === "Escape") {
+                                  setEditingRestaurantId(null);
+                                  setEditingRestaurantName("");
+                                }
+                              }}
+                              className="flex-1 text-sm border border-indigo-400 rounded-lg px-2 py-1 bg-white dark:bg-zinc-800 text-slate-800 dark:text-white focus:outline-none focus:ring-2 focus:ring-indigo-500"
                             />
+                            <button
+                              onClick={() => updateRestaurant(r.id)}
+                              className="text-xs px-2 py-1 bg-emerald-500 text-white rounded-lg font-medium"
+                            >
+                              ✓
+                            </button>
+                            <button
+                              onClick={() => {
+                                setEditingRestaurantId(null);
+                                setEditingRestaurantName("");
+                              }}
+                              className="text-xs px-2 py-1 bg-slate-300 dark:bg-zinc-600 text-slate-700 dark:text-white rounded-lg"
+                            >
+                              ✕
+                            </button>
                           </div>
-                          <div className="w-24">
-                            <Input
-                              size="sm"
-                              type="number"
-                              value={editingItem.price}
-                              onChange={(e) =>
-                                setEditingItem({
-                                  ...editingItem,
-                                  price: parseFloat(e.target.value),
-                                })
-                              }
-                              placeholder="₺0"
-                            />
-                          </div>
-                        </div>
-                        <div className="flex gap-2 ml-4">
+                        ) : (
                           <button
-                            onClick={() => updateMenuItem(editingItem)}
-                            className="px-3 py-2 bg-emerald-500 text-white rounded-lg text-sm font-medium"
-                          >
-                            Kaydet
-                          </button>
-                          <button
-                            onClick={() => setEditingItem(null)}
-                            className="px-3 py-2 bg-slate-300 dark:bg-zinc-600 text-slate-700 dark:text-zinc-200 rounded-lg text-sm font-medium"
-                          >
-                            İptal
-                          </button>
-                        </div>
-                      </>
-                    ) : (
-                      <>
-                        <div className="flex items-center gap-4">
-                          <span className="font-medium text-slate-800 dark:text-white">
-                            {item.name}
-                          </span>
-                          <span className="px-3 py-1 bg-indigo-100 dark:bg-indigo-900/30 text-indigo-600 dark:text-indigo-400 rounded-lg font-bold">
-                            ₺{item.price}
-                          </span>
-                          {!item.active && (
-                            <span className="px-2 py-1 bg-slate-200 dark:bg-zinc-600 text-slate-500 dark:text-zinc-400 rounded text-xs">
-                              Pasif
-                            </span>
-                          )}
-                        </div>
-                        <div className="flex gap-2">
-                          <button
-                            onClick={() =>
-                              updateMenuItem({ ...item, active: !item.active })
-                            }
-                            className={`px-3 py-2 rounded-lg text-sm font-medium ${
-                              item.active
-                                ? "bg-amber-100 dark:bg-amber-900/30 text-amber-600 dark:text-amber-400"
-                                : "bg-emerald-100 dark:bg-emerald-900/30 text-emerald-600 dark:text-emerald-400"
+                            onClick={() => setSelectedRestaurantId(r.id)}
+                            className={`w-full text-left px-4 py-3 border-b border-slate-100 dark:border-zinc-700 transition-colors group ${
+                              selectedRestaurantId === r.id
+                                ? "bg-indigo-50 dark:bg-indigo-900/20"
+                                : "hover:bg-slate-50 dark:hover:bg-zinc-700/50"
                             }`}
                           >
-                            {item.active ? "Pasifleştir" : "Aktifleştir"}
+                            <div className="flex items-center justify-between gap-2">
+                              <div className="flex items-center gap-2 min-w-0">
+                                {r.isActive && (
+                                  <span className="w-2 h-2 rounded-full bg-emerald-400 shrink-0" />
+                                )}
+                                <span
+                                  className={`text-sm font-medium truncate ${selectedRestaurantId === r.id ? "text-indigo-700 dark:text-indigo-300" : "text-slate-700 dark:text-zinc-200"}`}
+                                >
+                                  {r.name}
+                                </span>
+                                {r.isActive && (
+                                  <span className="text-xs bg-emerald-100 dark:bg-emerald-900/30 text-emerald-700 dark:text-emerald-300 px-1.5 py-0.5 rounded font-semibold shrink-0">
+                                    Aktif
+                                  </span>
+                                )}
+                              </div>
+                              <span className="text-xs bg-slate-200 dark:bg-zinc-600 text-slate-600 dark:text-zinc-300 px-2 py-0.5 rounded-full shrink-0">
+                                {
+                                  allMenuItems.filter(
+                                    (m) => m.restaurantId === r.id,
+                                  ).length
+                                }
+                              </span>
+                            </div>
+                            {/* Action row — shown on hover or when selected */}
+                            <div
+                              className={`mt-2 flex gap-1.5 ${selectedRestaurantId === r.id ? "flex" : "hidden group-hover:flex"}`}
+                              onClick={(e) => e.stopPropagation()}
+                            >
+                              {!r.isActive && (
+                                <button
+                                  onClick={() => activateRestaurant(r.id)}
+                                  className="text-xs px-2 py-1 bg-emerald-500 text-white rounded-lg font-medium hover:bg-emerald-600"
+                                >
+                                  Aktifleştir
+                                </button>
+                              )}
+                              <button
+                                onClick={() => {
+                                  setEditingRestaurantId(r.id);
+                                  setEditingRestaurantName(r.name);
+                                }}
+                                className="text-xs px-2 py-1 bg-indigo-100 dark:bg-indigo-900/30 text-indigo-600 dark:text-indigo-300 rounded-lg font-medium hover:bg-indigo-200"
+                              >
+                                Düzenle
+                              </button>
+                              {!r.isActive && (
+                                <PopConfirm
+                                  title="Restoranı silmek istediğinize emin misiniz?"
+                                  description={`${r.name} silinecek. Ürünlerin ataması kaldırılacak ama ürünler silinmeyecektir.`}
+                                  onConfirm={() => deleteRestaurant(r.id)}
+                                  confirmText="Sil"
+                                  variant="danger"
+                                >
+                                  <button className="text-xs px-2 py-1 bg-rose-100 dark:bg-rose-900/30 text-rose-600 dark:text-rose-400 rounded-lg font-medium hover:bg-rose-200">
+                                    Sil
+                                  </button>
+                                </PopConfirm>
+                              )}
+                            </div>
                           </button>
-                          <button
-                            onClick={() => setEditingItem(item)}
-                            className="px-3 py-2 bg-indigo-100 dark:bg-indigo-900/30 text-indigo-600 dark:text-indigo-400 rounded-lg text-sm font-medium"
+                        )}
+                      </div>
+                    ))}
+
+                    {/* Add restaurant inline */}
+                    <div className="px-4 py-3 flex gap-2 items-center">
+                      <input
+                        type="text"
+                        value={newRestaurantName}
+                        onChange={(e) => setNewRestaurantName(e.target.value)}
+                        onKeyDown={(e) => {
+                          if (e.key === "Enter") addRestaurant();
+                        }}
+                        placeholder="Yeni restoran adı..."
+                        className="flex-1 text-sm border border-slate-300 dark:border-zinc-600 rounded-lg px-3 py-2 bg-white dark:bg-zinc-800 text-slate-800 dark:text-white placeholder-slate-400 dark:placeholder-zinc-500 focus:outline-none focus:ring-2 focus:ring-indigo-500"
+                      />
+                      <button
+                        onClick={addRestaurant}
+                        className="shrink-0 px-3 py-2 bg-indigo-600 text-white rounded-lg text-sm font-bold hover:bg-indigo-700 transition-colors"
+                      >
+                        +
+                      </button>
+                    </div>
+                  </div>
+                </div>
+
+                {/* ── RIGHT: Menu Items Panel ──────────────────── */}
+                <div className="flex-1 min-w-0 space-y-4">
+                  {/* Add item form */}
+                  <div className="bg-white dark:bg-zinc-800 rounded-2xl border border-slate-200 dark:border-zinc-700 p-4">
+                    <h3 className="text-sm font-bold text-slate-600 dark:text-zinc-400 mb-3 uppercase tracking-wide">
+                      {selectedRestaurant
+                        ? `${selectedRestaurant.name} — Yeni Ürün Ekle`
+                        : "Yeni Ürün Ekle"}
+                    </h3>
+                    <div className="flex gap-3 flex-wrap items-end">
+                      <div className="flex-1 min-w-[160px]">
+                        <label className="block text-xs text-slate-500 dark:text-zinc-400 mb-1 font-medium">
+                          Ürün Adı
+                        </label>
+                        <input
+                          type="text"
+                          value={newMenuItem.name}
+                          onChange={(e) =>
+                            setNewMenuItem({
+                              ...newMenuItem,
+                              name: e.target.value,
+                            })
+                          }
+                          onKeyDown={(e) => {
+                            if (e.key === "Enter") addMenuItem();
+                          }}
+                          placeholder="Örn: Döner Tabağı"
+                          className="w-full text-sm border border-slate-300 dark:border-zinc-600 rounded-xl px-3 py-2.5 bg-white dark:bg-zinc-800 text-slate-800 dark:text-white placeholder-slate-400 dark:placeholder-zinc-500 focus:outline-none focus:ring-2 focus:ring-indigo-500"
+                        />
+                      </div>
+                      <div className="w-28">
+                        <label className="block text-xs text-slate-500 dark:text-zinc-400 mb-1 font-medium">
+                          Fiyat (₺)
+                        </label>
+                        <input
+                          type="number"
+                          value={newMenuItem.price}
+                          onChange={(e) =>
+                            setNewMenuItem({
+                              ...newMenuItem,
+                              price: e.target.value,
+                            })
+                          }
+                          onKeyDown={(e) => {
+                            if (e.key === "Enter") addMenuItem();
+                          }}
+                          placeholder="0"
+                          className="w-full text-sm border border-slate-300 dark:border-zinc-600 rounded-xl px-3 py-2.5 bg-white dark:bg-zinc-800 text-slate-800 dark:text-white placeholder-slate-400 dark:placeholder-zinc-500 focus:outline-none focus:ring-2 focus:ring-indigo-500"
+                        />
+                      </div>
+                      {selectedRestaurantId === null &&
+                        restaurants.length > 0 && (
+                          <div className="w-44">
+                            <label className="block text-xs text-slate-500 dark:text-zinc-400 mb-1 font-medium">
+                              Restoran
+                            </label>
+                            <select
+                              value={newMenuItem.restaurantId ?? ""}
+                              onChange={(e) =>
+                                setNewMenuItem({
+                                  ...newMenuItem,
+                                  restaurantId: e.target.value
+                                    ? parseInt(e.target.value, 10)
+                                    : undefined,
+                                } as any)
+                              }
+                              className="w-full text-sm border border-slate-300 dark:border-zinc-600 rounded-xl px-3 py-2.5 bg-white dark:bg-zinc-800 text-slate-700 dark:text-zinc-200 focus:outline-none focus:ring-2 focus:ring-indigo-500"
+                            >
+                              <option value="">— Seç (opsiyonel)</option>
+                              {restaurants.map((r) => (
+                                <option key={r.id} value={r.id}>
+                                  {r.name}
+                                </option>
+                              ))}
+                            </select>
+                          </div>
+                        )}
+                      <button
+                        onClick={addMenuItem}
+                        className="shrink-0 px-5 py-2.5 bg-indigo-600 text-white rounded-xl text-sm font-bold hover:bg-indigo-700 transition-colors"
+                      >
+                        + Ekle
+                      </button>
+                    </div>
+                  </div>
+
+                  {/* Items list */}
+                  <div className="bg-white dark:bg-zinc-800 rounded-2xl border border-slate-200 dark:border-zinc-700 overflow-hidden">
+                    <div className="px-5 py-4 border-b border-slate-100 dark:border-zinc-700 flex items-center justify-between">
+                      <h3 className="font-bold text-slate-800 dark:text-white text-sm">
+                        {selectedRestaurant
+                          ? `${selectedRestaurant.name} — Ürünler`
+                          : "Tüm Ürünler"}
+                      </h3>
+                      <div className="flex items-center gap-2">
+                        <span className="text-xs text-slate-400 dark:text-zinc-500">
+                          {displayedItems.length} ürün
+                        </span>
+                        {displayedItems.some((m) => !m.restaurantId) && (
+                          <span className="text-xs bg-amber-100 dark:bg-amber-900/30 text-amber-700 dark:text-amber-300 px-2 py-0.5 rounded-full font-medium">
+                            {
+                              displayedItems.filter((m) => !m.restaurantId)
+                                .length
+                            }{" "}
+                            atanmamış
+                          </span>
+                        )}
+                      </div>
+                    </div>
+
+                    {displayedItems.length === 0 ? (
+                      <div className="py-12 text-center text-slate-400 dark:text-zinc-500 text-sm">
+                        {selectedRestaurant
+                          ? `${selectedRestaurant.name} için henüz ürün yok`
+                          : "Henüz ürün eklenmedi"}
+                      </div>
+                    ) : (
+                      <div className="divide-y divide-slate-100 dark:divide-zinc-700">
+                        {displayedItems.map((item) => (
+                          <div
+                            key={item.id}
+                            className={`px-5 py-3.5 flex items-center gap-3 group transition-colors hover:bg-slate-50 dark:hover:bg-zinc-700/30 ${!item.active ? "opacity-50" : ""}`}
                           >
-                            Düzenle
-                          </button>
-                          <PopConfirm
-                            title="Bu menü öğesini silmek istediğinize emin misiniz?"
-                            description={`"${item.name}" menüden kalıcı olarak silinecektir.`}
-                            onConfirm={() => deleteMenuItem(item.id)}
-                            confirmText="Sil"
-                            variant="danger"
-                          >
-                            <button className="px-3 py-2 bg-rose-100 dark:bg-rose-900/30 text-rose-600 dark:text-rose-400 rounded-lg text-sm font-medium">
-                              Sil
-                            </button>
-                          </PopConfirm>
-                        </div>
-                      </>
+                            {editingItem?.id === item.id ? (
+                              /* ── Edit mode ── */
+                              <>
+                                <input
+                                  autoFocus
+                                  type="text"
+                                  value={editingItem.name}
+                                  onChange={(e) =>
+                                    setEditingItem({
+                                      ...editingItem,
+                                      name: e.target.value,
+                                    })
+                                  }
+                                  className="flex-1 text-sm border border-indigo-400 rounded-lg px-2 py-1.5 bg-white dark:bg-zinc-800 text-slate-800 dark:text-white focus:outline-none focus:ring-2 focus:ring-indigo-500"
+                                />
+                                <input
+                                  type="number"
+                                  value={editingItem.price}
+                                  onChange={(e) =>
+                                    setEditingItem({
+                                      ...editingItem,
+                                      price: parseFloat(e.target.value),
+                                    })
+                                  }
+                                  className="w-20 text-sm border border-indigo-400 rounded-lg px-2 py-1.5 bg-white dark:bg-zinc-800 text-slate-800 dark:text-white focus:outline-none focus:ring-2 focus:ring-indigo-500"
+                                />
+                                <button
+                                  onClick={() => updateMenuItem(editingItem)}
+                                  className="text-xs px-3 py-1.5 bg-emerald-500 text-white rounded-lg font-medium shrink-0"
+                                >
+                                  Kaydet
+                                </button>
+                                <button
+                                  onClick={() => setEditingItem(null)}
+                                  className="text-xs px-3 py-1.5 bg-slate-200 dark:bg-zinc-600 text-slate-700 dark:text-zinc-200 rounded-lg font-medium shrink-0"
+                                >
+                                  İptal
+                                </button>
+                              </>
+                            ) : (
+                              /* ── View mode ── */
+                              <>
+                                {/* Active toggle dot */}
+                                <button
+                                  onClick={() =>
+                                    updateMenuItem({
+                                      ...item,
+                                      active: !item.active,
+                                    })
+                                  }
+                                  title={
+                                    item.active ? "Pasifleştir" : "Aktifleştir"
+                                  }
+                                  className={`shrink-0 w-3 h-3 rounded-full transition-colors ${item.active ? "bg-emerald-400 hover:bg-amber-400" : "bg-slate-300 dark:bg-zinc-500 hover:bg-emerald-400"}`}
+                                />
+
+                                {/* Name + price */}
+                                <span className="flex-1 font-medium text-slate-800 dark:text-white text-sm truncate">
+                                  {item.name}
+                                </span>
+                                <span className="shrink-0 text-sm font-bold text-indigo-600 dark:text-indigo-400 w-14 text-right">
+                                  ₺{item.price}
+                                </span>
+
+                                {/* Restaurant badge + assign dropdown */}
+                                {selectedRestaurantId === null && (
+                                  <div className="shrink-0 relative">
+                                    <select
+                                      value={item.restaurantId ?? ""}
+                                      onChange={(e) =>
+                                        assignItemToRestaurant(
+                                          item.id,
+                                          e.target.value === ""
+                                            ? null
+                                            : parseInt(e.target.value, 10),
+                                        )
+                                      }
+                                      className={`text-xs border rounded-lg px-2 py-1 pr-6 appearance-none cursor-pointer focus:outline-none focus:ring-2 focus:ring-indigo-500 ${
+                                        item.restaurantId
+                                          ? "border-indigo-200 dark:border-indigo-800 bg-indigo-50 dark:bg-indigo-900/20 text-indigo-700 dark:text-indigo-300"
+                                          : "border-amber-200 dark:border-amber-800 bg-amber-50 dark:bg-amber-900/20 text-amber-700 dark:text-amber-300"
+                                      }`}
+                                    >
+                                      <option value="">Atanmamış</option>
+                                      {restaurants.map((r) => (
+                                        <option key={r.id} value={r.id}>
+                                          {r.name}
+                                        </option>
+                                      ))}
+                                    </select>
+                                    <span className="pointer-events-none absolute right-1.5 top-1/2 -translate-y-1/2 text-slate-400 text-xs">
+                                      ▾
+                                    </span>
+                                  </div>
+                                )}
+
+                                {/* Action buttons — visible on hover */}
+                                <div className="shrink-0 flex gap-1.5 opacity-0 group-hover:opacity-100 transition-opacity">
+                                  <button
+                                    onClick={() => setEditingItem(item)}
+                                    className="text-xs px-2.5 py-1 bg-indigo-100 dark:bg-indigo-900/30 text-indigo-600 dark:text-indigo-400 rounded-lg font-medium hover:bg-indigo-200"
+                                  >
+                                    Düzenle
+                                  </button>
+                                  <PopConfirm
+                                    title="Bu ürünü silmek istediğinize emin misiniz?"
+                                    description={`"${item.name}" menüden kalıcı olarak silinecektir.`}
+                                    onConfirm={() => deleteMenuItem(item.id)}
+                                    confirmText="Sil"
+                                    variant="danger"
+                                  >
+                                    <button className="text-xs px-2.5 py-1 bg-rose-100 dark:bg-rose-900/30 text-rose-600 dark:text-rose-400 rounded-lg font-medium hover:bg-rose-200">
+                                      Sil
+                                    </button>
+                                  </PopConfirm>
+                                </div>
+                              </>
+                            )}
+                          </div>
+                        ))}
+                      </div>
                     )}
                   </div>
-                ))}
+                </div>
               </div>
-            </div>
-          </div>
-        )}
+            );
+          })()}
 
         {/* Settings Tab */}
         {activeTab === "settings" && (

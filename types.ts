@@ -1,4 +1,3 @@
-
 export interface OrderItem {
   item: string;
   quantity: number;
@@ -17,7 +16,7 @@ export interface Order {
 export interface User {
   id: number;
   username: string;
-  role: 'admin' | 'user';
+  role: "admin" | "user";
   stats: {
     totalOrders: number;
     totalSpent: number;
@@ -29,13 +28,21 @@ export interface MenuItem {
   name: string;
   price: number;
   active: boolean;
+  restaurantId?: number | null;
+}
+
+export interface Restaurant {
+  id: number;
+  name: string;
+  isActive: boolean;
+  createdAt: string;
 }
 
 export interface Settings {
   orderStartTime: string;
   orderEndTime: string;
   isOrderingEnabled: boolean;
-  orderDayMode: 'lastWeekday' | 'always';
+  orderDayMode: "lastWeekday" | "always";
   nextOrderDate?: string;
   orderStatus?: {
     allowed: boolean;
@@ -56,7 +63,7 @@ export interface OrderState {
   menu: MenuItem[];
   settings: Settings | null;
   loading: boolean;
-  status: { message: string; type: 'none' | 'success' | 'error' };
+  status: { message: string; type: "none" | "success" | "error" };
 }
 
 export interface AuthState {

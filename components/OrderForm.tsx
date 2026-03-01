@@ -287,7 +287,7 @@ const OrderForm: React.FC<OrderFormProps> = ({
       <div className="space-y-6">
         {/* Kullanıcı bilgisi */}
         {user && (
-          <div className="flex items-center gap-3 p-3 bg-indigo-50 dark:bg-indigo-900/20 border border-indigo-100 dark:border-indigo-900/30 rounded-xl">
+          <div className="flex items-center gap-3 p-3 bg-indigo-50 dark:bg-indigo-900/20 border border-slate-100 dark:border-zinc-700 rounded-xl">
             <div className="w-9 h-9 rounded-lg bg-indigo-600 flex items-center justify-center text-white font-bold text-sm uppercase">
               {user.username.charAt(0)}
             </div>
@@ -375,20 +375,28 @@ const OrderForm: React.FC<OrderFormProps> = ({
             type="button"
             onClick={handleAddRow}
             disabled={!orderingAllowed}
-            className="w-full py-2.5 border-2 border-dashed border-indigo-100 dark:border-slate-800 rounded-xl text-indigo-600 dark:text-indigo-400 text-sm font-bold hover:bg-indigo-50 dark:hover:bg-indigo-900/10 hover:border-indigo-200 dark:hover:border-slate-700 transition-all flex items-center justify-center gap-2 disabled:opacity-50 disabled:cursor-not-allowed"
+            className="group w-full py-3 rounded-xl text-sm font-bold transition-all duration-300 flex items-center justify-center gap-2 disabled:opacity-50 disabled:cursor-not-allowed
+              border-2 border-dashed border-slate-400 dark:border-zinc-700
+              text-slate-500 dark:text-zinc-500
+              hover:border-indigo-400 dark:hover:border-indigo-500
+              hover:text-indigo-600 dark:hover:text-indigo-400
+              hover:bg-indigo-50 dark:hover:bg-indigo-900/10
+              hover:scale-[1.01] active:scale-[0.99]"
           >
-            <svg
-              xmlns="http://www.w3.org/2000/svg"
-              className="h-5 w-5"
-              viewBox="0 0 20 20"
-              fill="currentColor"
-            >
-              <path
-                fillRule="evenodd"
-                d="M10 5a1 1 0 011 1v3h3a1 1 0 110 2h-3v3a1 1 0 11-2 0v-3H6a1 1 0 110-2h3V6a1 1 0 011-1z"
-                clipRule="evenodd"
-              />
-            </svg>
+            <span className="w-6 h-6 rounded-full border-2 border-current flex items-center justify-center transition-transform duration-300 group-hover:rotate-90">
+              <svg
+                xmlns="http://www.w3.org/2000/svg"
+                className="h-3.5 w-3.5"
+                viewBox="0 0 20 20"
+                fill="currentColor"
+              >
+                <path
+                  fillRule="evenodd"
+                  d="M10 5a1 1 0 011 1v3h3a1 1 0 110 2h-3v3a1 1 0 11-2 0v-3H6a1 1 0 110-2h3V6a1 1 0 011-1z"
+                  clipRule="evenodd"
+                />
+              </svg>
+            </span>
             Başka Bir Şey Ekle
           </button>
         </div>

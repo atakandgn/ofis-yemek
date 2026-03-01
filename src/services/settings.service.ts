@@ -63,21 +63,22 @@ export const settingsService = {
     return updated;
   },
 
-  getMenu(activeOnly = true): MenuItem[] {
-    return menuRepo.getAll(activeOnly);
+  getMenu(activeOnly = true, restaurantId?: number): MenuItem[] {
+    return menuRepo.getAll(activeOnly, restaurantId);
   },
 
-  addMenuItem(name: string, price: number): MenuItem {
+  addMenuItem(name: string, price: number, restaurantId?: number): MenuItem {
     if (!name || price === undefined)
       throw { status: 400, message: "İsim ve fiyat gerekli" };
-    const id = menuRepo.create(name, parseFloat(String(price)));
+    const id = menuRepo.create(name, parseFloat(String(price)), restaurantId);
     const item: MenuItem = {
       id,
       name,
       price: parseFloat(String(price)),
       active: true,
+      restaurantId: restaurantId ?? null,
     };
-    publish("menuUpdated", { menu: menuRepo.getAll(true) });
+    publish("menuUpdated", { menu: menuRepo.getByActiveRestaurant() });
     return item;
   },
 
@@ -95,18 +96,20 @@ export const settingsService = {
       body.active !== undefined ? (body.active ? 1 : 0) : item.active;
 
     menuRepo.update(menuId, newName, newPrice, newActive);
-    publish("menuUpdated", { menu: menuRepo.getAll(true) });
+    publish("menuUpdated", { menu: menuRepo.getByActiveRestaurant() });
 
+    const updatedRow = menuRepo.findById(menuId);
     return {
       id: menuId,
       name: newName,
       price: newPrice,
       active: newActive === 1,
+      restaurantId: updatedRow?.restaurant_id ?? null,
     };
   },
 
   deleteMenuItem(menuId: number): void {
     menuRepo.delete(menuId);
-    publish("menuUpdated", { menu: menuRepo.getAll(true) });
+    publish("menuUpdated", { menu: menuRepo.getByActiveRestaurant() });
   },
 };
