@@ -2,8 +2,6 @@
   <img width="1200" height="475" alt="Banner" src="public/ete-doner-plate.png" />
 </div>
 
-
-
 # Ofis Yemek Seçimi (ETE Foody Office)
 
 Ofis yemek siparişlerini merkezi olarak yönetmek için geliştirilmiş, **React + Express + SQLite** tabanlı, **gerçek zamanlı (SSE)** güncelleme destekli bir uygulama.
@@ -37,7 +35,7 @@ Bu sistem, ekip içinde yemek siparişi toplama sürecini dijitalleştirir.
 
 - Kullanıcılar kayıt olur, admin onayından sonra giriş yapar.
 - Her kullanıcı kendi siparişini oluşturur/günceller.
-- Admin menü, saat aralığı ve sistem ayarlarını yönetir.
+- Admin menü, restoran, saat aralığı ve sistem ayarlarını yönetir.
 - Tüm istemciler sipariş/menü/ayar/chat değişikliklerini anlık olarak alır.
 
 Uygulama verileri JSON dosyası yerine SQLite üzerinde kalıcı tutulur (`data/database.db`).
@@ -52,7 +50,7 @@ Uygulama verileri JSON dosyası yerine SQLite üzerinde kalıcı tutulur (`data/
 - Kendi profilini güncelleme (kullanıcı adı / şifre)
 - Sipariş oluşturma, güncelleme, silme
 - Sipariş özetini ve toplam tutarları görme
-- Sipariş kapanışına kalan süreyi görme
+- Sipariş kapanışına kalan süreyi görme (ayın son iş gününe geri sayım + konfeti animasyonu)
 - Liderlik tablosu görüntüleme
 - Canlı ofis sohbeti
 - Tema (light/dark) ve dinamik tema rengi değiştirme
@@ -63,11 +61,14 @@ Uygulama verileri JSON dosyası yerine SQLite üzerinde kalıcı tutulur (`data/
 ### 2.2 Admin Özellikleri
 
 - Onay bekleyen kullanıcıları görme ve onaylama
+- Kullanıcı düzenleme: kullanıcı adı değiştirme + aktif/pasif durumu (inline edit panel)
 - Kullanıcı silme (admin kullanıcı hariç)
-- Menü öğesi ekleme/düzenleme/aktif-pasif/silme
+- Restoran yönetimi: ekleme, düzenleme, aktif/pasif, silme
+- Menü öğesi ekleme / düzenleme / aktif-pasif / silme
+- Menü öğesini bir restorana atama
 - Sipariş ayarlarını yönetme:
   - Başlangıç-bitiş saati
-  - Sipariş günü modu (`always` / `lastWeekday`)
+  - Sipariş günü modu: `always` veya `lastWeekday` (ayın son iş günü)
   - Sistemi tamamen açma-kapama
 - Gün sonu sipariş arşivleme
 - Arşiv geçmişini görüntüleme
@@ -101,6 +102,7 @@ SSE (`/api/events`) ile anlık event yayını:
 ### Backend
 
 - Node.js + Express 5
+- **TypeScript** — `tsx` ile doğrudan çalıştırılır, ayrı derleme adımı yoktur
 - better-sqlite3
 - JWT (`jsonwebtoken`)
 - Password hashing (`bcryptjs`)
@@ -108,7 +110,8 @@ SSE (`/api/events`) ile anlık event yayını:
 ### Veri Katmanı
 
 - SQLite (`data/database.db`)
-- Sunucu açılışında otomatik backup (`data/backup/database_YYYY-MM-DD_HH-mm-ss.db`)
+- Sunucu açılışında otomatik backup: `data/backup/database_YYYY-MM-DD_HH-mm-ss.db`
+- Maksimum **3** backup tutulur; eskiler otomatik silinir
 
 ---
 
@@ -116,26 +119,23 @@ SSE (`/api/events`) ile anlık event yayını:
 
 ```text
 Browser (React)
-  ├─ REST API çağrıları (fetch)
-  ├─ SSE bağlantısı (/api/events)
-  └─ LocalStorage (token, tema, renk tonu)
-          │
-          ▼
-Express API (server.js)
-  ├─ Auth & Role kontrolü
-  ├─ İş kuralları (sipariş saati/günü)
-  ├─ SSE event yayını
-  └─ SQLite CRUD
-          │
-          ▼
-SQLite (data/database.db)
+  └─ REST API çağrıları (fetch) + SSE bağlantısı
+       └─ Express API (src/server.ts)
+            ├─ src/routes/         → HTTP yönlendirme
+            ├─ src/middlewares/    → auth, requireRole, errorHandler, validate
+            ├─ src/controllers/   → HTTP handler'lar (request/response)
+            ├─ src/services/      → iş mantığı
+            ├─ src/repositories/  → veritabanı sorgu katmanı
+            ├─ src/realtime/      → SSE hub (publish/subscribe)
+            ├─ src/utils/         → jwt, password, orderingRules
+            └─ src/db/index.ts    → SQLite bağlantısı, migration, seed
 ```
 
-Kritik akışlar:
+**Kritik akışlar:**
 
-- Sipariş kaydedildiğinde DB güncellenir, istatistik/score hesaplanır, sonra `orderSaved` event’i yayınlanır.
-- Admin ayar değiştirince `settingsUpdated`, menü değiştirince `menuUpdated` event’i yayınlanır.
-- Chat işlemlerinde ilgili chat event’leri anlık dağıtılır.
+- Sipariş kaydedildiğinde DB güncellenir → istatistik/score hesaplanır → `orderSaved` SSE event'i yayınlanır.
+- Admin ayar değiştirince `settingsUpdated`, menü değiştirince `menuUpdated` event'i yayınlanır.
+- Chat işlemlerinde ilgili chat event'leri anlık dağıtılır.
 
 ---
 
@@ -158,18 +158,17 @@ npm install
 npm run dev
 ```
 
-Bu komut aynı anda:
+Bu komut aynı anda çalıştırır:
 
 - Backend: `http://localhost:3001`
 - Frontend: `http://localhost:3000`
 
-çalıştırır.
-
 ### Tek Tek Çalıştırma
 
 ```bash
-npm run server   # sadece backend
-npm run client   # sadece frontend
+npm run server      # sadece backend (TypeScript, tsx ile)
+npm run client      # sadece frontend (Vite)
+npm run server:old  # eski legacy backend (server.js, node ile)
 ```
 
 ### Build
@@ -191,23 +190,28 @@ Frontend API adresi `constants.ts` dosyasında sabit:
 export const API_BASE_URL = "http://127.0.0.1:3001/api";
 ```
 
-Aynı makinede local geliştirme için genelde şu değere çekilir:
+### Backend Konfigürasyonu
+
+Tüm sabitler `src/config/env.ts` içinde tanımlıdır ve ortam değişkenleriyle override edilebilir:
 
 ```ts
-http://localhost:3001/api
+export const PORT        = parseInt(process.env.PORT ?? "3001", 10);
+export const JWT_SECRET  = process.env.JWT_SECRET ?? "ofis-yemek-secret-key-2026";
+
+export const DATA_DIR    = path.join(ROOT_DIR, "data");
+export const DB_PATH     = path.join(DATA_DIR, "database.db");
+export const BACKUP_DIR  = path.join(DATA_DIR, "backup");
+export const MAX_BACKUPS = 3;
 ```
 
-### Backend Sabitleri
+### Backend TypeScript Konfigürasyonu
 
-`server.js` içinde:
-
-- `PORT = 3001`
-- `JWT_SECRET = 'ofis-yemek-secret-key-2026'` (hardcoded)
+Backend, kök dizindeki `tsconfig.server.json` ile ayrı bir TypeScript konfigürasyonu kullanır. `tsx` sayesinde derleme adımı olmadan doğrudan çalıştırılır.
 
 ### Veri Dizini
 
 - Ana DB: `data/database.db`
-- Backup dizini: `data/backup/`
+- Backup dizini: `data/backup/` — en son 3 backup tutulur
 
 ---
 
@@ -215,11 +219,13 @@ http://localhost:3001/api
 
 Sunucu ilk açılışta admin kullanıcı yoksa otomatik oluşturur.
 
-- Kullanıcı adı: `Atakan`
-- Şifre: `titan321`
-- Rol: `admin`
+| Alan | Değer |
+| --- | --- |
+| Kullanıcı adı | `Atakan` |
+| Şifre | `titan321` |
+| Rol | `admin` |
 
-Not: Bu bilgi geliştirme kolaylığı içindir; production ortamında mutlaka değiştirilmelidir.
+> **Uyarı:** Bu bilgi yalnızca geliştirme kolaylığı içindir. Production ortamında mutlaka değiştirilmelidir.
 
 ---
 
@@ -228,11 +234,68 @@ Not: Bu bilgi geliştirme kolaylığı içindir; production ortamında mutlaka d
 ```text
 .
 ├── App.tsx
-├── server.js
+├── index.tsx / index.html / index.css
 ├── constants.ts
 ├── types.ts
+├── vite.config.ts
+├── tsconfig.json             ← Frontend TypeScript konfigürasyonu
+├── tsconfig.server.json      ← Backend TypeScript konfigürasyonu
+├── server.js                 ← Eski legacy backend (server:old scripti ile çalışır)
+│
+├── src/                      ← TypeScript backend kaynak kodu
+│   ├── server.ts             ← Giriş noktası (port dinleme)
+│   ├── app.ts                ← Express uygulama kurulumu, route bağlantıları
+│   ├── config/
+│   │   └── env.ts            ← PORT, JWT_SECRET, yol sabitleri, MAX_BACKUPS
+│   ├── db/
+│   │   └── index.ts          ← SQLite bağlantısı, createTables, runMigrations, seedData
+│   ├── middlewares/
+│   │   ├── auth.ts           ← JWT doğrulama
+│   │   ├── requireRole.ts    ← Rol tabanlı yetki kontrolü
+│   │   ├── errorHandler.ts   ← Global hata yakalayıcı
+│   │   └── validate.ts       ← İstek doğrulama yardımcısı
+│   ├── repositories/         ← Veritabanı sorgu katmanı (ham SQL)
+│   │   ├── user.repo.ts
+│   │   ├── menu.repo.ts
+│   │   ├── order.repo.ts
+│   │   ├── settings.repo.ts
+│   │   ├── chat.repo.ts
+│   │   ├── history.repo.ts
+│   │   └── restaurant.repo.ts
+│   ├── services/             ← İş mantığı katmanı
+│   │   ├── admin.service.ts
+│   │   ├── auth.service.ts
+│   │   ├── chat.service.ts
+│   │   ├── order.service.ts
+│   │   ├── settings.service.ts
+│   │   └── restaurant.service.ts
+│   ├── controllers/          ← HTTP handler'lar (req/res)
+│   │   ├── admin.controller.ts
+│   │   ├── auth.controller.ts
+│   │   ├── chat.controller.ts
+│   │   ├── events.controller.ts
+│   │   ├── menu.controller.ts
+│   │   ├── orders.controller.ts
+│   │   ├── settings.controller.ts
+│   │   └── restaurant.controller.ts
+│   ├── routes/               ← Express router tanımları
+│   │   ├── admin.routes.ts
+│   │   ├── auth.routes.ts
+│   │   ├── chat.routes.ts
+│   │   ├── events.routes.ts
+│   │   ├── menu.routes.ts
+│   │   ├── orders.routes.ts
+│   │   ├── settings.routes.ts
+│   │   └── restaurant.routes.ts
+│   ├── realtime/
+│   │   └── sseHub.ts         ← SSE publish/subscribe merkezi
+│   └── utils/
+│       ├── jwt.ts            ← Token oluşturma ve doğrulama
+│       ├── password.ts       ← bcrypt hash/compare
+│       └── orderingRules.ts  ← Sipariş izni hesaplama
+│
 ├── services/
-│   └── orderService.ts
+│   └── orderService.ts       ← Frontend sipariş servisi
 ├── context/
 │   ├── AuthContext.tsx
 │   └── ThemeColorContext.tsx
@@ -257,9 +320,8 @@ Not: Bu bilgi geliştirme kolaylığı içindir; production ortamında mutlaka d
 ├── data/
 │   ├── database.db
 │   └── backup/
-├── public/
-│   └── qr-code.jpeg
-└── README.md
+└── public/
+    └── qr-code.jpeg
 ```
 
 ---
@@ -269,7 +331,7 @@ Not: Bu bilgi geliştirme kolaylığı içindir; production ortamında mutlaka d
 ### 9.0 Genel Kurallar
 
 - Base URL: `http://localhost:3001/api`
-- Auth gerektiren endpoint’lerde header:
+- Auth gerektiren endpoint'lerde header:
 
 ```http
 Authorization: Bearer <TOKEN>
@@ -281,42 +343,28 @@ Authorization: Bearer <TOKEN>
 export TOKEN="JWT_TOKEN_BURAYA"
 ```
 
-- Bearer endpoint’lerinde ortak auth hataları:
+- Ortak auth hataları:
   - `401 { "error": "Token gerekli" }`
   - `401 { "error": "Geçersiz token" }`
+  - `403 { "error": "Admin yetkisi gerekli" }`
+
+---
 
 ### 9.1 Auth Endpoints
 
 #### `POST /api/auth/register`
 
-- Auth: Yok
-- Rol: Public
-- Path Params: Yok
-- Query Params: Yok
-- Request Body:
+- Auth: Yok / Rol: Public
 
 ```json
-{
-  "username": "Ali Veli",
-  "password": "1234"
-}
+// Body
+{ "username": "Ali Veli", "password": "1234" }
+
+// Başarı 200
+{ "message": "Kayıt başarılı! Admin onayı bekleniyor." }
 ```
 
-- Başarı (200):
-
-```json
-{
-  "message": "Kayıt başarılı! Admin onayı bekleniyor."
-}
-```
-
-- Hatalar:
-  - `400`: `Kullanıcı adı ve şifre gerekli`
-  - `400`: `Şifre en az 4 karakter olmalı`
-  - `400`: `Bu kullanıcı adı zaten kullanılıyor`
-  - `500`: `Kayıt sırasında hata oluştu`
-
-- cURL:
+Hatalar: `400` (eksik alan), `409` (kullanıcı adı çakışması), `500`
 
 ```bash
 curl -X POST http://localhost:3001/api/auth/register \
@@ -324,45 +372,24 @@ curl -X POST http://localhost:3001/api/auth/register \
   -d '{"username":"Ali Veli","password":"1234"}'
 ```
 
+---
+
 #### `POST /api/auth/login`
 
-- Auth: Yok
-- Rol: Public
-- Path Params: Yok
-- Query Params: Yok
-- Request Body:
+- Auth: Yok / Rol: Public
 
 ```json
-{
-  "username": "Ali Veli",
-  "password": "1234"
-}
-```
+// Body
+{ "username": "Ali Veli", "password": "1234" }
 
-- Başarı (200):
-
-```json
+// Başarı 200
 {
   "token": "JWT_TOKEN",
-  "user": {
-    "id": 2,
-    "username": "Ali Veli",
-    "role": "user",
-    "stats": {
-      "totalOrders": 0,
-      "totalSpent": 0
-    }
-  }
+  "user": { "id": 2, "username": "Ali Veli", "role": "user", "approved": 1 }
 }
 ```
 
-- Hatalar:
-  - `401`: `Kullanıcı bulunamadı`
-  - `401`: `Şifre hatalı`
-  - `403`: `Hesabınız henüz onaylanmadı. Admin onayı bekleniyor.`
-  - `500`: `Giriş sırasında hata oluştu`
-
-- cURL:
+Hatalar: `401` (kullanıcı bulunamadı / şifre hatalı), `403` (hesap onaysız)
 
 ```bash
 curl -X POST http://localhost:3001/api/auth/login \
@@ -370,84 +397,44 @@ curl -X POST http://localhost:3001/api/auth/login \
   -d '{"username":"Ali Veli","password":"1234"}'
 ```
 
+---
+
 #### `GET /api/auth/me`
 
 - Auth: Bearer Token
-- Rol: Authenticated
-- Path Params: Yok
-- Query Params: Yok
-- Request Body: Yok
-- Başarı (200):
 
 ```json
-{
-  "id": 2,
-  "username": "Ali Veli",
-  "role": "user",
-  "stats": {
-    "totalOrders": 3,
-    "totalSpent": 520
-  }
-}
+// Başarı 200
+{ "id": 2, "username": "Ali Veli", "role": "user", "approved": 1, "score": 42.5 }
 ```
-
-- Hatalar:
-  - `401`: `Token gerekli` / `Geçersiz token`
-  - `404`: `Kullanıcı bulunamadı`
-
-- cURL:
 
 ```bash
 curl http://localhost:3001/api/auth/me \
   -H "Authorization: Bearer $TOKEN"
 ```
 
+---
+
 #### `PUT /api/auth/profile`
 
 - Auth: Bearer Token
-- Rol: Authenticated
-- Path Params: Yok
-- Query Params: Yok
-- Request Body:
 
 ```json
+// Body — currentPassword zorunlu; newUsername ve newPassword opsiyonel
 {
   "currentPassword": "1234",
   "newUsername": "Ali Veli 2",
   "newPassword": "5678"
 }
-```
 
-`newUsername` ve `newPassword` opsiyoneldir; `currentPassword` zorunludur.
-
-- Başarı (200):
-
-```json
+// Başarı 200
 {
   "message": "Profil güncellendi",
-  "token": "YENI_JWT_TOKEN",
-  "user": {
-    "id": 2,
-    "username": "Ali Veli 2",
-    "role": "user",
-    "stats": {
-      "totalOrders": 3,
-      "totalSpent": 520
-    }
-  }
+  "user": { "id": 2, "username": "Ali Veli 2", "role": "user" }
 }
 ```
 
-- Hatalar:
-  - `401`: `Token gerekli` / `Geçersiz token`
-  - `401`: `Mevcut şifre hatalı`
-  - `404`: `Kullanıcı bulunamadı`
-  - `400`: `Kullanıcı adı en az 2 karakter olmalı`
-  - `400`: `Bu kullanıcı adı zaten kullanılıyor`
-  - `400`: `Yeni şifre en az 4 karakter olmalı`
-  - `500`: `Profil güncellenirken hata oluştu`
-
-- cURL:
+Hatalar: `400` (currentPassword eksik), `401` (şifre yanlış), `409` (kullanıcı adı çakışması)
 
 ```bash
 curl -X PUT http://localhost:3001/api/auth/profile \
@@ -456,228 +443,122 @@ curl -X PUT http://localhost:3001/api/auth/profile \
   -d '{"currentPassword":"1234","newUsername":"Ali Veli 2","newPassword":"5678"}'
 ```
 
-### 9.2 Admin Endpoints
+---
+
+### 9.2 Admin — Kullanıcı Yönetimi
 
 #### `GET /api/admin/pending-users`
 
-- Auth: Bearer Token
-- Rol: Admin
-- Path Params: Yok
-- Query Params: Yok
-- Request Body: Yok
-- Başarı (200):
-
-```json
-[
-  {
-    "id": 7,
-    "username": "Yeni Kullanıcı",
-    "createdAt": "2026-02-24T20:10:00.000Z"
-  }
-]
-```
-
-- Hatalar:
-  - `401`: `Token gerekli` / `Geçersiz token`
-  - `403`: `Admin yetkisi gerekli`
-
-- cURL:
+- Auth: Bearer Token (Admin)
+- Başarı (200): Onay bekleyen kullanıcı listesi
 
 ```bash
 curl http://localhost:3001/api/admin/pending-users \
   -H "Authorization: Bearer $TOKEN"
 ```
 
+---
+
 #### `GET /api/admin/users`
 
-- Auth: Bearer Token
-- Rol: Admin
-- Path Params: Yok
-- Query Params: Yok
-- Request Body: Yok
-- Başarı (200):
-
-```json
-[
-  {
-    "id": 1,
-    "username": "Atakan",
-    "role": "admin",
-    "approved": true,
-    "createdAt": "2026-02-24 19:58:43",
-    "stats": {
-      "totalOrders": 0,
-      "totalSpent": 0
-    }
-  }
-]
-```
-
-- Hatalar:
-  - `401`: `Token gerekli` / `Geçersiz token`
-  - `403`: `Admin yetkisi gerekli`
-
-- cURL:
+- Auth: Bearer Token (Admin)
+- Başarı (200): Tüm kullanıcılar (id, username, role, approved, total_orders, total_spent, score)
 
 ```bash
 curl http://localhost:3001/api/admin/users \
   -H "Authorization: Bearer $TOKEN"
 ```
 
+---
+
 #### `POST /api/admin/approve-user/:id`
 
-- Auth: Bearer Token
-- Rol: Admin
-- Path Params:
-  - `id` (number)
-- Query Params: Yok
-- Request Body: Yok
-- Başarı (200):
-
-```json
-{
-  "message": "Kullanıcı onaylandı"
-}
-```
-
-- Hatalar:
-  - `401`: `Token gerekli` / `Geçersiz token`
-  - `403`: `Admin yetkisi gerekli`
-  - `404`: `Kullanıcı bulunamadı`
-
-- cURL:
+- Auth: Bearer Token (Admin)
+- Başarı (200): `{ "message": "Kullanıcı onaylandı" }`
+- Hatalar: `404`
 
 ```bash
 curl -X POST http://localhost:3001/api/admin/approve-user/7 \
   -H "Authorization: Bearer $TOKEN"
 ```
 
-#### `DELETE /api/admin/user/:id`
+---
 
-- Auth: Bearer Token
-- Rol: Admin
-- Path Params:
-  - `id` (number)
-- Query Params: Yok
-- Request Body: Yok
-- Başarı (200):
+#### `PUT /api/admin/user/:id`
+
+- Auth: Bearer Token (Admin)
+- Alanlar opsiyonel; yalnızca gönderilenleri günceller
 
 ```json
-{
-  "message": "Kullanıcı silindi"
-}
+// Body (opsiyonel alanlar)
+{ "username": "Yeni Kullanıcı Adı", "approved": false }
+
+// Başarı 200
+{ "message": "Kullanıcı güncellendi" }
 ```
 
-- Hatalar:
-  - `401`: `Token gerekli` / `Geçersiz token`
-  - `403`: `Admin yetkisi gerekli`
-  - `400`: `Admin kullanıcı silinemez`
+Hatalar: `404` (kullanıcı bulunamadı), `409` (kullanıcı adı başkası tarafından kullanılıyor)
 
-- cURL:
+```bash
+curl -X PUT http://localhost:3001/api/admin/user/7 \
+  -H "Authorization: Bearer $TOKEN" \
+  -H "Content-Type: application/json" \
+  -d '{"username":"Yeni Ad","approved":true}'
+```
+
+---
+
+#### `DELETE /api/admin/user/:id`
+
+- Auth: Bearer Token (Admin)
+- Başarı (200): `{ "message": "Kullanıcı silindi" }`
+- Hatalar: `400` (admin silinemez), `404`
 
 ```bash
 curl -X DELETE http://localhost:3001/api/admin/user/7 \
   -H "Authorization: Bearer $TOKEN"
 ```
 
+---
+
 ### 9.3 Menu Endpoints
 
 #### `GET /api/menu`
 
 - Auth: Yok
-- Rol: Public
-- Path Params: Yok
-- Query Params: Yok
-- Request Body: Yok
-- Başarı (200):
-
-```json
-[
-  {
-    "id": 1,
-    "name": "Tavuk Döner",
-    "price": 130,
-    "active": true
-  }
-]
-```
-
-- Hatalar: (özel doğrulama hatası yok)
-- cURL:
+- Başarı (200): Aktif menü öğeleri (id, name, price, restaurant_id)
 
 ```bash
 curl http://localhost:3001/api/menu
 ```
 
+---
+
 #### `GET /api/admin/menu`
 
-- Auth: Bearer Token
-- Rol: Admin
-- Path Params: Yok
-- Query Params: Yok
-- Request Body: Yok
-- Başarı (200):
-
-```json
-[
-  {
-    "id": 1,
-    "name": "Tavuk Döner",
-    "price": 130,
-    "active": true
-  },
-  {
-    "id": 5,
-    "name": "Özel Ürün",
-    "price": 99,
-    "active": false
-  }
-]
-```
-
-- Hatalar:
-  - `401`: `Token gerekli` / `Geçersiz token`
-  - `403`: `Admin yetkisi gerekli`
-
-- cURL:
+- Auth: Bearer Token (Admin)
+- Başarı (200): Tüm menü öğeleri — aktif ve pasif dahil, restaurant_id ile birlikte
 
 ```bash
 curl http://localhost:3001/api/admin/menu \
   -H "Authorization: Bearer $TOKEN"
 ```
 
+---
+
 #### `POST /api/admin/menu`
 
-- Auth: Bearer Token
-- Rol: Admin
-- Path Params: Yok
-- Query Params: Yok
-- Request Body:
+- Auth: Bearer Token (Admin)
 
 ```json
-{
-  "name": "Soda",
-  "price": 25
-}
+// Body
+{ "name": "Soda", "price": 25 }
+
+// Başarı 200
+{ "id": 8, "name": "Soda", "price": 25, "active": true, "restaurant_id": null }
 ```
 
-- Başarı (200):
-
-```json
-{
-  "id": 8,
-  "name": "Soda",
-  "price": 25,
-  "active": true
-}
-```
-
-- Hatalar:
-  - `401`: `Token gerekli` / `Geçersiz token`
-  - `403`: `Admin yetkisi gerekli`
-  - `400`: `İsim ve fiyat gerekli`
-
-- cURL:
+Hatalar: `400` (isim/fiyat eksik)
 
 ```bash
 curl -X POST http://localhost:3001/api/admin/menu \
@@ -686,40 +567,18 @@ curl -X POST http://localhost:3001/api/admin/menu \
   -d '{"name":"Soda","price":25}'
 ```
 
+---
+
 #### `PUT /api/admin/menu/:id`
 
-- Auth: Bearer Token
-- Rol: Admin
-- Path Params:
-  - `id` (number)
-- Query Params: Yok
-- Request Body (alanlar opsiyonel):
+- Auth: Bearer Token (Admin)
 
 ```json
-{
-  "name": "Soda Light",
-  "price": 30,
-  "active": true
-}
+// Body (alanlar opsiyonel)
+{ "name": "Soda Light", "price": 30, "active": true }
 ```
 
-- Başarı (200):
-
-```json
-{
-  "id": 8,
-  "name": "Soda Light",
-  "price": 30,
-  "active": true
-}
-```
-
-- Hatalar:
-  - `401`: `Token gerekli` / `Geçersiz token`
-  - `403`: `Admin yetkisi gerekli`
-  - `404`: `Menü öğesi bulunamadı`
-
-- cURL:
+Hatalar: `404`
 
 ```bash
 curl -X PUT http://localhost:3001/api/admin/menu/8 \
@@ -728,106 +587,166 @@ curl -X PUT http://localhost:3001/api/admin/menu/8 \
   -d '{"name":"Soda Light","price":30,"active":true}'
 ```
 
-#### `DELETE /api/admin/menu/:id`
+---
 
-- Auth: Bearer Token
-- Rol: Admin
-- Path Params:
-  - `id` (number)
-- Query Params: Yok
-- Request Body: Yok
-- Başarı (200):
+#### `PUT /api/admin/menu/:id/assign-restaurant`
+
+- Auth: Bearer Token (Admin)
 
 ```json
-{
-  "message": "Menü öğesi silindi"
-}
+// Body
+{ "restaurantId": 2 }
+// restaurantId null gönderilirse restoran ataması kaldırılır
+
+// Başarı 200
+{ "message": "Restoran atandı" }
 ```
 
-- Hatalar:
-  - `401`: `Token gerekli` / `Geçersiz token`
-  - `403`: `Admin yetkisi gerekli`
+Hatalar: `404` (menü öğesi veya restoran bulunamadı)
 
-- cURL:
+```bash
+curl -X PUT http://localhost:3001/api/admin/menu/8/assign-restaurant \
+  -H "Authorization: Bearer $TOKEN" \
+  -H "Content-Type: application/json" \
+  -d '{"restaurantId":2}'
+```
+
+---
+
+#### `DELETE /api/admin/menu/:id`
+
+- Auth: Bearer Token (Admin)
+- Başarı (200): `{ "message": "Menü öğesi silindi" }`
 
 ```bash
 curl -X DELETE http://localhost:3001/api/admin/menu/8 \
   -H "Authorization: Bearer $TOKEN"
 ```
 
-### 9.4 Settings Endpoints
+---
+
+### 9.4 Restaurant Endpoints
+
+Tüm restoran endpoint'leri admin yetkisi gerektirir.
+
+Route prefix: `/api/restaurants`
+
+#### `GET /api/restaurants`
+
+- Başarı (200): Tüm restoranlar (id, name, is_active, created_at)
+
+```bash
+curl http://localhost:3001/api/restaurants \
+  -H "Authorization: Bearer $TOKEN"
+```
+
+---
+
+#### `POST /api/restaurants`
+
+```json
+// Body
+{ "name": "Dönerci Ahmet" }
+```
+
+```bash
+curl -X POST http://localhost:3001/api/restaurants \
+  -H "Authorization: Bearer $TOKEN" \
+  -H "Content-Type: application/json" \
+  -d '{"name":"Dönerci Ahmet"}'
+```
+
+---
+
+#### `PUT /api/restaurants/:id`
+
+```json
+// Body
+{ "name": "Dönerci Ahmet 2" }
+```
+
+```bash
+curl -X PUT http://localhost:3001/api/restaurants/2 \
+  -H "Authorization: Bearer $TOKEN" \
+  -H "Content-Type: application/json" \
+  -d '{"name":"Dönerci Ahmet 2"}'
+```
+
+---
+
+#### `POST /api/restaurants/:id/activate`
+
+- Başarı (200): `{ "message": "Restoran aktif edildi" }`
+- Not: Bu işlem diğer tüm restoranları otomatik olarak pasife çeker.
+
+```bash
+curl -X POST http://localhost:3001/api/restaurants/2/activate \
+  -H "Authorization: Bearer $TOKEN"
+```
+
+---
+
+#### `DELETE /api/restaurants/:id`
+
+- Başarı (200): `{ "message": "Restoran silindi" }`
+- Hatalar: `400` (aktif restoran silinemez)
+
+```bash
+curl -X DELETE http://localhost:3001/api/restaurants/2 \
+  -H "Authorization: Bearer $TOKEN"
+```
+
+---
+
+### 9.5 Settings Endpoints
 
 #### `GET /api/ordering-status`
 
 - Auth: Yok
-- Rol: Public
-- Path Params: Yok
-- Query Params: Yok
-- Request Body: Yok
-- Başarı (200):
 
 ```json
+// Sipariş kapalı
+{ "allowed": false, "reason": "Sipariş saati 10:55'da sona erdi" }
+
+// lastWeekday modu, uygun olmayan gün
 {
   "allowed": false,
-  "reason": "Sipariş saati 10:55'da sona erdi"
-}
-```
-
-veya (lastWeekday modunda uygun olmayan gün):
-
-```json
-{
-  "allowed": false,
-  "reason": "Siparişler sadece ayın son iş günü açıktır",
+  "reason": "Bugün sipariş günü değil",
   "nextOrderDate": "2026-03-31T00:00:00.000Z"
 }
 ```
-
-- Hatalar: (özel doğrulama hatası yok)
-- cURL:
 
 ```bash
 curl http://localhost:3001/api/ordering-status
 ```
 
+---
+
 #### `GET /api/settings`
 
 - Auth: Yok
-- Rol: Public
-- Path Params: Yok
-- Query Params: Yok
-- Request Body: Yok
-- Başarı (200):
 
 ```json
 {
   "orderStartTime": "09:00",
   "orderEndTime": "10:55",
   "isOrderingEnabled": true,
-  "orderDayMode": "always",
-  "nextOrderDate": "2026-02-27T00:00:00.000Z",
-  "orderStatus": {
-    "allowed": true
-  }
+  "orderDayMode": "lastWeekday"
 }
 ```
-
-- Hatalar: (özel doğrulama hatası yok)
-- cURL:
 
 ```bash
 curl http://localhost:3001/api/settings
 ```
 
+---
+
 #### `PUT /api/admin/settings`
 
-- Auth: Bearer Token
-- Rol: Admin
-- Path Params: Yok
-- Query Params: Yok
-- Request Body (alanlar opsiyonel):
+- Auth: Bearer Token (Admin)
 
 ```json
+// Body (alanlar opsiyonel)
 {
   "orderStartTime": "09:00",
   "orderEndTime": "11:30",
@@ -836,22 +755,7 @@ curl http://localhost:3001/api/settings
 }
 ```
 
-- Başarı (200):
-
-```json
-{
-  "orderStartTime": "09:00",
-  "orderEndTime": "11:30",
-  "isOrderingEnabled": true,
-  "orderDayMode": "lastWeekday"
-}
-```
-
-- Hatalar:
-  - `401`: `Token gerekli` / `Geçersiz token`
-  - `403`: `Admin yetkisi gerekli`
-
-- cURL:
+`orderDayMode` değerleri: `"always"` veya `"lastWeekday"`
 
 ```bash
 curl -X PUT http://localhost:3001/api/admin/settings \
@@ -860,106 +764,63 @@ curl -X PUT http://localhost:3001/api/admin/settings \
   -d '{"orderStartTime":"09:00","orderEndTime":"11:30","isOrderingEnabled":true,"orderDayMode":"lastWeekday"}'
 ```
 
-### 9.5 SSE Endpoint
+---
+
+### 9.6 SSE Endpoint
 
 #### `GET /api/events`
 
-- Auth: Bearer Token (header veya query ile)
-- Rol: Authenticated
-- Path Params: Yok
-- Query Params:
-  - `token` (optional, header kullanılmıyorsa gerekli)
-- Request Body: Yok
-- Başarı (200): `text/event-stream` akışı başlar.
-
-İlk event örneği (`init`):
-
-```text
-data: {"type":"init","orders":[...],"menu":[...],"settings":{"orderStartTime":"09:00","orderEndTime":"10:55","isOrderingEnabled":true,"orderDayMode":"always","nextOrderDate":"..."},"orderStatus":{"allowed":true}}
-```
-
-- Hatalar:
-  - `401`: `Token gerekli`
-  - `401`: `Geçersiz token`
-
-- cURL (query token):
+- Auth: Bearer Token (header veya query param)
 
 ```bash
+# query param ile:
 curl -N "http://localhost:3001/api/events?token=$TOKEN"
-```
 
-- cURL (header):
-
-```bash
+# header ile:
 curl -N http://localhost:3001/api/events \
   -H "Authorization: Bearer $TOKEN"
 ```
 
-### 9.6 Orders Endpoints
+İlk event (`init`):
+
+```text
+data: {"type":"init","orders":[...],"menu":[...],"settings":{...},"orderStatus":{...}}
+```
+
+---
+
+### 9.7 Orders Endpoints
 
 #### `GET /api/orders`
 
 - Auth: Bearer Token
-- Rol: Authenticated
-- Path Params: Yok
-- Query Params: Yok
-- Request Body: Yok
-- Başarı (200):
-
-```json
-[
-  {
-    "userId": 2,
-    "name": "Ali Veli",
-    "choices": [{ "item": "Tavuk Döner", "quantity": 1, "price": 130 }],
-    "totalPrice": 130,
-    "createdAt": "2026-02-24T20:20:00.000Z",
-    "updatedAt": "2026-02-24T20:20:00.000Z"
-  }
-]
-```
-
-- Hatalar:
-  - `401`: `Token gerekli` / `Geçersiz token`
-
-- cURL:
 
 ```bash
 curl http://localhost:3001/api/orders \
   -H "Authorization: Bearer $TOKEN"
 ```
 
+---
+
 #### `POST /api/orders`
 
 - Auth: Bearer Token
-- Rol: Authenticated
-- Path Params: Yok
-- Query Params: Yok
-- Request Body:
 
 ```json
+// Body
 {
   "choices": [
     { "item": "Tavuk Döner", "quantity": 1 },
     { "item": "Ayran", "quantity": 2 }
   ]
 }
+// Başarı 200 — güncel sipariş listesi (array)
 ```
 
-- Başarı (200): Güncel sipariş listesini döner (array of orders).
-
-- Hatalar:
-  - `401`: `Token gerekli` / `Geçersiz token`
-  - `400`: `Sipariş sistemi kapalı` veya saat/gün kısıtı mesajları
-  - `400`: `En az bir ürün seçmelisiniz`
-  - `400`: `Geçerli bir ürün seçmelisiniz`
-
-- Önemli İş Kuralları:
-  - Admin değilse sipariş zamanı ve sipariş günü kısıtları uygulanır.
-  - Aynı kullanıcı için mevcut sipariş varsa `update`, yoksa `create` yapılır.
-  - Kullanıcı `total_orders`, `total_spent` ve `score` değerleri güncellenir.
-
-- cURL:
+İş Kuralları:
+- Mevcut sipariş varsa güncellenir, yoksa yeni kayıt açılır.
+- `total_orders`, `total_spent`, `score` güncellenir.
+- Admin değilse saat/gün kısıtları uygulanır.
 
 ```bash
 curl -X POST http://localhost:3001/api/orders \
@@ -968,220 +829,90 @@ curl -X POST http://localhost:3001/api/orders \
   -d '{"choices":[{"item":"Tavuk Döner","quantity":1},{"item":"Ayran","quantity":2}]}'
 ```
 
+---
+
 #### `DELETE /api/orders/:identifier`
 
 - Auth: Bearer Token
-- Rol: Authenticated (yetki kontrolü var)
-- Path Params:
-  - `identifier`: `userId` veya `username`
-- Query Params: Yok
-- Request Body: Yok
-- Başarı (200): Güncel sipariş listesini döner.
+- `identifier`: sayıysa `userId`, değilse `username` olarak çözümlenir.
 
-- Hatalar:
-  - `401`: `Token gerekli` / `Geçersiz token`
-  - `403`: `Bu siparişi silme yetkiniz yok`
-  - `404`: `Kullanıcı bulunamadı` (username ile silmede)
-
-- Önemli İş Kuralları:
-  - `identifier` sayıysa `userId`, değilse `username` olarak çözülür.
-  - Kullanıcı kendi siparişini silebilir; admin herkesinkini silebilir.
-  - Sipariş silinince kullanıcı istatistikleri ve score geri düşürülür.
-
-- cURL (username ile):
+İş Kuralları:
+- Kullanıcı yalnızca kendi siparişini silebilir.
+- Admin tüm siparişleri silebilir.
+- Silme işlemi `total_orders`, `total_spent`, `score` değerlerini geri alır.
 
 ```bash
+# username ile:
 curl -X DELETE "http://localhost:3001/api/orders/Ali%20Veli" \
   -H "Authorization: Bearer $TOKEN"
-```
 
-- cURL (userId ile):
-
-```bash
+# userId ile:
 curl -X DELETE http://localhost:3001/api/orders/2 \
   -H "Authorization: Bearer $TOKEN"
 ```
 
-### 9.7 Leaderboard Endpoint
+---
+
+### 9.8 Leaderboard Endpoint
 
 #### `GET /api/leaderboard`
 
 - Auth: Bearer Token
-- Rol: Authenticated
-- Path Params: Yok
-- Query Params: Yok
-- Request Body: Yok
-- Başarı (200):
-
-```json
-[
-  {
-    "username": "Ali Veli",
-    "totalOrders": 10,
-    "totalSpent": 1800,
-    "score": 280
-  }
-]
-```
-
-- Hatalar:
-  - `401`: `Token gerekli` / `Geçersiz token`
-
-- Not:
-  - Sadece `approved = 1` ve `total_orders > 0` kullanıcılar döner.
-  - Limit: 10
-
-- cURL:
+- Sadece `approved = 1` ve `total_orders > 0` kullanıcılar döner. Limit: 10.
 
 ```bash
 curl http://localhost:3001/api/leaderboard \
   -H "Authorization: Bearer $TOKEN"
 ```
 
-### 9.8 Archive / History Endpoints
+---
+
+### 9.9 Archive / History Endpoints
 
 #### `POST /api/admin/archive-orders`
 
-- Auth: Bearer Token
-- Rol: Admin
-- Path Params: Yok
-- Query Params: Yok
-- Request Body: Yok
-- Başarı (200):
-
-```json
-{ "message": "Siparişler arşivlendi" }
-```
-
-veya:
-
-```json
-{ "message": "Arşivlenecek sipariş yok" }
-```
-
-- Hatalar:
-  - `401`: `Token gerekli` / `Geçersiz token`
-  - `403`: `Admin yetkisi gerekli`
-
-- Not:
-  - Arşivleme sonrası aktif `orders` tablosu temizlenir.
-  - `order_history` tablosuna toplu kayıt atılır.
-
-- cURL:
+- Auth: Bearer Token (Admin)
+- Başarı (200): `{ "message": "Siparişler arşivlendi" }` veya `{ "message": "Arşivlenecek sipariş yok" }`
+- Not: Arşivleme sonrası aktif `orders` tablosu temizlenir; `order_history`'ye toplu kayıt atılır.
 
 ```bash
 curl -X POST http://localhost:3001/api/admin/archive-orders \
   -H "Authorization: Bearer $TOKEN"
 ```
 
+---
+
 #### `GET /api/admin/order-history`
 
-- Auth: Bearer Token
-- Rol: Admin
-- Path Params: Yok
-- Query Params: Yok
-- Request Body: Yok
-- Başarı (200):
-
-```json
-[
-  {
-    "id": 3,
-    "date": "2026-02-24T21:30:00.000Z",
-    "orders": [
-      {
-        "userId": 2,
-        "name": "Ali Veli",
-        "choices": [{ "item": "Tavuk Döner", "quantity": 1, "price": 130 }],
-        "totalPrice": 130,
-        "createdAt": "2026-02-24T20:20:00.000Z",
-        "updatedAt": "2026-02-24T20:20:00.000Z"
-      }
-    ],
-    "totalAmount": 130,
-    "totalItems": 1
-  }
-]
-```
-
-- Hatalar:
-  - `401`: `Token gerekli` / `Geçersiz token`
-  - `403`: `Admin yetkisi gerekli`
-
-- cURL:
+- Auth: Bearer Token (Admin)
+- Başarı (200): Arşiv kayıtları (id, date, orders JSON, total_amount, total_items)
 
 ```bash
 curl http://localhost:3001/api/admin/order-history \
   -H "Authorization: Bearer $TOKEN"
 ```
 
-### 9.9 Chat Endpoints
+---
+
+### 9.10 Chat Endpoints
 
 #### `GET /api/chat?limit=50`
 
 - Auth: Bearer Token
-- Rol: Authenticated
-- Path Params: Yok
-- Query Params:
-  - `limit` (optional, default 50)
-- Request Body: Yok
-- Başarı (200):
-
-```json
-[
-  {
-    "id": 10,
-    "userId": 2,
-    "username": "Ali Veli",
-    "message": "Merhaba",
-    "createdAt": "2026-02-24T21:00:00.000Z",
-    "isEdited": 0
-  }
-]
-```
-
-- Hatalar:
-  - `401`: `Token gerekli` / `Geçersiz token`
-
-- cURL:
+- Query: `limit` (opsiyonel, default 50)
 
 ```bash
 curl "http://localhost:3001/api/chat?limit=50" \
   -H "Authorization: Bearer $TOKEN"
 ```
 
+---
+
 #### `POST /api/chat`
 
 - Auth: Bearer Token
-- Rol: Authenticated
-- Path Params: Yok
-- Query Params: Yok
-- Request Body:
-
-```json
-{
-  "message": "Merhaba ekip"
-}
-```
-
-- Başarı (200):
-
-```json
-{
-  "id": 11,
-  "userId": 2,
-  "username": "Ali Veli",
-  "message": "Merhaba ekip",
-  "createdAt": "2026-02-24T21:05:00.000Z"
-}
-```
-
-- Hatalar:
-  - `401`: `Token gerekli` / `Geçersiz token`
-  - `400`: `Mesaj boş olamaz`
-  - `400`: `Mesaj en fazla 500 karakter olabilir`
-
-- cURL:
+- Body: `{ "message": "Merhaba ekip" }`
+- Hatalar: `400` (500 karakterden uzun)
 
 ```bash
 curl -X POST http://localhost:3001/api/chat \
@@ -1190,46 +921,16 @@ curl -X POST http://localhost:3001/api/chat \
   -d '{"message":"Merhaba ekip"}'
 ```
 
+---
+
 #### `PUT /api/chat/:id`
 
 - Auth: Bearer Token
-- Rol: Authenticated (sahiplik/rol kuralı var)
-- Path Params:
-  - `id` (message id)
-- Query Params: Yok
-- Request Body:
+- Body: `{ "message": "Güncellenmiş mesaj" }`
 
-```json
-{
-  "message": "Güncellenmiş mesaj"
-}
-```
-
-- Başarı (200):
-
-```json
-{
-  "id": 11,
-  "userId": 2,
-  "username": "Ali Veli",
-  "message": "Güncellenmiş mesaj",
-  "createdAt": "2026-02-24T21:05:00.000Z",
-  "isEdited": 1
-}
-```
-
-- Hatalar:
-  - `401`: `Token gerekli` / `Geçersiz token`
-  - `400`: `Mesaj boş olamaz`
-  - `404`: `Mesaj bulunamadı`
-  - `403`: `Bu mesajı düzenleme yetkiniz yok`
-  - `400`: `Mesaj gönderildikten sonra en fazla 1 dakika içerisinde düzenlenebilir`
-
-- Önemli İş Kuralı:
-  - Normal kullanıcı sadece kendi mesajını ve ilk 1 dakika içinde düzenleyebilir.
-  - Admin zaman sınırından bağımsız düzenleyebilir.
-
-- cURL:
+İş Kuralları:
+- Normal kullanıcı: kendi mesajını gönderimden sonra 1 dakika içinde düzenleyebilir.
+- Admin: zaman sınırı yoktur.
 
 ```bash
 curl -X PUT http://localhost:3001/api/chat/11 \
@@ -1238,32 +939,12 @@ curl -X PUT http://localhost:3001/api/chat/11 \
   -d '{"message":"Güncellenmiş mesaj"}'
 ```
 
+---
+
 #### `DELETE /api/chat/:id`
 
-- Auth: Bearer Token
-- Rol: Admin
-- Path Params:
-  - `id` (message id)
-- Query Params: Yok
-- Request Body: Yok
-- Başarı (200):
-
-```json
-{
-  "message": "Mesaj silindi",
-  "chatMessageId": 11
-}
-```
-
-- Hatalar:
-  - `401`: `Token gerekli` / `Geçersiz token`
-  - `403`: `Bu mesajı silme yetkiniz yok`
-  - `404`: `Mesaj bulunamadı`
-
-- Önemli İş Kuralı:
-  - Mesaj silme sadece admin yetkisindedir.
-
-- cURL:
+- Auth: Bearer Token (Admin)
+- Başarı (200): `{ "message": "Mesaj silindi", "chatMessageId": 11 }`
 
 ```bash
 curl -X DELETE http://localhost:3001/api/chat/11 \
@@ -1274,44 +955,22 @@ curl -X DELETE http://localhost:3001/api/chat/11 \
 
 ## 10. SSE Event Contract
 
-`GET /api/events` stream’inden gelen event tipleri:
+`GET /api/events` stream'inden gelen event tipleri:
 
-| Event Type           | Tetikleyici                       | Payload Örneği                                                                     |
-| -------------------- | --------------------------------- | ---------------------------------------------------------------------------------- |
-| `init`               | SSE bağlantısı açılınca ilk paket | `{ "type":"init", "orders":[], "menu":[], "settings":{...}, "orderStatus":{...} }` |
-| `newUserRegistered`  | Yeni kullanıcı kaydı              | `{ "type":"newUserRegistered", "username":"Ali Veli" }`                            |
-| `menuUpdated`        | Admin menü ekle/düzenle/sil       | `{ "type":"menuUpdated", "menu":[...] }`                                           |
-| `settingsUpdated`    | Admin ayar güncelleme             | `{ "type":"settingsUpdated", "settings":{...}, "orderStatus":{...} }`              |
-| `orderSaved`         | Sipariş create/update             | `{ "type":"orderSaved", "orders":[...], "savedBy":"Ali Veli" }`                    |
-| `orderDeleted`       | Sipariş silme                     | `{ "type":"orderDeleted", "orders":[...] }`                                        |
-| `ordersArchived`     | Sipariş arşivleme                 | `{ "type":"ordersArchived", "orders":[] }`                                         |
-| `chatMessage`        | Yeni chat mesajı                  | `{ "type":"chatMessage", "chatMessage":{...} }`                                    |
-| `chatMessageEdited`  | Chat mesajı düzenleme             | `{ "type":"chatMessageEdited", "chatMessage":{...} }`                              |
-| `chatMessageDeleted` | Chat mesajı silme                 | `{ "type":"chatMessageDeleted", "chatMessageId":11, "deletedBy":"Atakan" }`        |
+| Event Type | Tetikleyici | Payload Özeti |
+| --- | --- | --- |
+| `init` | SSE bağlantısı açılınca | `{ orders, menu, settings, orderStatus }` |
+| `newUserRegistered` | Yeni kullanıcı kaydı | `{ username }` |
+| `menuUpdated` | Admin menü ekle/düzenle/sil | `{ menu: [...] }` |
+| `settingsUpdated` | Admin ayar güncelleme | `{ settings, orderStatus }` |
+| `orderSaved` | Sipariş create/update | `{ orders: [...], savedBy }` |
+| `orderDeleted` | Sipariş silme | `{ orders: [...] }` |
+| `ordersArchived` | Sipariş arşivleme | `{ orders: [] }` |
+| `chatMessage` | Yeni chat mesajı | `{ chatMessage }` |
+| `chatMessageEdited` | Chat mesajı düzenleme | `{ chatMessage }` |
+| `chatMessageDeleted` | Chat mesajı silme | `{ chatMessageId, deletedBy }` |
 
-### 10.1 server.js Üzerindeki Yayın Noktaları
-
-Not: Gerçek zamanlı katman `socket.io` değil, **SSE (Server-Sent Events)** kullanır.
-
-- SSE bağlantı yönetimi:
-  - `GET /api/events` içinde `text/event-stream` açılır.
-  - Bağlanan client `clients` listesine eklenir.
-  - İlk bağlantıda `init` event’i yazılır.
-  - `req.on('close')` ile bağlantı kapanınca client listeden çıkarılır.
-- Ortak yayın fonksiyonu:
-  - `notifyClients(type, data)` fonksiyonu tüm bağlı client’lara `data: ...` formatında event yazar.
-- Event tetiklediğin endpoint noktaları:
-  - `POST /api/auth/register` -> `newUserRegistered`
-  - `POST /api/admin/menu` -> `menuUpdated`
-  - `PUT /api/admin/menu/:id` -> `menuUpdated`
-  - `DELETE /api/admin/menu/:id` -> `menuUpdated`
-  - `PUT /api/admin/settings` -> `settingsUpdated`
-  - `POST /api/orders` -> `orderSaved`
-  - `DELETE /api/orders/:identifier` -> `orderDeleted`
-  - `POST /api/admin/archive-orders` -> `ordersArchived`
-  - `POST /api/chat` -> `chatMessage`
-  - `PUT /api/chat/:id` -> `chatMessageEdited`
-  - `DELETE /api/chat/:id` -> `chatMessageDeleted`
+SSE yönetim merkezi: `src/realtime/sseHub.ts` — `publish(type, data)` fonksiyonu tüm bağlı istemcilere event gönderir.
 
 ---
 
@@ -1319,76 +978,89 @@ Not: Gerçek zamanlı katman `socket.io` değil, **SSE (Server-Sent Events)** ku
 
 ### `users`
 
-| Alan           | Tip         | Açıklama              |
-| -------------- | ----------- | --------------------- |
-| `id`           | INTEGER PK  | Kullanıcı ID          |
-| `username`     | TEXT UNIQUE | Kullanıcı adı         |
-| `password`     | TEXT        | Hashlenmiş şifre      |
-| `role`         | TEXT        | `admin` / `user`      |
-| `approved`     | INTEGER     | Onay durumu (0/1)     |
-| `total_orders` | INTEGER     | Toplam sipariş sayısı |
-| `total_spent`  | REAL        | Toplam harcama        |
-| `score`        | REAL        | Liderlik puanı        |
-| `created_at`   | TEXT        | Oluşturulma tarihi    |
+| Alan | Tip | Açıklama |
+| --- | --- | --- |
+| `id` | INTEGER PK | Kullanıcı ID |
+| `username` | TEXT UNIQUE | Kullanıcı adı |
+| `password` | TEXT | Hashlenmiş şifre |
+| `role` | TEXT | `admin` / `user` |
+| `approved` | INTEGER | Onay durumu (0/1) |
+| `total_orders` | INTEGER | Toplam sipariş sayısı |
+| `total_spent` | REAL | Toplam harcama |
+| `score` | REAL | Liderlik puanı |
+| `created_at` | TEXT | Oluşturulma tarihi |
 
 ### `menu`
 
-| Alan     | Tip        | Açıklama       |
-| -------- | ---------- | -------------- |
-| `id`     | INTEGER PK | Menü ID        |
-| `name`   | TEXT       | Ürün adı       |
-| `price`  | REAL       | Ürün fiyatı    |
-| `active` | INTEGER    | Aktiflik (0/1) |
+| Alan | Tip | Açıklama |
+| --- | --- | --- |
+| `id` | INTEGER PK | Menü ID |
+| `name` | TEXT | Ürün adı |
+| `price` | REAL | Ürün fiyatı |
+| `active` | INTEGER | Aktiflik (0/1) |
+| `restaurant_id` | INTEGER FK | Bağlı restoran ID (NULL olabilir) |
+
+### `restaurants`
+
+| Alan | Tip | Açıklama |
+| --- | --- | --- |
+| `id` | INTEGER PK | Restoran ID |
+| `name` | TEXT | Restoran adı |
+| `is_active` | INTEGER | Aktif mi? (0/1) |
+| `created_at` | TEXT | Oluşturulma tarihi |
+
+> Bir anda yalnızca bir restoran `is_active = 1` olabilir.
 
 ### `orders`
 
-| Alan          | Tip        | Açıklama                                |
-| ------------- | ---------- | --------------------------------------- |
-| `id`          | INTEGER PK | Sipariş satırı ID                       |
-| `user_id`     | INTEGER    | Kullanıcı ID                            |
-| `username`    | TEXT       | Kullanıcı adı snapshot                  |
-| `choices`     | TEXT       | JSON string (`[{item,quantity,price}]`) |
-| `total_price` | REAL       | Sipariş toplamı                         |
-| `created_at`  | TEXT       | Oluşturulma zamanı                      |
-| `updated_at`  | TEXT       | Güncellenme zamanı                      |
+| Alan | Tip | Açıklama |
+| --- | --- | --- |
+| `id` | INTEGER PK | Sipariş satırı ID |
+| `user_id` | INTEGER FK | Kullanıcı ID |
+| `username` | TEXT | Kullanıcı adı (snapshot) |
+| `choices` | TEXT | JSON string: `[{item, quantity, price}]` |
+| `total_price` | REAL | Sipariş toplamı |
+| `created_at` | TEXT | Oluşturulma zamanı |
+| `updated_at` | TEXT | Güncellenme zamanı |
 
 ### `order_history`
 
-| Alan           | Tip        | Açıklama                        |
-| -------------- | ---------- | ------------------------------- |
-| `id`           | INTEGER PK | Arşiv ID                        |
-| `date`         | TEXT       | Arşiv zamanı                    |
-| `orders`       | TEXT       | Arşivlenmiş siparişlerin JSON’u |
-| `total_amount` | REAL       | Arşiv toplam tutarı             |
-| `total_items`  | INTEGER    | Toplam ürün adedi               |
+| Alan | Tip | Açıklama |
+| --- | --- | --- |
+| `id` | INTEGER PK | Arşiv ID |
+| `date` | TEXT | Arşiv zamanı |
+| `orders` | TEXT | Arşivlenmiş siparişlerin JSON'u |
+| `total_amount` | REAL | Arşiv toplam tutarı |
+| `total_items` | INTEGER | Toplam ürün adedi |
 
 ### `settings`
 
-| Alan                  | Tip            | Açıklama                    |
-| --------------------- | -------------- | --------------------------- |
-| `id`                  | INTEGER PK (1) | Tek satır ayar kaydı        |
-| `order_start_time`    | TEXT           | Başlangıç saati             |
-| `order_end_time`      | TEXT           | Bitiş saati                 |
-| `is_ordering_enabled` | INTEGER        | Sipariş sistemi açık/kapalı |
-| `order_day_mode`      | TEXT           | `always` / `lastWeekday`    |
+| Alan | Tip | Açıklama |
+| --- | --- | --- |
+| `id` | INTEGER PK (1) | Tek satır ayar kaydı |
+| `order_start_time` | TEXT | Başlangıç saati |
+| `order_end_time` | TEXT | Bitiş saati |
+| `is_ordering_enabled` | INTEGER | Sipariş sistemi açık/kapalı |
+| `order_day_mode` | TEXT | `always` / `lastWeekday` |
 
 ### `chat_messages`
 
-| Alan         | Tip        | Açıklama         |
-| ------------ | ---------- | ---------------- |
-| `id`         | INTEGER PK | Mesaj ID         |
-| `user_id`    | INTEGER    | Mesaj sahibi     |
-| `username`   | TEXT       | Kullanıcı adı    |
-| `message`    | TEXT       | Mesaj metni      |
-| `created_at` | TEXT       | Mesaj zamanı     |
-| `is_edited`  | INTEGER    | Düzenleme flag’i |
+| Alan | Tip | Açıklama |
+| --- | --- | --- |
+| `id` | INTEGER PK | Mesaj ID |
+| `user_id` | INTEGER FK | Mesaj sahibi |
+| `username` | TEXT | Kullanıcı adı |
+| `message` | TEXT | Mesaj metni |
+| `created_at` | TEXT | Mesaj zamanı |
+| `is_edited` | INTEGER | Düzenleme flag'i (0/1) |
 
-Seed ve migration notları:
+### Migration Notları
 
-- Sunucu açılışında eksik tablolar oluşturulur.
-- `is_edited` ve `score` alanları için migration kontrolü vardır.
-- Varsayılan menü otomatik seed edilir.
-- Varsayılan ayarlar otomatik seed edilir.
+`src/db/index.ts` içindeki `runMigrations()` fonksiyonu mevcut DB'ye geriye dönük uyumlu değişiklikler uygular:
+
+- `chat_messages.is_edited` — yoksa eklenir
+- `users.score` — yoksa eklenir, mevcut kullanıcılarda yeniden hesaplanır
+- `menu.restaurant_id` — yoksa eklenir; mevcut öğeler otomatik olarak "Varsayılan Restoran"a atanır
 
 ---
 
@@ -1396,34 +1068,47 @@ Seed ve migration notları:
 
 ### 12.1 Sipariş İzin Kuralı
 
-`isOrderingAllowed()` fonksiyonuna göre:
+`src/utils/orderingRules.ts` içindeki `isOrderingAllowed()`:
 
-1. Sistem kapalıysa sipariş alınmaz.
-2. `orderDayMode = lastWeekday` ise sadece ayın son iş günü açıktır.
-3. Saat aralığı dışındaysa sipariş alınmaz.
-4. Admin kullanıcılar sipariş kaydında saat/gün kısıtına tabi değildir.
+1. `isOrderingEnabled = false` → sipariş alınmaz.
+2. `orderDayMode = lastWeekday` → sadece ayın son iş günü açıktır.
+3. Saat aralığı dışı → sipariş alınmaz.
+4. Admin → saat/gün kısıtına tabi değildir.
 
 ### 12.2 Sipariş Kaydetme Kuralı
 
-- `choices` boşsa veya geçersizse 400.
-- Kullanıcının mevcut siparişi varsa güncellenir, yoksa yeni kayıt açılır.
+- `choices` boşsa veya geçersizse `400`.
+- Mevcut sipariş varsa güncellenir, yoksa yeni kayıt açılır.
 
 ### 12.3 Sipariş Silme Kuralı
 
-- Kullanıcı kendi siparişini silebilir.
-- Admin tüm kullanıcıların siparişini silebilir.
+- Kullanıcı yalnızca kendi siparişini silebilir.
+- Admin tüm siparişleri silebilir.
+- Silme işlemi `total_orders`, `total_spent`, `score` değerlerini geri alır.
 
 ### 12.4 Sohbet Kuralı
 
-- Mesaj uzunluğu max 500 karakter.
+- Mesaj max 500 karakter.
 - Normal kullanıcı: kendi mesajını 1 dakika içinde düzenleyebilir.
 - Admin: düzenlemede zaman sınırı yok.
-- Silme: sadece admin.
+- Silme: yalnızca admin.
 
-### 12.5 Puanlama Formülü
+### 12.5 Kullanıcı Düzenleme Kuralı
+
+- Admin herhangi bir kullanıcının adını (maks 25 boşluksuz karakter) ve onay durumunu değiştirebilir.
+- Kullanıcı adı başka hesapla çakışırsa `409` döner.
+- Admin hesabı silinemez.
+
+### 12.6 Restoran Kuralı
+
+- Bir anda tek bir restoran aktif olabilir; aktif edilince diğerleri pasife çekilir.
+- Aktif restoran silinemez; önce başka bir restoranı aktif etmek gerekir.
+- Menü öğeleri restorana atanabilir veya atamasız (`NULL`) bırakılabilir.
+
+### 12.7 Puanlama Formülü
 
 ```text
-score = (total_orders * 15) + (total_spent / 10)
+score = (total_orders × 15) + (total_spent / 10)
 ```
 
 Leaderboard sıralaması:
@@ -1438,83 +1123,48 @@ Leaderboard sıralaması:
 ### 13.1 Gün Başlangıcı
 
 1. `npm run dev` ile sistemi başlat.
-2. Sunucu startup sırasında mevcut DB’yi otomatik backup alır.
-3. Admin panelinden:
-   - onay bekleyen kullanıcıları kontrol et
-   - menü ve saatleri doğrula
+2. Sunucu startup sırasında DB otomatik yedeklenir (son 3 backup saklanır).
+3. Admin panelinden menü, restoran ve saat ayarlarını kontrol et.
 
-### 13.2 Gün İçi
+### 13.2 Sipariş Günü Akışı
 
-- Menü veya ayar değişikliği admin panelinden yapılabilir.
-- SSE sayesinde tüm istemciler otomatik güncellenir.
+1. Admin paneli → Ayarlar → saat aralığı ve `orderDayMode` ayarla.
+2. Kullanıcılar siparişlerini girer.
+3. Gün sonunda Admin paneli → "Siparişleri Arşivle" ile arşivle.
 
-### 13.3 Gün Sonu
+### 13.3 Menü ve Restoran Güncelleme
 
-1. Admin panelde `Siparişleri Arşivle ve Temizle` aksiyonunu kullan.
-2. Aktif sipariş listesi temizlenir.
-3. Kayıtlar `order_history` tablosuna taşınır.
-
-### 13.4 Backup Mantığı
-
-- Her backend restart’ında mevcut `database.db` dosyası `data/backup` altına timestamp ile kopyalanır.
+1. Admin paneli → Menü & Restoranlar sekmesine git.
+2. Önce restoranı oluştur ve aktif et.
+3. Menü öğelerini ekle/düzenle, ilgili restorana ata.
 
 ---
 
 ## 14. Sorun Giderme
 
-### API’ye bağlanamıyorum
-
-- `constants.ts` içindeki `API_BASE_URL` değerini kontrol et.
-- Local kullanımda `http://localhost:3001/api` tercih et.
-
-### 401 hatası alıyorum
-
-- Token yok/expired olabilir.
-- Çıkış yapıp tekrar giriş yap.
-- Gerekirse tarayıcı `localStorage` içindeki token’ı temizle.
-
-### 403 "Admin yetkisi gerekli"
-
-- İlgili endpoint sadece admin’e açıktır.
-
-### Sipariş veremiyorum
-
-- `ordering-status` kontrol et.
-- Sistem kapalı olabilir.
-- Saat aralığı dışında olabilir.
-- `lastWeekday` modunda gün uygun olmayabilir.
-
-### Chat düzenleme başarısız
-
-- Kullanıcı mesaj sahibi değilse veya 1 dakikayı geçtiyse düzenleme reddedilir.
-
-### SSE çalışmıyor
-
-- `/api/events` için geçerli token gönderildiğinden emin ol.
-- Network/proxy katmanının stream bağlantısını kesmediğini doğrula.
-
-### QR görseli görünmüyor
-
-- `public/qr-code.jpeg` dosyasının varlığını ve adını doğrula.
+| Belirti | Olası Neden | Çözüm |
+| --- | --- | --- |
+| Backend başlamıyor | `tsx` yüklü değil | `npm install` çalıştır |
+| `401 Token gerekli` | Header eksik | `Authorization: Bearer <TOKEN>` ekle |
+| Sipariş kaydedilemiyor | Saat/gün kısıtı | Admin ile giriş yap veya ayarları güncelle |
+| DB bozuldu | Hatalı işlem | `data/backup/` altındaki son yedeği kullan |
+| SSE bağlantısı kopuyor | Network timeout | Frontend otomatik yeniden bağlanır |
+| Restoran silinemiyor | Aktif restoran | Önce başka bir restoranı aktif et, sonra sil |
+| Kullanıcı giremiyor | Onay bekliyor | Admin panelinden onaylı olarak işaretle |
 
 ---
 
 ## 15. Güvenlik ve Production Notları
 
-Mevcut kod geliştirme odaklıdır. Production için aşağıdaki iyileştirmeler önerilir:
-
-1. `JWT_SECRET` hardcoded; ortam değişkenine taşınmalı.
-2. Varsayılan admin şifresi anında değiştirilmeli.
-3. CORS daha kısıtlı origin listesiyle yapılandırılmalı.
-4. `/api/events` tarafında `Access-Control-Allow-Origin: *` yerine whitelist tercih edilmeli.
-5. Rate limit ve brute-force koruması eklenmeli.
-6. Reverse proxy + HTTPS zorunlu hale getirilmeli.
-7. Merkezi loglama ve audit log eklenmeli.
+- **JWT_SECRET**: `process.env.JWT_SECRET` ortam değişkeniyle override edilmeli; varsayılan değer production'da kullanılmamalı.
+- **Varsayılan admin şifresi** (`titan321`): production ortamında mutlaka değiştirilmeli.
+- **CORS**: `src/app.ts` içinde yapılandırılır; production'da `origin` kısıtlanmalı.
+- **HTTPS**: Production'da nginx veya Caddy gibi bir reverse proxy ile TLS sonlandırma önerilir.
+- **DB Backup**: `MAX_BACKUPS = 3` — son 3 backup tutulur. Daha fazlası için `src/config/env.ts` içindeki değeri artır.
+- **Rate Limiting**: Henüz eklenmemiş; `express-rate-limit` paketi ile eklenebilir.
 
 ---
 
 ## 16. Lisans / Notlar
 
-- Bu repoda ayrı bir `LICENSE` dosyası bulunmuyor.
-- Doküman, mevcut kod davranışına göre hazırlanmıştır.
-- Kod ve README arasında fark tespit edilirse kaynak doğruluk için `server.js` ve ilgili frontend dosyaları referans alınmalıdır.
+Bu proje, ETE ekibinin iç kullanımı için geliştirilmiştir. Harici dağıtım veya ticari kullanım için izin alınmalıdır.
