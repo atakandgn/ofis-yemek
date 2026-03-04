@@ -39,7 +39,7 @@ export const adminService = {
 
   updateUser(
     userId: number,
-    data: { username?: string; approved?: boolean },
+    data: { username?: string; approved?: boolean; role?: string },
   ): void {
     const user = userRepo.findById(userId);
     if (!user) throw { status: 404, message: "Kullanıcı bulunamadı" };
@@ -54,6 +54,9 @@ export const adminService = {
     }
     if (data.approved !== undefined) {
       userRepo.setApproved(userId, data.approved);
+    }
+    if (data.role !== undefined && ["admin", "user"].includes(data.role)) {
+      userRepo.setRole(userId, data.role);
     }
   },
 

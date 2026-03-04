@@ -38,13 +38,15 @@ export const adminController = {
 
   updateUser(req: Request, res: Response, next: NextFunction): void {
     try {
-      const { username, approved } = req.body as {
+      const { username, approved, role } = req.body as {
         username?: string;
         approved?: boolean;
+        role?: string;
       };
       adminService.updateUser(parseInt(req.params.id as string, 10), {
         username,
         approved,
+        role,
       });
       res.json({ message: "Kullanıcı güncellendi" });
     } catch (error) {

@@ -76,6 +76,10 @@ export const userRepo = {
     );
   },
 
+  setRole(id: number, role: string): void {
+    db.prepare("UPDATE users SET role = ? WHERE id = ?").run(role, id);
+  },
+
   updatePassword(id: number, hashedPassword: string): void {
     db.prepare("UPDATE users SET password = ? WHERE id = ?").run(
       hashedPassword,

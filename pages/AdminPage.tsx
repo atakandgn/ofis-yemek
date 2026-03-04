@@ -11,6 +11,7 @@ import {
   ArrowLeft,
   DeleteIcon,
   LogOut,
+  Settings,
   ShoppingBag,
   Trash,
 } from "lucide-react";
@@ -78,6 +79,7 @@ const AdminPage: React.FC = () => {
     id: number;
     username: string;
     approved: boolean;
+    role: string;
   } | null>(null);
   const [loading, setLoading] = useState(false);
 
@@ -228,6 +230,7 @@ const AdminPage: React.FC = () => {
         body: JSON.stringify({
           username: editingUser.username,
           approved: editingUser.approved,
+          role: editingUser.role,
         }),
       });
       if (res.ok) {
@@ -494,6 +497,14 @@ const AdminPage: React.FC = () => {
               <span>Siparişlere Dön</span>
             </button>
             <button
+              onClick={() => navigate("/settings")}
+              className="px-4 py-2 bg-slate-100 dark:bg-zinc-700 text-slate-600 dark:text-zinc-300 rounded-lg font-medium hover:bg-slate-200 dark:hover:bg-zinc-600 transition-colors flex items-center gap-2"
+              title="Hesap Ayarları"
+            >
+              <Settings size={18} />
+              <span>Hesabım</span>
+            </button>
+            <button
               onClick={logout}
               className="px-4 py-2 bg-rose-100 dark:bg-rose-900/30 text-rose-600 dark:text-rose-400 rounded-lg font-medium hover:bg-rose-200 dark:hover:bg-rose-900/50 transition-colors flex items-center gap-2"
             >
@@ -677,7 +688,7 @@ const AdminPage: React.FC = () => {
                                       approved: !editingUser.approved,
                                     })
                                   }
-                                  className={`flex items-center gap-2 px-3 py-1.5 rounded-lg border text-sm font-semibold transition-colors ${
+                                  className={`flex items-center gap-2 px-3 py-1.5 rounded-lg border text-sm font-semibold transition-colors w-20 justify-center ${
                                     editingUser.approved
                                       ? "bg-emerald-50 dark:bg-emerald-900/20 border-emerald-200 dark:border-emerald-800 text-emerald-700 dark:text-emerald-300"
                                       : "bg-slate-100 dark:bg-zinc-700 border-slate-200 dark:border-zinc-600 text-slate-500 dark:text-zinc-400"
@@ -686,19 +697,46 @@ const AdminPage: React.FC = () => {
                                   <span
                                     className={`w-2 h-2 rounded-full shrink-0 ${editingUser.approved ? "bg-emerald-500" : "bg-slate-400"}`}
                                   />
-                                  {editingUser.approved ? "Aktif" : "Pasif"}
-                                  <svg
-                                    xmlns="http://www.w3.org/2000/svg"
-                                    className="h-3.5 w-3.5 opacity-50"
-                                    viewBox="0 0 20 20"
-                                    fill="currentColor"
-                                  >
-                                    <path
-                                      fillRule="evenodd"
-                                      d="M10 3a1 1 0 011 1v5h5a1 1 0 110 2h-5v5a1 1 0 11-2 0v-5H4a1 1 0 110-2h5V4a1 1 0 011-1z"
-                                      clipRule="evenodd"
-                                    />
-                                  </svg>
+                                  <span>
+                                    {editingUser.approved ? "Aktif" : "Pasif"}
+                                  </span>
+                                </button>
+                              </div>
+
+                              {/* Divider */}
+                              <div className="h-10 w-px bg-slate-200 dark:bg-zinc-600 shrink-0" />
+
+                              {/* Role toggle */}
+                              <div className="flex flex-col gap-1.5 shrink-0">
+                                <span className="text-[10px] font-bold uppercase text-slate-400 dark:text-zinc-500 tracking-wider">
+                                  Rol
+                                </span>
+                                <button
+                                  type="button"
+                                  onClick={() =>
+                                    setEditingUser({
+                                      ...editingUser,
+                                      role:
+                                        editingUser.role === "admin"
+                                          ? "user"
+                                          : "admin",
+                                    })
+                                  }
+                                  className={`flex items-center gap-2 px-3 py-1.5 rounded-lg border text-sm font-semibold transition-colors w-28 justify-center ${
+                                    editingUser.role === "admin"
+                                      ? "bg-purple-50 dark:bg-purple-900/20 border-purple-200 dark:border-purple-800 text-purple-700 dark:text-purple-300"
+                                      : "bg-slate-100 dark:bg-zinc-700 border-slate-200 dark:border-zinc-600 text-slate-500 dark:text-zinc-400"
+                                  }`}
+                                >
+                                  <span className="text-base leading-none">
+                                    {editingUser.role === "admin" ? "👑" : "👤"}
+                                  </span>
+                                  <span>
+                                    {" "}
+                                    {editingUser.role === "admin"
+                                      ? "Admin"
+                                      : "Kullanıcı"}
+                                  </span>
                                 </button>
                               </div>
 
@@ -780,6 +818,7 @@ const AdminPage: React.FC = () => {
                                       id: u.id,
                                       username: u.username,
                                       approved: u.approved,
+                                      role: u.role,
                                     })
                                   }
                                   className="text-indigo-600 dark:text-indigo-400 font-medium text-sm bg-slate-100 dark:bg-zinc-700 rounded-lg px-3 py-1 hover:bg-indigo-100 dark:hover:bg-indigo-900/30 transition-colors flex items-center gap-1"
