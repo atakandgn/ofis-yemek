@@ -175,9 +175,11 @@ const Summary: React.FC<SummaryProps> = ({ orders, menu = [] }) => {
                 <span className={`text-[10px] font-black uppercase tracking-wider mb-0.5 ${
                   remainingPrice <= 0 ? "text-emerald-600 dark:text-emerald-500" : "text-rose-500 dark:text-rose-400"
                 }`}>Eksik Kalan</span>
-                <span className={`text-xl font-extrabold ${
-                  remainingPrice <= 0 ? "text-emerald-600 dark:text-emerald-400" : "text-rose-500 dark:text-rose-400"
-                }`}>{remainingPrice <= 0 ? "Tam ✓" : `₺${remainingPrice.toFixed(0)}`}</span>
+                <span className={`font-extrabold ${
+                  remainingPrice <= 0
+                    ? "text-sm text-emerald-600 dark:text-emerald-400"
+                    : "text-xl text-rose-500 dark:text-rose-400"
+                }`}>{remainingPrice <= 0 ? "Tamamlandı ✓" : `₺${remainingPrice.toFixed(0)}`}</span>
               </div>
             </div>
           </div>
