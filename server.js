@@ -1005,7 +1005,7 @@ app.listen(PORT, '0.0.0.0', () => {
   console.log(`📁 Veritabanı: ${DB_PATH}`);
   console.log('───────────────────────────────────────────────');
   console.log('👤 Admin Girişi:');
-  console.log('   Kullanıcı: Atakan');
+  console.log('   Kullanıcı: Atakan Titan');
   console.log('   Şifre: titan321');
   console.log('═══════════════════════════════════════════════');
   console.log('');

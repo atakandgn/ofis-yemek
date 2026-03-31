@@ -62,6 +62,9 @@ const AdminPage: React.FC = () => {
   );
   const [editingRestaurantName, setEditingRestaurantName] = useState("");
   const [allMenuItems, setAllMenuItems] = useState<MenuItem[]>([]); // unfiltered, for restaurant tab
+  const [menuSearchFilter, setMenuSearchFilter] = useState("");
+  const [menuStatusFilter, setMenuStatusFilter] = useState<"all" | "active" | "inactive">("all");
+  const [menuRestaurantFilter, setMenuRestaurantFilter] = useState<number | "">("");
   const [settings, setSettings] = useState({
     orderStartTime: "09:00",
     orderEndTime: "11:30",
@@ -82,6 +85,7 @@ const AdminPage: React.FC = () => {
     role: string;
   } | null>(null);
   const [loading, setLoading] = useState(false);
+  const [openAssignDropdown, setOpenAssignDropdown] = useState<number | null>(null);
 
   useEffect(() => {
     if (!user || user.role !== "admin") {
@@ -863,12 +867,26 @@ const AdminPage: React.FC = () => {
         {/* Menu & Restaurants Tab */}
         {activeTab === "menu" &&
           (() => {
-            const displayedItems =
-              selectedRestaurantId !== null
-                ? allMenuItems.filter(
-                    (m) => m.restaurantId === selectedRestaurantId,
-                  )
-                : allMenuItems;
+            const displayedItems = allMenuItems
+              .filter((m) =>
+                selectedRestaurantId !== null
+                  ? m.restaurantId === selectedRestaurantId
+                  : menuRestaurantFilter !== ""
+                  ? m.restaurantId === menuRestaurantFilter
+                  : true,
+              )
+              .filter((m) =>
+                menuSearchFilter.trim()
+                  ? m.name.toLowerCase().includes(menuSearchFilter.trim().toLowerCase())
+                  : true,
+              )
+              .filter((m) =>
+                menuStatusFilter === "active"
+                  ? m.active
+                  : menuStatusFilter === "inactive"
+                  ? !m.active
+                  : true,
+              );
             const selectedRestaurant = restaurants.find(
               (r) => r.id === selectedRestaurantId,
             );
@@ -1124,24 +1142,93 @@ const AdminPage: React.FC = () => {
 
                   {/* Items list */}
                   <div className="bg-white dark:bg-zinc-800 rounded-2xl border border-slate-200 dark:border-zinc-700 overflow-hidden">
-                    <div className="px-5 py-4 border-b border-slate-100 dark:border-zinc-700 flex items-center justify-between">
-                      <h3 className="font-bold text-slate-800 dark:text-white text-sm">
-                        {selectedRestaurant
-                          ? `${selectedRestaurant.name} — Ürünler`
-                          : "Tüm Ürünler"}
-                      </h3>
-                      <div className="flex items-center gap-2">
-                        <span className="text-xs text-slate-400 dark:text-zinc-500">
-                          {displayedItems.length} ürün
-                        </span>
-                        {displayedItems.some((m) => !m.restaurantId) && (
-                          <span className="text-xs bg-amber-100 dark:bg-amber-900/30 text-amber-700 dark:text-amber-300 px-2 py-0.5 rounded-full font-medium">
-                            {
-                              displayedItems.filter((m) => !m.restaurantId)
-                                .length
-                            }{" "}
-                            atanmamış
+                    <div className="px-5 py-4 border-b border-slate-100 dark:border-zinc-700 space-y-3">
+                      <div className="flex items-center justify-between">
+                        <h3 className="font-bold text-slate-800 dark:text-white text-sm">
+                          {selectedRestaurant
+                            ? `${selectedRestaurant.name} — Ürünler`
+                            : "Tüm Ürünler"}
+                        </h3>
+                        <div className="flex items-center gap-2">
+                          <span className="text-xs text-slate-400 dark:text-zinc-500">
+                            {displayedItems.length} ürün
                           </span>
+                          {displayedItems.some((m) => !m.restaurantId) && selectedRestaurantId === null && menuRestaurantFilter === "" && (
+                            <span className="text-xs bg-amber-100 dark:bg-amber-900/30 text-amber-700 dark:text-amber-300 px-2 py-0.5 rounded-full font-medium">
+                              {
+                                displayedItems.filter((m) => !m.restaurantId)
+                                  .length
+                              }{" "}
+                              atanmamış
+                            </span>
+                          )}
+                        </div>
+                      </div>
+                      {/* Filters row */}
+                      <div className="flex gap-2 flex-wrap items-center">
+                        {/* Restaurant filter — only in Tüm Ürünler view */}
+                        {selectedRestaurantId === null && restaurants.length > 0 && (
+                          <select
+                            value={menuRestaurantFilter}
+                            onChange={(e) =>
+                              setMenuRestaurantFilter(
+                                e.target.value === "" ? "" : parseInt(e.target.value, 10),
+                              )
+                            }
+                            className="text-xs border border-slate-200 dark:border-zinc-600 rounded-lg px-2 py-1.5 bg-white dark:bg-zinc-800 text-slate-700 dark:text-zinc-200 focus:outline-none focus:ring-2 focus:ring-indigo-400"
+                          >
+                            <option value="">Tüm Restoranlar</option>
+                            {restaurants.map((r) => (
+                              <option key={r.id} value={r.id}>
+                                {r.name}
+                              </option>
+                            ))}
+                          </select>
+                        )}
+                        {/* Search */}
+                        <div className="relative flex-1 min-w-[150px]">
+                          <svg
+                            className="absolute left-2.5 top-1/2 -translate-y-1/2 w-3.5 h-3.5 text-slate-400 dark:text-zinc-500 pointer-events-none"
+                            xmlns="http://www.w3.org/2000/svg"
+                            viewBox="0 0 20 20"
+                            fill="currentColor"
+                          >
+                            <path
+                              fillRule="evenodd"
+                              d="M8 4a4 4 0 100 8 4 4 0 000-8zM2 8a6 6 0 1110.89 3.476l4.817 4.817a1 1 0 01-1.414 1.414l-4.816-4.816A6 6 0 012 8z"
+                              clipRule="evenodd"
+                            />
+                          </svg>
+                          <input
+                            type="text"
+                            value={menuSearchFilter}
+                            onChange={(e) => setMenuSearchFilter(e.target.value)}
+                            placeholder="Ürün ara..."
+                            className="w-full pl-8 pr-3 py-1.5 text-xs border border-slate-200 dark:border-zinc-600 rounded-lg bg-white dark:bg-zinc-800 text-slate-700 dark:text-zinc-200 placeholder-slate-400 dark:placeholder-zinc-500 focus:outline-none focus:ring-2 focus:ring-indigo-400"
+                          />
+                        </div>
+                        {/* Status filter */}
+                        <select
+                          value={menuStatusFilter}
+                          onChange={(e) => setMenuStatusFilter(e.target.value as any)}
+                          className="text-xs border border-slate-200 dark:border-zinc-600 rounded-lg px-2 py-1.5 bg-white dark:bg-zinc-800 text-slate-700 dark:text-zinc-200 focus:outline-none focus:ring-2 focus:ring-indigo-400"
+                        >
+                          <option value="all">Tümü</option>
+                          <option value="active">Aktif</option>
+                          <option value="inactive">Pasif</option>
+                        </select>
+                        {/* Clear filters */}
+                        {(menuSearchFilter || menuStatusFilter !== "all" || menuRestaurantFilter !== "") && (
+                          <button
+                            onClick={() => {
+                              setMenuSearchFilter("");
+                              setMenuStatusFilter("all");
+                              setMenuRestaurantFilter("");
+                            }}
+                            className="text-xs px-2 py-1.5 bg-slate-100 dark:bg-zinc-700 text-slate-500 dark:text-zinc-400 rounded-lg hover:bg-slate-200 dark:hover:bg-zinc-600 transition-colors whitespace-nowrap"
+                          >
+                            Temizle
+                          </button>
                         )}
                       </div>
                     </div>
@@ -1225,33 +1312,103 @@ const AdminPage: React.FC = () => {
 
                                 {/* Restaurant badge + assign dropdown */}
                                 {selectedRestaurantId === null && (
-                                  <div className="shrink-0 relative">
-                                    <select
-                                      value={item.restaurantId ?? ""}
-                                      onChange={(e) =>
-                                        assignItemToRestaurant(
-                                          item.id,
-                                          e.target.value === ""
-                                            ? null
-                                            : parseInt(e.target.value, 10),
-                                        )
-                                      }
-                                      className={`text-xs border rounded-lg px-2 py-1 pr-6 appearance-none cursor-pointer focus:outline-none focus:ring-2 focus:ring-indigo-500 ${
+                                  <div
+                                    className="shrink-0 relative"
+                                    tabIndex={0}
+                                    onBlur={(e) => {
+                                      if (!e.currentTarget.contains(e.relatedTarget as Node))
+                                        setOpenAssignDropdown(null);
+                                    }}
+                                  >
+                                    {/* Trigger button */}
+                                    <button
+                                      type="button"
+                                      onClick={(e) => {
+                                        e.stopPropagation();
+                                        setOpenAssignDropdown(
+                                          openAssignDropdown === item.id ? null : item.id,
+                                        );
+                                      }}
+                                      className={`w-[135px] flex items-center gap-1.5 text-xs font-semibold px-2.5 py-1.5 rounded-lg border transition-colors ${
                                         item.restaurantId
-                                          ? "border-indigo-200 dark:border-indigo-800 bg-indigo-50 dark:bg-indigo-900/20 text-indigo-700 dark:text-indigo-300"
-                                          : "border-amber-200 dark:border-amber-800 bg-amber-50 dark:bg-amber-900/20 text-amber-700 dark:text-amber-300"
+                                          ? "border-indigo-200 dark:border-indigo-700 bg-indigo-50 dark:bg-indigo-900/30 text-indigo-700 dark:text-indigo-300 hover:bg-indigo-100 dark:hover:bg-indigo-900/50"
+                                          : "border-amber-200 dark:border-amber-700 bg-amber-50 dark:bg-amber-900/30 text-amber-700 dark:text-amber-300 hover:bg-amber-100 dark:hover:bg-amber-900/50"
                                       }`}
                                     >
-                                      <option value="">Atanmamış</option>
-                                      {restaurants.map((r) => (
-                                        <option key={r.id} value={r.id}>
-                                          {r.name}
-                                        </option>
-                                      ))}
-                                    </select>
-                                    <span className="pointer-events-none absolute right-1.5 top-1/2 -translate-y-1/2 text-slate-400 text-xs">
-                                      ▾
-                                    </span>
+                                      <span className={`w-1.5 h-1.5 rounded-full shrink-0 ${
+                                        item.restaurantId ? "bg-indigo-500" : "bg-amber-400"
+                                      }`} />
+                                      <span className="flex-1 min-w-0 truncate">
+                                        {item.restaurantId
+                                          ? (restaurants.find((r) => r.id === item.restaurantId)?.name ?? "Atanmış")
+                                          : "Atanmamış"}
+                                      </span>
+                                      <svg
+                                        className={`w-3 h-3 shrink-0 transition-transform ${
+                                          openAssignDropdown === item.id ? "rotate-180" : ""
+                                        }`}
+                                        xmlns="http://www.w3.org/2000/svg"
+                                        viewBox="0 0 20 20"
+                                        fill="currentColor"
+                                      >
+                                        <path
+                                          fillRule="evenodd"
+                                          d="M5.293 7.293a1 1 0 011.414 0L10 10.586l3.293-3.293a1 1 0 111.414 1.414l-4 4a1 1 0 01-1.414 0l-4-4a1 1 0 010-1.414z"
+                                          clipRule="evenodd"
+                                        />
+                                      </svg>
+                                    </button>
+
+                                    {/* Dropdown panel */}
+                                    {openAssignDropdown === item.id && (
+                                      <div className="absolute right-0 top-full mt-1.5 z-50 min-w-[160px] bg-white dark:bg-zinc-800 border border-slate-200 dark:border-zinc-600 rounded-xl shadow-xl overflow-hidden">
+                                        <button
+                                          type="button"
+                                          onClick={() => {
+                                            assignItemToRestaurant(item.id, null);
+                                            setOpenAssignDropdown(null);
+                                          }}
+                                          className={`w-full text-left px-3 py-2.5 text-xs font-medium flex items-center gap-2 transition-colors ${
+                                            !item.restaurantId
+                                              ? "bg-amber-50 dark:bg-amber-900/20 text-amber-700 dark:text-amber-300"
+                                              : "text-slate-600 dark:text-zinc-300 hover:bg-slate-50 dark:hover:bg-zinc-700/50"
+                                          }`}
+                                        >
+                                          <span className="w-2 h-2 rounded-full bg-amber-400 shrink-0" />
+                                          Atanmamış
+                                          {!item.restaurantId && (
+                                            <span className="ml-auto text-amber-500">✓</span>
+                                          )}
+                                        </button>
+                                        <div className="border-t border-slate-100 dark:border-zinc-700" />
+                                        {restaurants.map((r) => (
+                                          <button
+                                            key={r.id}
+                                            type="button"
+                                            onClick={() => {
+                                              assignItemToRestaurant(item.id, r.id);
+                                              setOpenAssignDropdown(null);
+                                            }}
+                                            className={`w-full text-left px-3 py-2.5 text-xs font-medium flex items-center gap-2 transition-colors ${
+                                              item.restaurantId === r.id
+                                                ? "bg-indigo-50 dark:bg-indigo-900/20 text-indigo-700 dark:text-indigo-300"
+                                                : "text-slate-600 dark:text-zinc-300 hover:bg-slate-50 dark:hover:bg-zinc-700/50"
+                                            }`}
+                                          >
+                                            <span className={`w-2 h-2 rounded-full shrink-0 ${
+                                              item.restaurantId === r.id ? "bg-indigo-500" : "bg-slate-300 dark:bg-zinc-500"
+                                            }`} />
+                                            <span className="flex-1 truncate">{r.name}</span>
+                                            {r.isActive && (
+                                              <span className="text-emerald-500 text-[10px] font-bold shrink-0">Aktif</span>
+                                            )}
+                                            {item.restaurantId === r.id && (
+                                              <span className="ml-auto text-indigo-500">✓</span>
+                                            )}
+                                          </button>
+                                        ))}
+                                      </div>
+                                    )}
                                   </div>
                                 )}
 
