@@ -117,6 +117,23 @@ export const orderService = {
     }));
   },
 
+  updatePaymentStatus(
+    requesterId: number,
+    requesterRole: string,
+    targetUserId: number,
+    isPaid: boolean,
+  ): Order[] {
+    // regular user can only update own payment
+    if (requesterRole !== "admin" && requesterId !== targetUserId) {
+      throw { status: 403, message: "Bu ödeme durumunu güncelleyemezsiniz" };
+    }
+    orderRepo.updatePaymentStatus(targetUserId, isPaid ? 1 : 0);
+    const orders = orderRepo.getAll();
+    const targetOrder = orders.find((o) => o.userId === targetUserId);
+    publish("paymentStatusUpdated", { orders, updatedUserId: targetUserId, isPaid });
+    return orders;
+  },
+
   archiveOrders() {
     const orders = orderRepo.getAll();
 

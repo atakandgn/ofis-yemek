@@ -154,7 +154,8 @@ const OrderPage: React.FC = () => {
           toast.warning("📢 Bir sipariş silindi", {
             position: "top-right",
             autoClose: 3000,
-          });
+          });        } else if (data.type === "paymentStatusUpdated") {
+          setState((prev) => ({ ...prev, orders: data.orders }));
         } else if (
           data.type === "menuUpdated" ||
           data.type === "settingsUpdated"
@@ -238,6 +239,30 @@ const OrderPage: React.FC = () => {
         position: "top-center",
         theme: isDark ? "dark" : "light",
       });
+    }
+  };
+
+  const handleUpdatePayment = async (userId: number, isPaid: boolean) => {
+    try {
+      const res = await fetch(`${API_URL}/orders/${userId}/payment`, {
+        method: "PATCH",
+        headers: { ...authHeaders, "Content-Type": "application/json" },
+        body: JSON.stringify({ isPaid }),
+      });
+      if (!res.ok) {
+        const data = await res.json();
+        toast.error(data.error || "Ödeme durumu güncellenemedi");
+        return;
+      }
+      const updatedOrders = await res.json();
+      setState((prev) => ({ ...prev, orders: updatedOrders }));
+      toast.success(isPaid ? "Ödeme kaydedildi!" : "Ödeme durumu geri alındı.", {
+        position: "top-center",
+        autoClose: 2500,
+        theme: isDark ? "dark" : "light",
+      });
+    } catch {
+      toast.error("Ödeme durumu güncellenemedi");
     }
   };
 
@@ -450,7 +475,7 @@ const OrderPage: React.FC = () => {
 
         <div className="grid grid-cols-1 lg:grid-cols-12 gap-10 pb-20">
           <div
-            className="lg:col-span-5 space-y-8 animate-fade-in-up"
+            className="lg:col-span-4 space-y-8 animate-fade-in-up"
             style={{ animationDelay: "0.1s" }}
           >
             <OrderForm
@@ -466,7 +491,7 @@ const OrderPage: React.FC = () => {
           </div>
 
           <div
-            className="lg:col-span-7 animate-fade-in-up"
+            className="lg:col-span-8 animate-fade-in-up"
             style={{ animationDelay: "0.2s" }}
           >
             <div className="flex items-center justify-between mb-6">
@@ -502,6 +527,7 @@ const OrderPage: React.FC = () => {
             <OrderList
               orders={state.orders}
               onDelete={handleDelete}
+              onUpdatePayment={handleUpdatePayment}
               menu={state.menu}
               currentUser={user?.username}
               isAdmin={user?.role === "admin"}
@@ -516,6 +542,8 @@ const OrderPage: React.FC = () => {
         orders={state.orders}
         menu={state.menu}
         currentUser={user?.username}
+        currentUserId={user?.id}
+        onUpdatePayment={handleUpdatePayment}
       />
       {/* Live Chat */}
       <LiveChat sseMessages={chatMessages} />

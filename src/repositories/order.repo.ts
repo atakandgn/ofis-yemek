@@ -8,6 +8,7 @@ export interface OrderRow {
   total_price: number;
   created_at: string;
   updated_at: string;
+  is_paid: number;
 }
 
 export interface OrderItem {
@@ -23,6 +24,7 @@ export interface Order {
   totalPrice: number;
   createdAt: string;
   updatedAt: string;
+  isPaid: number;
 }
 
 function formatOrder(o: OrderRow): Order {
@@ -33,6 +35,7 @@ function formatOrder(o: OrderRow): Order {
     totalPrice: o.total_price,
     createdAt: o.created_at,
     updatedAt: o.updated_at,
+    isPaid: o.is_paid ?? 0,
   };
 }
 
@@ -98,5 +101,9 @@ export const orderRepo = {
       newUsername,
       userId,
     );
+  },
+
+  updatePaymentStatus(userId: number, isPaid: number): void {
+    db.prepare("UPDATE orders SET is_paid = ? WHERE user_id = ?").run(isPaid, userId);
   },
 };

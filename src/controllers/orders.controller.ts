@@ -38,6 +38,22 @@ export const ordersController = {
     }
   },
 
+  updatePaymentStatus(req: Request, res: Response, next: NextFunction): void {
+    try {
+      const targetUserId = parseInt(String(req.params.userId), 10);
+      const { isPaid } = req.body;
+      const result = orderService.updatePaymentStatus(
+        req.user.id,
+        req.user.role,
+        targetUserId,
+        Boolean(isPaid),
+      );
+      res.json(result);
+    } catch (error) {
+      next(error);
+    }
+  },
+
   getLeaderboard(_req: Request, res: Response, next: NextFunction): void {
     try {
       res.json(orderService.getLeaderboard());

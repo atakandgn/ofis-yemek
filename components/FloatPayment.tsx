@@ -2,11 +2,14 @@ import React, { useState, useMemo, useRef, useEffect } from "react";
 import { Check, Copy } from "lucide-react";
 import { Order, MenuItem } from "../types";
 import { MENU_OPTIONS } from "../constants";
+import PopConfirm from "./PopConfirm";
 
 interface FloatPaymentProps {
   orders: Order[];
   menu?: MenuItem[];
   currentUser?: string;
+  currentUserId?: number;
+  onUpdatePayment?: (userId: number, isPaid: boolean) => void;
 }
 
 // Ödeme bilgileri — buraya gerçek bilgileri yazın
@@ -21,6 +24,8 @@ const FloatPayment: React.FC<FloatPaymentProps> = ({
   orders,
   menu = [],
   currentUser,
+  onUpdatePayment,
+  currentUserId,
 }) => {
   const [isOpen, setIsOpen] = useState(false);
   const [isQrPreviewOpen, setIsQrPreviewOpen] = useState(false);
@@ -70,6 +75,8 @@ const FloatPayment: React.FC<FloatPaymentProps> = ({
   // Dışarı tıklama ile kapatma
   useEffect(() => {
     const handleClickOutside = (e: MouseEvent) => {
+      // PopConfirm portalı açıksa (popconfirm-content class'ı içindeyse) kapatma
+      if ((e.target as Element).closest?.('.popconfirm-content')) return;
       if (
         panelRef.current &&
         !panelRef.current.contains(e.target as Node) &&
@@ -216,31 +223,73 @@ const FloatPayment: React.FC<FloatPaymentProps> = ({
             <div className="absolute top-0 right-0 -mr-6 -mt-6 w-24 h-24 bg-white/10 rounded-full blur-2xl" />
             <div className="absolute bottom-0 left-0 -ml-4 -mb-4 w-20 h-20 bg-white/5 rounded-full blur-xl" />
             <div className="relative">
-              <div className="flex items-center gap-3 mb-1">
-                <div className="w-10 h-10 bg-white/20 rounded-xl flex items-center justify-center backdrop-blur-sm">
-                  <svg
-                    xmlns="http://www.w3.org/2000/svg"
-                    className="h-6 w-6 text-white"
-                    fill="none"
-                    viewBox="0 0 24 24"
-                    stroke="currentColor"
-                    strokeWidth={2}
+              <div className="flex items-center justify-between gap-3">
+                <div className="flex items-center gap-3">
+                  <div className="w-10 h-10 bg-white/20 rounded-xl flex items-center justify-center backdrop-blur-sm flex-shrink-0">
+                    <svg
+                      xmlns="http://www.w3.org/2000/svg"
+                      className="h-6 w-6 text-white"
+                      fill="none"
+                      viewBox="0 0 24 24"
+                      stroke="currentColor"
+                      strokeWidth={2}
+                    >
+                      <path
+                        strokeLinecap="round"
+                        strokeLinejoin="round"
+                        d="M3 10h18M7 15h1m4 0h1m-7 4h12a3 3 0 003-3V8a3 3 0 00-3-3H6a3 3 0 00-3 3v8a3 3 0 003 3z"
+                      />
+                    </svg>
+                  </div>
+                  <div>
+                    <h3 className="text-lg font-extrabold text-white leading-none">
+                      Hesap Öde
+                    </h3>
+                    <p className="text-xs text-indigo-200 font-medium mt-0.5">
+                      Hızlı ödeme bilgileri
+                    </p>
+                  </div>
+                </div>
+
+                {/* Ödeme Durumu — header sağ taraf */}
+                {userOrder && currentUserId && (
+                  <PopConfirm
+                    title={userOrder.isPaid ? "Ödemeyi geri al" : "Ödeme onayı"}
+                    description={
+                      userOrder.isPaid
+                        ? "Ödeme durumunuzu 'Ödenmedi' olarak güncellemek istiyor musunuz?"
+                        : "Hesabınızı ödediğinizi onaylamak istiyor musunuz?"
+                    }
+                    onConfirm={() => onUpdatePayment?.(currentUserId, !userOrder.isPaid)}
+                    confirmText={userOrder.isPaid ? "Geri Al" : "Ödedim"}
+                    cancelText="Vazgeç"
+                    variant={userOrder.isPaid ? "danger" : "default"}
                   >
-                    <path
-                      strokeLinecap="round"
-                      strokeLinejoin="round"
-                      d="M3 10h18M7 15h1m4 0h1m-7 4h12a3 3 0 003-3V8a3 3 0 00-3-3H6a3 3 0 00-3 3v8a3 3 0 003 3z"
-                    />
-                  </svg>
-                </div>
-                <div>
-                  <h3 className="text-lg font-extrabold text-white leading-none">
-                    Hesap Öde
-                  </h3>
-                  <p className="text-xs text-indigo-200 font-medium mt-0.5">
-                    Hızlı ödeme bilgileri
-                  </p>
-                </div>
+                    <button
+                      className={`flex items-center gap-2 px-3 py-2 rounded-xl border transition-all duration-200 group ${
+                        userOrder.isPaid
+                          ? "bg-white/15 border-white/20 hover:bg-white/25"
+                          : "bg-white/10 border-white/15 hover:bg-white/20"
+                      }`}
+                    >
+                      <div className="text-left">
+                        <p className="text-[9px] font-semibold text-indigo-200 uppercase tracking-wider leading-none mb-0.5">Ödeme</p>
+                        <p className={`text-xs font-bold leading-none ${
+                          userOrder.isPaid ? "text-emerald-300" : "text-white/70"
+                        }`}>
+                          {userOrder.isPaid ? "Ödendi ✓" : "Ödenmedi"}
+                        </p>
+                      </div>
+                      <div className={`relative w-9 h-5 rounded-full transition-all duration-300 flex-shrink-0 ${
+                        userOrder.isPaid ? "bg-emerald-400" : "bg-white/20 group-hover:bg-white/30"
+                      }`}>
+                        <div className={`absolute top-0.5 left-0.5 w-4 h-4 bg-white rounded-full shadow transition-transform duration-300 ${
+                          userOrder.isPaid ? "translate-x-4" : "translate-x-0"
+                        }`} />
+                      </div>
+                    </button>
+                  </PopConfirm>
+                )}
               </div>
             </div>
           </div>
@@ -259,12 +308,12 @@ const FloatPayment: React.FC<FloatPaymentProps> = ({
                     <img
                       src={PAYMENT_INFO.qrImage}
                       alt="Ödeme QR Kodu"
-                      className="w-40 h-40 object-contain rounded-lg"
+                      className="w-32 h-32 object-contain rounded-lg"
                       onError={() => setIsQrImageError(true)}
                     />
                   </button>
                 ) : (
-                  <div className="w-40 h-40 flex flex-col items-center justify-center text-slate-400 dark:text-zinc-500 bg-slate-50 dark:bg-zinc-700 rounded-lg">
+                  <div className="w-32 h-32 flex flex-col items-center justify-center text-slate-400 dark:text-zinc-500 bg-slate-50 dark:bg-zinc-700 rounded-lg">
                     <svg
                       xmlns="http://www.w3.org/2000/svg"
                       className="h-12 w-12 mb-2 opacity-50"
@@ -354,7 +403,9 @@ const FloatPayment: React.FC<FloatPaymentProps> = ({
               </div>
             </div>
 
-            {/* Sipariş Özeti */}
+
+
+          {/* Sipariş Özeti */}
             <div className="bg-slate-50 dark:bg-zinc-700/50 rounded-2xl p-4">
               <div className="flex items-center gap-2 mb-3">
                 <span className="w-1.5 h-5 bg-violet-500 rounded-full" />

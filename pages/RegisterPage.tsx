@@ -20,6 +20,16 @@ const RegisterPage: React.FC = () => {
       return;
     }
 
+    if (username.trim().length < 2) {
+      toast.error('Kullanıcı adı en az 2 karakter olmalı');
+      return;
+    }
+
+    if (username.trim().length > 30) {
+      toast.error('Kullanıcı adı en fazla 30 karakter olabilir');
+      return;
+    }
+
     if (password !== confirmPassword) {
       toast.error('Şifreler eşleşmiyor');
       return;
@@ -67,6 +77,7 @@ const RegisterPage: React.FC = () => {
               value={username}
               onChange={(e) => setUsername(e.target.value)}
               placeholder="Kullanıcı adınızı giriniz. (örn: Falanca Filanca)"
+              maxLength={30}
               disabled={isLoading}
               size="lg"
               icon={

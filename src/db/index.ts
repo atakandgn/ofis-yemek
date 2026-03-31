@@ -139,6 +139,14 @@ function runMigrations(): void {
     console.error("Score kolonu eklenirken hata:", error);
   }
 
+  // orders.is_paid
+  try {
+    db.prepare("ALTER TABLE orders ADD COLUMN is_paid INTEGER DEFAULT 0").run();
+    console.log("✅ orders.is_paid kolonu eklendi");
+  } catch {
+    /* already exists */
+  }
+
   // menu.restaurant_id – create default restaurant first, then assign
   try {
     const menuCols = db.prepare("PRAGMA table_info(menu)").all() as Array<{

@@ -39,8 +39,8 @@ const Summary: React.FC<SummaryProps> = ({ orders, menu = [] }) => {
     {} as Record<string, number>,
   );
 
-  const grandTotal = Object.values(totals).reduce(
-    (sum: number, count: number) => sum + count,
+  const grandTotal: number = (Object.values(totals) as number[]).reduce(
+    (sum, count) => sum + count,
     0,
   );
 
@@ -57,6 +57,24 @@ const Summary: React.FC<SummaryProps> = ({ orders, menu = [] }) => {
     });
     return total;
   }, [orders, menuItems]);
+
+  // Ödenen ve eksik tutar
+  const paidPrice = useMemo(() => {
+    let total = 0;
+    orders.forEach((order) => {
+      if (order.isPaid) {
+        order.choices.forEach((choice) => {
+          const menuItem = menuItems.find((m) => m.name === choice.item);
+          if (menuItem) {
+            total += menuItem.price * choice.quantity;
+          }
+        });
+      }
+    });
+    return total;
+  }, [orders, menuItems]);
+
+  const remainingPrice = totalPrice - paidPrice;
 
   const getItemPrice = (itemName: string): number => {
     const menuItem = menuItems.find((m) => m.name === itemName);
@@ -114,7 +132,7 @@ const Summary: React.FC<SummaryProps> = ({ orders, menu = [] }) => {
         })}
       </div>
 
-      <div className="mt-8 pt-6 border-t border-slate-100 dark:border-slate-800 relative transition-colors">
+      <div className="mt-8 pt-6 border-t border-slate-100 dark:border-slate-700 relative transition-colors">
         <div className="flex justify-between items-end mb-4">
           <div>
             <p className="text-[10px] uppercase font-black text-slate-400 dark:text-slate-600 tracking-widest mb-1">
@@ -133,13 +151,35 @@ const Summary: React.FC<SummaryProps> = ({ orders, menu = [] }) => {
 
         {/* Toplam Fiyat */}
         {totalPrice > 0 && (
-          <div className="flex justify-between items-center p-4 bg-gradient-to-r from-emerald-50 to-teal-50 dark:from-emerald-900/20 dark:to-teal-900/20 rounded-xl border border-emerald-100 dark:border-emerald-900/30">
-            <span className="font-bold text-emerald-700 dark:text-emerald-300">
-              Toplam Tutar
-            </span>
-            <span className="text-3xl font-extrabold text-emerald-600 dark:text-emerald-400">
-              ₺{totalPrice.toFixed(0)}
-            </span>
+          <div className="space-y-2">
+            <div className="flex justify-between items-center p-4 bg-gradient-to-r from-emerald-50 to-teal-50 dark:from-emerald-900/20 dark:to-teal-900/20 rounded-xl border border-emerald-100 dark:border-emerald-900/30">
+              <span className="font-bold text-emerald-700 dark:text-emerald-300">
+                Toplam Tutar
+              </span>
+              <span className="text-3xl font-extrabold text-emerald-600 dark:text-emerald-400">
+                ₺{totalPrice.toFixed(0)}
+              </span>
+            </div>
+
+            {/* Ödenen / Eksik */}
+            <div className="grid grid-cols-2 gap-2">
+              <div className="flex flex-col p-3 bg-emerald-50 dark:bg-emerald-900/20 rounded-xl border border-emerald-100 dark:border-emerald-900/30">
+                <span className="text-[10px] font-black text-emerald-600 dark:text-emerald-500 uppercase tracking-wider mb-0.5">Ödenen Tutar</span>
+                <span className="text-xl font-extrabold text-emerald-600 dark:text-emerald-400">₺{paidPrice.toFixed(0)}</span>
+              </div>
+              <div className={`flex flex-col p-3 rounded-xl border ${
+                remainingPrice <= 0
+                  ? "bg-emerald-50 dark:bg-emerald-900/20 border-emerald-100 dark:border-emerald-900/30"
+                  : "bg-rose-50 dark:bg-rose-900/20 border-rose-100 dark:border-rose-900/30"
+              }`}>
+                <span className={`text-[10px] font-black uppercase tracking-wider mb-0.5 ${
+                  remainingPrice <= 0 ? "text-emerald-600 dark:text-emerald-500" : "text-rose-500 dark:text-rose-400"
+                }`}>Eksik Kalan</span>
+                <span className={`text-xl font-extrabold ${
+                  remainingPrice <= 0 ? "text-emerald-600 dark:text-emerald-400" : "text-rose-500 dark:text-rose-400"
+                }`}>{remainingPrice <= 0 ? "Tam ✓" : `₺${remainingPrice.toFixed(0)}`}</span>
+              </div>
+            </div>
           </div>
         )}
       </div>

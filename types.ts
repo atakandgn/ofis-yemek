@@ -11,6 +11,7 @@ export interface Order {
   totalPrice: number;
   createdAt: string;
   updatedAt: string;
+  isPaid?: number;
 }
 
 export interface User {

@@ -24,6 +24,10 @@ export const authService = {
   register({ username, password }: RegisterInput): void {
     if (!username || !password)
       throw { status: 400, message: "Kullanıcı adı ve şifre gerekli" };
+    if (username.length < 2)
+      throw { status: 400, message: "Kullanıcı adı en az 2 karakter olmalı" };
+    if (username.length > 30)
+      throw { status: 400, message: "Kullanıcı adı en fazla 30 karakter olabilir" };
     if (password.length < 4)
       throw { status: 400, message: "Şifre en az 4 karakter olmalı" };
 

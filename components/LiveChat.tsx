@@ -37,6 +37,36 @@ const LiveChat: React.FC<LiveChatProps> = ({ sseMessages = [] }) => {
     const [editValue, setEditValue] = useState('');
     const [currentTime, setCurrentTime] = useState(new Date());
     const [deletingId, setDeletingId] = useState<number | null>(null);
+    const messagesRef = useRef<ChatMessage[]>([]);
+
+    // messagesRef'i güncel tut
+    useEffect(() => { messagesRef.current = messages; }, [messages]);
+
+    // Bildirim izni iste
+    useEffect(() => {
+        if ('Notification' in window && Notification.permission === 'default') {
+            Notification.requestPermission();
+        }
+    }, []);
+
+    // Web Audio API ile kısa bildirim sesi
+    const playNotificationSound = useCallback(() => {
+        try {
+            const AudioCtx = window.AudioContext || (window as any).webkitAudioContext;
+            const ctx = new AudioCtx();
+            const osc = ctx.createOscillator();
+            const gain = ctx.createGain();
+            osc.connect(gain);
+            gain.connect(ctx.destination);
+            osc.type = 'sine';
+            osc.frequency.setValueAtTime(880, ctx.currentTime);
+            osc.frequency.exponentialRampToValueAtTime(440, ctx.currentTime + 0.15);
+            gain.gain.setValueAtTime(0.25, ctx.currentTime);
+            gain.gain.exponentialRampToValueAtTime(0.001, ctx.currentTime + 0.4);
+            osc.start(ctx.currentTime);
+            osc.stop(ctx.currentTime + 0.4);
+        } catch (_) { /* desteklenmiyorsa sessizce geç */ }
+    }, []);
 
     // Periyodik zaman güncellemesi (1 dakikalık düzenleme süresini canlı takip etmek için)
     useEffect(() => {
@@ -72,6 +102,9 @@ const LiveChat: React.FC<LiveChatProps> = ({ sseMessages = [] }) => {
     useEffect(() => {
         if (sseMessages.length > 0) {
             const latestMsg = sseMessages[sseMessages.length - 1];
+            const isNew = !messagesRef.current.find(m => m.id === latestMsg.id);
+            const isFromMe = latestMsg.userId === user?.id;
+
             setMessages(prev => {
                 const exists = prev.find(m => m.id === latestMsg.id);
                 if (exists) {
@@ -86,8 +119,24 @@ const LiveChat: React.FC<LiveChatProps> = ({ sseMessages = [] }) => {
                 }
                 return [...prev, latestMsg];
             });
+
+            // Başkasından gelen yeni mesaj → ses + bildirim
+            if (isNew && !isFromMe) {
+                playNotificationSound();
+                if (!isOpen && 'Notification' in window && Notification.permission === 'granted') {
+                    const body = latestMsg.message.length > 100
+                        ? latestMsg.message.slice(0, 100) + '…'
+                        : latestMsg.message;
+                    new Notification(`💬 ${latestMsg.username}`, {
+                        body,
+                        icon: '/ico-removebg-preview.png',
+                        tag: `chat-${latestMsg.id}`,
+                        silent: true, // Ses kendimiz çalıyoruz
+                    });
+                }
+            }
         }
-    }, [sseMessages, isOpen]);
+    }, [sseMessages, isOpen, playNotificationSound, user?.id]);
 
     // Otomatik scroll
     useEffect(() => {

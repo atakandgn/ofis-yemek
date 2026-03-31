@@ -5,13 +5,14 @@ import PopConfirm from './PopConfirm';
 interface OrderListProps {
   orders: Order[];
   onDelete: (name: string) => void;
+  onUpdatePayment?: (userId: number, isPaid: boolean) => void;
   menu?: MenuItem[];
   currentUser?: string;
   isAdmin?: boolean;
   orderingAllowed?: boolean;
 }
 
-const OrderList: React.FC<OrderListProps> = ({ orders, onDelete, menu = [], currentUser, isAdmin = false, orderingAllowed = true }) => {
+const OrderList: React.FC<OrderListProps> = ({ orders, onDelete, onUpdatePayment, menu = [], currentUser, isAdmin = false, orderingAllowed = true }) => {
   // Sipariş fiyatını hesapla
   const getOrderPrice = (order: Order): number => {
     return order.choices.reduce((sum, choice) => {
@@ -52,7 +53,7 @@ const OrderList: React.FC<OrderListProps> = ({ orders, onDelete, menu = [], curr
           <thead>
             <tr className="bg-slate-50/50 dark:bg-zinc-800/50 border-b border-slate-100 dark:border-zinc-700">
               {/* Kişi - Dar ve sınırlandırılmış sütun */}
-              <th className="w-[200px] sm:w-[250px] px-6 py-5 text-[11px] font-black text-slate-400 dark:text-slate-500 uppercase tracking-widest transition-colors">
+              <th className="w-[200px] sm:w-[250px] px-6 py-5 text-[11px] font-black text-slate-400 dark:text-slate-500 uppercase tracking-widest transition-colors rounded-3xl">
                 Kişi
               </th>
               
@@ -68,8 +69,12 @@ const OrderList: React.FC<OrderListProps> = ({ orders, onDelete, menu = [], curr
                 </th>
               )}
               
+              <th className="w-[100px] min-w-[100px] max-w-[100px] px-3 py-5 text-[11px] font-black text-slate-400 dark:text-slate-500 uppercase tracking-widest text-right transition-colors">
+                Ödeme
+              </th>
+              
               {/* Aksiyon - Sadece içeriği kadar (daracık) yer kaplar */}
-              <th className="w-px whitespace-nowrap px-6 py-5 text-[11px] font-black text-slate-400 dark:text-slate-500 uppercase tracking-widest text-right transition-colors">
+              <th className="w-px whitespace-nowrap px-6 py-5 text-[11px] font-black text-slate-400 dark:text-slate-500 uppercase tracking-widest text-right transition-colors rounded-3xl">
                 Aksiyon
               </th>
             </tr>
@@ -130,6 +135,55 @@ const OrderList: React.FC<OrderListProps> = ({ orders, onDelete, menu = [], curr
                       )}
                     </td>
                   )}
+                  <td className="w-[100px] min-w-[100px] max-w-[100px] px-3 py-5 text-right align-top">
+                    {(isCurrentUser || isAdmin) ? (
+                      <PopConfirm
+                        title={order.isPaid ? "Ödemeyi geri al" : "Ödeme onayı"}
+                        description={
+                          order.isPaid
+                            ? "Bu siparişin ödeme durumunu 'Ödenmedi' olarak güncellemek istiyor musunuz?"
+                            : "Bu sipariş için ödeme yapıldığını onaylamak istiyor musunuz?"
+                        }
+                        onConfirm={() => onUpdatePayment?.(order.userId, !order.isPaid)}
+                        confirmText={order.isPaid ? "Geri Al" : "Ödedim"}
+                        cancelText="Vazgeç"
+                        variant={order.isPaid ? "danger" : "default"}
+                      >
+                        <button
+                          className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl text-xs font-bold border transition-all ${
+                            order.isPaid
+                              ? "bg-emerald-50 dark:bg-emerald-900/20 text-emerald-600 dark:text-emerald-400 border-emerald-200 dark:border-emerald-800/40 hover:bg-emerald-100 dark:hover:bg-emerald-900/40"
+                              : "bg-slate-50 dark:bg-zinc-700 text-slate-400 dark:text-zinc-400 border-slate-200 dark:border-zinc-600 hover:bg-rose-50 dark:hover:bg-rose-900/20 hover:text-rose-500 dark:hover:text-rose-400 hover:border-rose-200 dark:hover:border-rose-800/40"
+                          }`}
+                          title={order.isPaid ? "Ödendi - değiştirmek için tıkla" : "Ödenmedi - ödediğinizi bildirmek için tıkla"}
+                        >
+                          {order.isPaid ? (
+                            <>
+                              <svg xmlns="http://www.w3.org/2000/svg" className="h-3.5 w-3.5" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2.5}><path strokeLinecap="round" strokeLinejoin="round" d="M5 13l4 4L19 7" /></svg>
+                              Ödendi
+                            </>
+                          ) : (
+                            <>
+                              <svg xmlns="http://www.w3.org/2000/svg" className="h-3.5 w-3.5" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2}><path strokeLinecap="round" strokeLinejoin="round" d="M12 8v4m0 4h.01M21 12a9 9 0 11-18 0 9 9 0 0118 0z" /></svg>
+                              Ödenmedi
+                            </>
+                          )}
+                        </button>
+                      </PopConfirm>
+                    ) : (
+                      <span className={`inline-flex items-center gap-1 px-3 py-1.5 rounded-xl text-xs font-bold border ${
+                        order.isPaid
+                          ? "bg-emerald-50 dark:bg-emerald-900/20 text-emerald-600 dark:text-emerald-400 border-emerald-200 dark:border-emerald-800/40"
+                          : "bg-slate-50 dark:bg-zinc-700 text-slate-400 dark:text-zinc-500 border-slate-200 dark:border-zinc-600"
+                      }`}>
+                        {order.isPaid ? (
+                          <><svg xmlns="http://www.w3.org/2000/svg" className="h-3.5 w-3.5" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2.5}><path strokeLinecap="round" strokeLinejoin="round" d="M5 13l4 4L19 7" /></svg>Ödendi</>
+                        ) : (
+                          <>Ödenmedi</>
+                        )}
+                      </span>
+                    )}
+                  </td>
                   <td className="px-6 py-5 text-right align-top">
                     {(isCurrentUser || isAdmin) && (orderingAllowed || isAdmin) && (
                       <PopConfirm
