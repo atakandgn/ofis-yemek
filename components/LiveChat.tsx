@@ -29,7 +29,7 @@ const LiveChat: React.FC<LiveChatProps> = ({ sseMessages = [] }) => {
     const messagesEndRef = useRef<HTMLDivElement>(null);
     const chatContainerRef = useRef<HTMLDivElement>(null);
     const panelRef = useRef<HTMLDivElement>(null);
-    const buttonRef = useRef<HTMLButtonElement>(null);
+    const buttonRef = useRef<HTMLDivElement>(null);
     const inputRef = useRef<HTMLInputElement>(null);
     const editInputRef = useRef<HTMLInputElement>(null);
 
@@ -49,24 +49,52 @@ const LiveChat: React.FC<LiveChatProps> = ({ sseMessages = [] }) => {
         }
     }, []);
 
-    // Web Audio API ile kısa bildirim sesi
+    // Web Audio API ile mesaj bildirim sesi (iki tonlu ding)
     const playNotificationSound = useCallback(() => {
         try {
             const AudioCtx = window.AudioContext || (window as any).webkitAudioContext;
             const ctx = new AudioCtx();
-            const osc = ctx.createOscillator();
-            const gain = ctx.createGain();
-            osc.connect(gain);
-            gain.connect(ctx.destination);
-            osc.type = 'sine';
-            osc.frequency.setValueAtTime(880, ctx.currentTime);
-            osc.frequency.exponentialRampToValueAtTime(440, ctx.currentTime + 0.15);
-            gain.gain.setValueAtTime(0.25, ctx.currentTime);
-            gain.gain.exponentialRampToValueAtTime(0.001, ctx.currentTime + 0.4);
-            osc.start(ctx.currentTime);
-            osc.stop(ctx.currentTime + 0.4);
+
+            const playTone = (freq: number, startTime: number, duration: number, peakGain = 0.35) => {
+                const osc = ctx.createOscillator();
+                const gain = ctx.createGain();
+                osc.connect(gain);
+                gain.connect(ctx.destination);
+                osc.type = 'sine';
+                osc.frequency.setValueAtTime(freq, startTime);
+                gain.gain.setValueAtTime(0, startTime);
+                gain.gain.linearRampToValueAtTime(peakGain, startTime + 0.01);
+                gain.gain.exponentialRampToValueAtTime(0.001, startTime + duration);
+                osc.start(startTime);
+                osc.stop(startTime + duration);
+            };
+
+            // İlk ton: yüksek (D6)
+            playTone(1174.66, ctx.currentTime, 0.18);
+            // İkinci ton: biraz daha düşük (A5) — hafif gecikmeyle
+            playTone(880, ctx.currentTime + 0.15, 0.28, 0.28);
         } catch (_) { /* desteklenmiyorsa sessizce geç */ }
     }, []);
+
+    // Sekme başlığı yanıp sönme (unread mesaj varken)
+    useEffect(() => {
+        const originalTitle = 'ETE Foody Office';
+        if (unreadCount === 0 || isOpen) {
+            document.title = originalTitle;
+            return;
+        }
+        let toggle = true;
+        const iv = setInterval(() => {
+            document.title = toggle
+                ? `💬 ${unreadCount} yeni mesaj!`
+                : originalTitle;
+            toggle = !toggle;
+        }, 900);
+        return () => {
+            clearInterval(iv);
+            document.title = originalTitle;
+        };
+    }, [unreadCount, isOpen]);
 
     // Periyodik zaman güncellemesi (1 dakikalık düzenleme süresini canlı takip etmek için)
     useEffect(() => {
@@ -343,31 +371,48 @@ const LiveChat: React.FC<LiveChatProps> = ({ sseMessages = [] }) => {
             )}
 
             {/* Float Chat Button */}
-            <button
-                ref={buttonRef}
-                onClick={() => setIsOpen(!isOpen)}
-                className={`fixed bottom-6 right-6 z-[1000] w-14 h-14 rounded-2xl shadow-2xl flex items-center justify-center transition-all duration-300 group ${isOpen
-                    ? 'bg-rose-500 hover:bg-rose-600 scale-95'
-                    : 'bg-gradient-to-br from-emerald-500 to-teal-600 hover:from-emerald-600 hover:to-teal-700 hover:scale-110 hover:shadow-emerald-300/50 dark:hover:shadow-emerald-900/50'
-                    }`}
-                title="Sohbet"
-            >
-                {isOpen ? (
-                    <svg xmlns="http://www.w3.org/2000/svg" className="h-6 w-6 text-white" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2.5}>
-                        <path strokeLinecap="round" strokeLinejoin="round" d="M6 18L18 6M6 6l12 12" />
-                    </svg>
-                ) : (
-                    <svg xmlns="http://www.w3.org/2000/svg" className="h-6 w-6 text-white group-hover:scale-110 transition-transform" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2}>
-                        <path strokeLinecap="round" strokeLinejoin="round" d="M8 12h.01M12 12h.01M16 12h.01M21 12c0 4.418-4.03 8-9 8a9.863 9.863 0 01-4.255-.949L3 20l1.395-3.72C3.512 15.042 3 13.574 3 12c0-4.418 4.03-8 9-8s9 3.582 9 8z" />
-                    </svg>
-                )}
-                {/* Unread Badge */}
+            <div ref={buttonRef} className="fixed bottom-6 right-6 z-[1000]">
+                {/* Ping halkası - okunmamış mesaj varken */}
                 {!isOpen && unreadCount > 0 && (
-                    <span className="absolute -top-1 -right-1 min-w-[20px] h-5 bg-rose-500 text-white text-[10px] font-extrabold rounded-full flex items-center justify-center px-1 animate-scale-in shadow-lg">
-                        {unreadCount > 9 ? '9+' : unreadCount}
-                    </span>
+                    <>
+                        <span className="absolute inset-0 rounded-2xl animate-ping bg-emerald-400 opacity-60" />
+                        <span className="absolute inset-0 rounded-2xl animate-ping bg-emerald-300 opacity-30" style={{ animationDelay: '0.3s' }} />
+                    </>
                 )}
-            </button>
+                <button
+                    onClick={() => setIsOpen(!isOpen)}
+                    className={`relative w-14 h-14 rounded-2xl shadow-2xl flex items-center justify-center transition-all duration-300 group ${
+                        isOpen
+                            ? 'bg-rose-500 hover:bg-rose-600 scale-95'
+                            : unreadCount > 0
+                                ? 'bg-gradient-to-br from-emerald-400 to-teal-500 hover:from-emerald-500 hover:to-teal-600 scale-110 shadow-emerald-400/60'
+                                : 'bg-gradient-to-br from-emerald-500 to-teal-600 hover:from-emerald-600 hover:to-teal-700 hover:scale-110 hover:shadow-emerald-300/50 dark:hover:shadow-emerald-900/50'
+                    }`}
+                    title="Sohbet"
+                >
+                    {isOpen ? (
+                        <svg xmlns="http://www.w3.org/2000/svg" className="h-6 w-6 text-white" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2.5}>
+                            <path strokeLinecap="round" strokeLinejoin="round" d="M6 18L18 6M6 6l12 12" />
+                        </svg>
+                    ) : (
+                        <svg
+                            xmlns="http://www.w3.org/2000/svg"
+                            className={`h-6 w-6 text-white transition-transform ${
+                                unreadCount > 0 ? 'animate-chat-bounce' : 'group-hover:scale-110'
+                            }`}
+                            fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2}
+                        >
+                            <path strokeLinecap="round" strokeLinejoin="round" d="M8 12h.01M12 12h.01M16 12h.01M21 12c0 4.418-4.03 8-9 8a9.863 9.863 0 01-4.255-.949L3 20l1.395-3.72C3.512 15.042 3 13.574 3 12c0-4.418 4.03-8 9-8s9 3.582 9 8z" />
+                        </svg>
+                    )}
+                    {/* Unread Badge */}
+                    {!isOpen && unreadCount > 0 && (
+                        <span className="absolute -top-2 -right-2 min-w-[22px] h-[22px] bg-rose-500 text-white text-[10px] font-extrabold rounded-full flex items-center justify-center px-1 animate-scale-in shadow-lg border-2 border-white dark:border-zinc-900">
+                            {unreadCount > 9 ? '9+' : unreadCount}
+                        </span>
+                    )}
+                </button>
+            </div>
 
             {/* Chat Panel */}
             {isOpen && (
