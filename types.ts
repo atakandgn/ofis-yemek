@@ -44,6 +44,7 @@ export interface Settings {
   isOrderingEnabled: boolean;
   orderDayMode: "lastWeekday" | "always";
   nextOrderDate?: string;
+  activeRestaurantName?: string | null;
   orderStatus?: {
     allowed: boolean;
     reason?: string;

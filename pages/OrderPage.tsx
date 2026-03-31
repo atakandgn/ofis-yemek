@@ -69,7 +69,7 @@ const OrderPage: React.FC = () => {
       if (res.ok) {
         const data = await res.json();
         setOrderingAllowed(data.allowed);
-        setOrderingMessage(data.message);
+        setOrderingMessage(data.reason ?? data.message ?? "");
       }
     } catch (error) {
       console.error("Ordering status check failed:", error);

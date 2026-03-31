@@ -284,6 +284,27 @@ const OrderForm: React.FC<OrderFormProps> = ({
         </div>
       )}
 
+      {/* Aktif Restoran */}
+      {orderingAllowed && settings?.activeRestaurantName && (
+        <div className="mb-5 flex items-center gap-3 px-4 py-3 bg-indigo-50 dark:bg-zinc-800/80 border border-indigo-100 dark:border-zinc-700 rounded-2xl">
+          <div className="w-9 h-9 rounded-xl bg-indigo-100 dark:bg-zinc-700 border border-indigo-200 dark:border-zinc-600 flex items-center justify-center shrink-0 text-lg">
+            🏪
+          </div>
+          <div className="min-w-0">
+            <p className="text-[10px] font-bold uppercase tracking-widest text-indigo-400 dark:text-zinc-500 mb-0.5">
+              Bugün sipariş verilen restoran
+            </p>
+            <p className="text-sm font-bold text-indigo-700 dark:text-zinc-100 truncate">
+              {settings.activeRestaurantName}
+            </p>
+          </div>
+          <span className="ml-auto shrink-0 flex items-center gap-1.5 text-[11px] font-bold text-emerald-600 dark:text-emerald-400 bg-emerald-50 dark:bg-emerald-900/20 border border-emerald-100 dark:border-emerald-800/60 px-2.5 py-1 rounded-full">
+            <span className="w-1.5 h-1.5 rounded-full bg-emerald-500 dark:bg-emerald-400 animate-pulse inline-block"></span>
+            Aktif
+          </span>
+        </div>
+      )}
+
       <div className="space-y-6">
         {/* Kullanıcı bilgisi */}
         {user && (

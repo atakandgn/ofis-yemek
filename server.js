@@ -273,11 +273,18 @@ function isOrderingAllowed() {
   }
 
   const now = new Date();
-  const today = now.toISOString().split('T')[0];
+  // Use local date string to avoid UTC offset issues (e.g. UTC+3 timezone)
+  const toLocalDateStr = (d) => {
+    const y = d.getFullYear();
+    const m = String(d.getMonth() + 1).padStart(2, '0');
+    const day = String(d.getDate()).padStart(2, '0');
+    return `${y}-${m}-${day}`;
+  };
+  const today = toLocalDateStr(now);
 
   if (settings.order_day_mode !== 'always') {
     const lastWeekday = getLastWeekdayOfMonth(now.getFullYear(), now.getMonth());
-    const lastWeekdayStr = lastWeekday.toISOString().split('T')[0];
+    const lastWeekdayStr = toLocalDateStr(lastWeekday);
 
     if (today !== lastWeekdayStr) {
       return {

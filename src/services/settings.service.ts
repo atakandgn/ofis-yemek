@@ -1,5 +1,6 @@
 import { settingsRepo } from "../repositories/settings.repo.js";
 import { menuRepo, type MenuItem } from "../repositories/menu.repo.js";
+import { restaurantRepo } from "../repositories/restaurant.repo.js";
 import {
   isOrderingAllowed,
   getNextOrderDate,
@@ -18,8 +19,10 @@ export const settingsService = {
   getSettings(): SettingsDto & {
     nextOrderDate: string;
     orderStatus: OrderingStatus;
+    activeRestaurantName: string | null;
   } {
     const s = settingsRepo.get();
+    const activeRestaurant = restaurantRepo.getActive();
     return {
       orderStartTime: s.order_start_time,
       orderEndTime: s.order_end_time,
@@ -27,6 +30,7 @@ export const settingsService = {
       orderDayMode: s.order_day_mode,
       nextOrderDate: getNextOrderDate().toISOString(),
       orderStatus: isOrderingAllowed(s),
+      activeRestaurantName: activeRestaurant?.name ?? null,
     };
   },
 
