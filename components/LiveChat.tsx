@@ -38,6 +38,9 @@ const LiveChat: React.FC<LiveChatProps> = ({ sseMessages = [] }) => {
     const [currentTime, setCurrentTime] = useState(new Date());
     const [deletingId, setDeletingId] = useState<number | null>(null);
     const messagesRef = useRef<ChatMessage[]>([]);
+    const [showEmojiPicker, setShowEmojiPicker] = useState(false);
+    const [activeEmojiCat, setActiveEmojiCat] = useState(0);
+    const emojiPickerRef = useRef<HTMLDivElement>(null);
 
     // messagesRef'i güncel tut
     useEffect(() => { messagesRef.current = messages; }, [messages]);
@@ -170,6 +173,18 @@ const LiveChat: React.FC<LiveChatProps> = ({ sseMessages = [] }) => {
     useEffect(() => {
         messagesEndRef.current?.scrollIntoView({ behavior: 'smooth' });
     }, [messages]);
+
+    // Emoji picker dışarı tıklama
+    useEffect(() => {
+        if (!showEmojiPicker) return;
+        const handleEmojiOutside = (e: MouseEvent) => {
+            if (emojiPickerRef.current && !emojiPickerRef.current.contains(e.target as HTMLElement)) {
+                setShowEmojiPicker(false);
+            }
+        };
+        document.addEventListener('mousedown', handleEmojiOutside);
+        return () => document.removeEventListener('mousedown', handleEmojiOutside);
+    }, [showEmojiPicker]);
 
     // Dışarı tıklama
     useEffect(() => {
@@ -358,6 +373,31 @@ const LiveChat: React.FC<LiveChatProps> = ({ sseMessages = [] }) => {
             'bg-amber-600', 'bg-cyan-600', 'bg-pink-600', 'bg-teal-600',
         ];
         return colors[Math.abs(hash) % colors.length];
+    };
+
+    const EMOJI_CATEGORIES = [
+        { icon: '😀', emojis: ['😀','😁','😂','🤣','😃','😄','😅','😆','😊','🙂','😏','😍','🥰','😘','🤔','🤨','😐','😶','😬','😢','😭','😤','😡','🤯','🥳','😴','😎','🤩','🫡','🫠','👻','💀','💩','🤡','😇','🤗'] },
+        { icon: '👍', emojis: ['👍','👎','👋','🙌','👏','🤝','🫶','❤️','🧡','💛','💚','💙','💜','🖤','🤍','💔','❤️‍🔥','💯','✅','❌','⚠️','🔥','✨','🎉','🎊','🎯','🏆','💪','🙏','🫂','🤞','🤙','☝️','👌','🤌','🫰'] },
+        { icon: '🍕', emojis: ['🍕','🍔','🍟','🌮','🍜','🍣','🍱','🍛','🍝','🥗','🥙','🧆','🥚','🍳','🧇','🥞','☕','🧋','🍺','🥤','🍩','🍪','🎂','🍰','🍫','🍎','🍌','🍓','🥑','🍋'] },
+        { icon: '🌍', emojis: ['🌍','☀️','🌙','⭐','🌈','🌊','🔥','💧','🍀','🌸','🌺','🌻','🐶','🐱','🐸','🦊','🦁','🐼','🦋','🐝','🐬','🦅','🌵','🍄','🌴','🏔️','🌋','🌅','🌃','🏖️'] },
+        { icon: '💻', emojis: ['💻','📱','⌨️','🖥️','📷','🎮','🕹️','📺','🔋','💡','🔦','🔑','🔒','📦','📬','📝','✏️','📌','📎','🗑️','🔧','⚙️','🚀','✈️','🚗','🏠','🌐','💊','🧪','🏋️'] },
+    ];
+
+    const insertEmoji = (emoji: string) => {
+        const input = inputRef.current;
+        if (!input) {
+            setNewMessage(prev => prev + emoji);
+            return;
+        }
+        const start = input.selectionStart ?? newMessage.length;
+        const end = input.selectionEnd ?? newMessage.length;
+        const updated = newMessage.slice(0, start) + emoji + newMessage.slice(end);
+        setNewMessage(updated);
+        requestAnimationFrame(() => {
+            input.focus();
+            const pos = start + [...emoji].length;
+            input.setSelectionRange(pos, pos);
+        });
     };
 
     return (
@@ -605,8 +645,59 @@ const LiveChat: React.FC<LiveChatProps> = ({ sseMessages = [] }) => {
                     </div>
 
                     {/* Input */}
-                    <form onSubmit={handleSend} className="px-4 py-3 border-t border-slate-100 dark:border-zinc-700 bg-white dark:bg-zinc-800 flex-shrink-0">
+                    <form onSubmit={handleSend} className="px-4 py-3 border-t border-slate-100 dark:border-zinc-700 bg-white dark:bg-zinc-800 flex-shrink-0 relative">
+                        {/* Emoji Picker Panel */}
+                        {showEmojiPicker && (
+                            <div
+                                ref={emojiPickerRef}
+                                className="absolute bottom-full mb-2 left-3 right-3 bg-white dark:bg-zinc-800 border border-slate-200 dark:border-zinc-600 rounded-2xl shadow-2xl shadow-slate-200/50 dark:shadow-zinc-900/80 overflow-hidden z-20"
+                            >
+                                {/* Kategori sekmeleri */}
+                                <div className="flex border-b border-slate-100 dark:border-zinc-700">
+                                    {EMOJI_CATEGORIES.map((cat, i) => (
+                                        <button
+                                            key={i}
+                                            type="button"
+                                            onMouseDown={(e) => { e.preventDefault(); setActiveEmojiCat(i); }}
+                                            className={`flex-1 py-2 text-lg transition-colors ${
+                                                activeEmojiCat === i
+                                                    ? 'bg-emerald-50 dark:bg-emerald-900/30'
+                                                    : 'hover:bg-slate-50 dark:hover:bg-zinc-700/50'
+                                            }`}
+                                        >
+                                            {cat.icon}
+                                        </button>
+                                    ))}
+                                </div>
+                                {/* Emoji Izgarası */}
+                                <div className="p-2 grid grid-cols-8 gap-0.5 max-h-[168px] overflow-y-auto custom-scrollbar">
+                                    {EMOJI_CATEGORIES[activeEmojiCat].emojis.map((emoji, i) => (
+                                        <button
+                                            key={i}
+                                            type="button"
+                                            onMouseDown={(e) => { e.preventDefault(); insertEmoji(emoji); }}
+                                            className="w-9 h-9 flex items-center justify-center text-xl rounded-lg hover:bg-slate-100 dark:hover:bg-zinc-700 transition-colors"
+                                        >
+                                            {emoji}
+                                        </button>
+                                    ))}
+                                </div>
+                            </div>
+                        )}
                         <div className="flex items-center gap-2">
+                            {/* Emoji Butonu */}
+                            <button
+                                type="button"
+                                onClick={() => setShowEmojiPicker(p => !p)}
+                                className={`w-10 h-10 rounded-xl flex items-center justify-center transition-all flex-shrink-0 text-xl ${
+                                    showEmojiPicker
+                                        ? 'bg-emerald-100 dark:bg-emerald-900/40'
+                                        : 'bg-slate-100 dark:bg-zinc-700 hover:bg-slate-200 dark:hover:bg-zinc-600'
+                                }`}
+                                title="Emoji ekle"
+                            >
+                                😊
+                            </button>
                             <input
                                 ref={inputRef}
                                 type="text"
