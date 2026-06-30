@@ -475,7 +475,7 @@ const OrderPage: React.FC = () => {
 
         <div className="grid grid-cols-1 lg:grid-cols-12 gap-10 pb-20">
           <div
-            className="lg:col-span-4 space-y-8 animate-fade-in-up"
+            className="lg:col-span-5 space-y-8 animate-fade-in-up"
             style={{ animationDelay: "0.1s" }}
           >
             <OrderForm
@@ -491,7 +491,7 @@ const OrderPage: React.FC = () => {
           </div>
 
           <div
-            className="lg:col-span-8 animate-fade-in-up"
+            className="lg:col-span-7 animate-fade-in-up"
             style={{ animationDelay: "0.2s" }}
           >
             <div className="flex items-center justify-between mb-6">
