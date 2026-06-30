@@ -14,6 +14,7 @@ import ColorPicker from "../components/ColorPicker";
 import { API_BASE_URL } from "../constants";
 import FloatPayment from "../components/FloatPayment";
 import LiveChat from "../components/LiveChat";
+import RestaurantVote from "../components/RestaurantVote";
 import { ChevronRight, LogOut, Settings, User } from "lucide-react";
 
 const API_URL = API_BASE_URL;
@@ -22,6 +23,8 @@ const OrderPage: React.FC = () => {
   const navigate = useNavigate();
   const { user, token, logout } = useAuth();
   const [chatMessages, setChatMessages] = useState<any[]>([]);
+  const [sseVotes, setSseVotes] = useState<{ restaurantId: number; count: number; usernames: string[] }[] | undefined>(undefined);
+  const [sseSuggestions, setSseSuggestions] = useState<{ restaurantName: string; count: number; usernames: string[] }[] | undefined>(undefined);
 
   const [isDark, setIsDark] = useState(() => {
     if (typeof window !== "undefined") {
@@ -175,6 +178,9 @@ const OrderPage: React.FC = () => {
           setChatMessages((prev) =>
             prev.filter((m) => m.id !== data.chatMessageId),
           );
+        } else if (data.type === "votesUpdated") {
+          setSseVotes(data.votes);
+          setSseSuggestions(data.suggestions);
         }
       } catch (error) {
         console.error("SSE mesaj işleme hatası:", error);
@@ -478,6 +484,7 @@ const OrderPage: React.FC = () => {
             className="lg:col-span-5 space-y-8 animate-fade-in-up"
             style={{ animationDelay: "0.1s" }}
           >
+            <RestaurantVote sseVotes={sseVotes} sseSuggestions={sseSuggestions} />
             <OrderForm
               onSave={handleSave}
               onRefresh={loadOrders}

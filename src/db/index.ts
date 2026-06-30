@@ -183,6 +183,58 @@ function runMigrations(): void {
   } catch (error) {
     console.error("restaurant_id migrasyonu sırasında hata:", error);
   }
+
+  // restaurant_votes table
+  try {
+    db.exec(`
+      CREATE TABLE IF NOT EXISTS restaurant_votes (
+        id INTEGER PRIMARY KEY AUTOINCREMENT,
+        user_id INTEGER NOT NULL UNIQUE,
+        restaurant_id INTEGER DEFAULT NULL,
+        custom_name TEXT DEFAULT NULL,
+        created_at TEXT DEFAULT CURRENT_TIMESTAMP,
+        FOREIGN KEY (user_id) REFERENCES users(id),
+        FOREIGN KEY (restaurant_id) REFERENCES restaurants(id)
+      )
+    `);
+    console.log("✅ restaurant_votes tablosu hazır");
+  } catch (error) {
+    console.error("restaurant_votes tablosu oluşturulurken hata:", error);
+  }
+
+  // restaurant_votes.custom_name migration for existing tables
+  try {
+    db.prepare("ALTER TABLE restaurant_votes ADD COLUMN custom_name TEXT DEFAULT NULL").run();
+    console.log("✅ restaurant_votes.custom_name kolonu eklendi");
+  } catch {
+    /* already exists */
+  }
+
+  // restaurant_votes.restaurant_id NOT NULL kısıtlamasını kaldır (NULL = "Diğer" oyu)
+  try {
+    const cols = db.prepare("PRAGMA table_info(restaurant_votes)").all() as Array<{ name: string; notnull: number }>;
+    const ridCol = cols.find((c) => c.name === "restaurant_id");
+    if (ridCol && ridCol.notnull === 1) {
+      db.exec(`
+        CREATE TABLE IF NOT EXISTS restaurant_votes_new (
+          id INTEGER PRIMARY KEY AUTOINCREMENT,
+          user_id INTEGER NOT NULL UNIQUE,
+          restaurant_id INTEGER DEFAULT NULL,
+          custom_name TEXT DEFAULT NULL,
+          created_at TEXT DEFAULT CURRENT_TIMESTAMP,
+          FOREIGN KEY (user_id) REFERENCES users(id),
+          FOREIGN KEY (restaurant_id) REFERENCES restaurants(id)
+        );
+        INSERT INTO restaurant_votes_new (id, user_id, restaurant_id, custom_name, created_at)
+          SELECT id, user_id, restaurant_id, custom_name, created_at FROM restaurant_votes;
+        DROP TABLE restaurant_votes;
+        ALTER TABLE restaurant_votes_new RENAME TO restaurant_votes;
+      `);
+      console.log("✅ restaurant_votes.restaurant_id NOT NULL kısıtlaması kaldırıldı");
+    }
+  } catch (error) {
+    console.error("restaurant_votes migration hatası:", error);
+  }
 }
 
 // ─── Seed ─────────────────────────────────────────────────────────────────────
