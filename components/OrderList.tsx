@@ -53,7 +53,7 @@ const OrderList: React.FC<OrderListProps> = ({ orders, onDelete, onUpdatePayment
           <thead>
             <tr className="bg-slate-50/50 dark:bg-zinc-800/50 border-b border-slate-100 dark:border-zinc-700">
               {/* Kişi - Dar ve sınırlandırılmış sütun */}
-              <th className="w-[200px] sm:w-[250px] px-6 py-5 text-[11px] font-black text-slate-400 dark:text-slate-500 uppercase tracking-widest transition-colors rounded-3xl">
+              <th className="w-[150px] sm:w-[130px] px-6 py-5 text-[11px] font-black text-slate-400 dark:text-slate-500 uppercase tracking-widest transition-colors rounded-3xl">
                 Kişi
               </th>
               
@@ -86,9 +86,9 @@ const OrderList: React.FC<OrderListProps> = ({ orders, onDelete, onUpdatePayment
 
               return (
                 <tr key={order.name} className="hover:bg-indigo-50/30 dark:hover:bg-indigo-900/10 transition-all group animate-fade-in-up" style={{ animationDelay: `${idx * 0.05}s` }}>
-                  <td className="px-6 py-5 align-top">
+                  <td className="px-6 py-5 align-center">
                     <div className="flex items-center gap-3">
-                      <div className="w-10 h-10 shrink-0 rounded-xl bg-gradient-to-br from-indigo-100 to-violet-100 dark:from-indigo-900/30 dark:to-violet-900/30 text-indigo-600 dark:text-indigo-400 flex items-center justify-center font-black text-sm uppercase transition-colors">
+                      <div className="w-8 h-8 shrink-0 rounded-xl bg-gradient-to-br from-indigo-100 to-violet-100 dark:from-indigo-900/30 dark:to-violet-900/30 text-indigo-600 dark:text-indigo-400 flex items-center justify-center font-black text-sm uppercase transition-colors">
                         {order.name
                           .split(' ')
                           .filter(n => n)
@@ -97,7 +97,7 @@ const OrderList: React.FC<OrderListProps> = ({ orders, onDelete, onUpdatePayment
                           .join('')}
                       </div>
                       <span
-                        className="text-slate-800 dark:text-slate-200 font-bold text-lg tracking-tight truncate block max-w-[150px] xl:max-w-[175px]"
+                        className="text-slate-800 dark:text-slate-200 font-bold text-lg tracking-tight truncate block max-w-[100px] xl:max-w-[120px]"
                         title={order.name}
                       >
                         {order.name}
