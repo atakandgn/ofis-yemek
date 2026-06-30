@@ -12,6 +12,7 @@ export interface Order {
   createdAt: string;
   updatedAt: string;
   isPaid?: number;
+  note?: string | null;
 }
 
 export interface User {

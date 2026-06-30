@@ -147,6 +147,14 @@ function runMigrations(): void {
     /* already exists */
   }
 
+  // orders.note
+  try {
+    db.prepare("ALTER TABLE orders ADD COLUMN note TEXT DEFAULT NULL").run();
+    console.log("✅ orders.note kolonu eklendi");
+  } catch {
+    /* already exists */
+  }
+
   // menu.restaurant_id – create default restaurant first, then assign
   try {
     const menuCols = db.prepare("PRAGMA table_info(menu)").all() as Array<{

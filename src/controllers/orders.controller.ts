@@ -12,12 +12,13 @@ export const ordersController = {
 
   saveOrder(req: Request, res: Response, next: NextFunction): void {
     try {
-      const { choices } = req.body;
+      const { choices, note } = req.body;
       const result = orderService.saveOrder(
         req.user.id,
         req.user.username,
         req.user.role,
         choices,
+        note ?? null,
       );
       res.json(result);
     } catch (error) {

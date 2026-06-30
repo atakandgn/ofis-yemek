@@ -9,6 +9,7 @@ export interface OrderRow {
   created_at: string;
   updated_at: string;
   is_paid: number;
+  note: string | null;
 }
 
 export interface OrderItem {
@@ -25,6 +26,7 @@ export interface Order {
   createdAt: string;
   updatedAt: string;
   isPaid: number;
+  note?: string | null;
 }
 
 function formatOrder(o: OrderRow): Order {
@@ -36,6 +38,7 @@ function formatOrder(o: OrderRow): Order {
     createdAt: o.created_at,
     updatedAt: o.updated_at,
     isPaid: o.is_paid ?? 0,
+    note: o.note ?? null,
   };
 }
 
@@ -71,10 +74,11 @@ export const orderRepo = {
     choicesJson: string,
     totalPrice: number,
     now: string,
+    note?: string | null,
   ): void {
     db.prepare(
-      "INSERT INTO orders (user_id, username, choices, total_price, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?)",
-    ).run(userId, username, choicesJson, totalPrice, now, now);
+      "INSERT INTO orders (user_id, username, choices, total_price, created_at, updated_at, note) VALUES (?, ?, ?, ?, ?, ?, ?)",
+    ).run(userId, username, choicesJson, totalPrice, now, now, note ?? null);
   },
 
   update(
@@ -82,10 +86,11 @@ export const orderRepo = {
     choicesJson: string,
     totalPrice: number,
     now: string,
+    note?: string | null,
   ): void {
     db.prepare(
-      "UPDATE orders SET choices = ?, total_price = ?, updated_at = ? WHERE user_id = ?",
-    ).run(choicesJson, totalPrice, now, userId);
+      "UPDATE orders SET choices = ?, total_price = ?, updated_at = ?, note = ? WHERE user_id = ?",
+    ).run(choicesJson, totalPrice, now, note ?? null, userId);
   },
 
   deleteByUserId(userId: number): void {

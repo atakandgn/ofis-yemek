@@ -5,7 +5,7 @@ import { Select, QuantityStepper, SelectOption } from "./ui/FormElements";
 import { useAuth } from "../context/AuthContext";
 
 interface OrderFormProps {
-  onSave: (name: string, choices: OrderItem[]) => void;
+  onSave: (name: string, choices: OrderItem[], note?: string | null) => void;
   onRefresh: () => void;
   isSubmitting: boolean;
   menu?: MenuItem[];
@@ -27,6 +27,7 @@ const OrderForm: React.FC<OrderFormProps> = ({
   const [choices, setChoices] = useState<OrderItem[]>([
     { item: "", quantity: 1 },
   ]);
+  const [note, setNote] = useState("");
 
   // Geri sayım state
   const [countdown, setCountdown] = useState<{
@@ -146,8 +147,9 @@ const OrderForm: React.FC<OrderFormProps> = ({
     const validChoices = choices.filter((c) => c.item !== "");
     if (validChoices.length === 0) return;
 
-    onSave(user.username, validChoices);
+    onSave(user.username, validChoices, note.trim() || null);
     setChoices([{ item: "", quantity: 1 }]);
+    setNote("");
   };
 
   const getItemPrice = (itemName: string): number => {
@@ -435,6 +437,25 @@ const OrderForm: React.FC<OrderFormProps> = ({
             </div>
           </div>
         )}
+
+        {/* Sipariş Notu */}
+        <div className="space-y-2">
+          <label className="block text-sm font-bold text-slate-700 dark:text-slate-300">
+            Sipariş Notu <span className="font-normal text-slate-400 dark:text-slate-500">(isteğe bağlı)</span>
+          </label>
+          <textarea
+            value={note}
+            onChange={(e) => setNote(e.target.value)}
+            disabled={!orderingAllowed}
+            maxLength={200}
+            rows={2}
+            placeholder="Ek istek veya not ekleyin..."
+            className="w-full px-3 py-2.5 text-sm rounded-xl border border-slate-200 dark:border-zinc-600 bg-white dark:bg-zinc-700/50 text-slate-800 dark:text-slate-100 placeholder-slate-400 dark:placeholder-zinc-500 resize-none focus:outline-none focus:ring-2 focus:ring-indigo-400 dark:focus:ring-indigo-500 transition-all disabled:opacity-50 disabled:cursor-not-allowed"
+          />
+          {note.length > 0 && (
+            <p className="text-right text-[11px] text-slate-400 dark:text-slate-600">{note.length}/200</p>
+          )}
+        </div>
 
         <div className="pt-6">
           <button

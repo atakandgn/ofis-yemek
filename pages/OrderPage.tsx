@@ -197,7 +197,7 @@ const OrderPage: React.FC = () => {
     };
   }, [loadOrders, loadMenu, loadSettings, checkOrderingStatus]);
 
-  const handleSave = async (name: string, choices: OrderItem[]) => {
+  const handleSave = async (name: string, choices: OrderItem[], note?: string | null) => {
     if (!orderingAllowed) {
       toast.error(orderingMessage || "Şu anda sipariş verilemez.");
       return;
@@ -205,7 +205,7 @@ const OrderPage: React.FC = () => {
 
     setState((prev) => ({ ...prev, loading: true }));
     try {
-      const updatedOrders = await orderService.saveOrUpdateOrder(name, choices);
+      const updatedOrders = await orderService.saveOrUpdateOrder(name, choices, note ?? null);
 
       // Trigger confetti
       const duration = 3000;

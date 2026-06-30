@@ -20,6 +20,7 @@ export const orderService = {
     username: string,
     role: string,
     choices: OrderItem[],
+    note?: string | null,
   ): Order[] {
     const settings = settingsRepo.get();
     const status = isOrderingAllowed(settings);
@@ -55,10 +56,10 @@ export const orderService = {
     if (existing) {
       const oldPrice = existing.total_price ?? 0;
       const diff = totalPrice - oldPrice;
-      orderRepo.update(userId, choicesJson, totalPrice, now);
+      orderRepo.update(userId, choicesJson, totalPrice, now, note);
       userRepo.adjustSpent(userId, diff);
     } else {
-      orderRepo.create(userId, username, choicesJson, totalPrice, now);
+      orderRepo.create(userId, username, choicesJson, totalPrice, now, note);
       userRepo.incrementStats(userId, totalPrice);
     }
 

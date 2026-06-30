@@ -124,6 +124,15 @@ const OrderList: React.FC<OrderListProps> = ({ orders, onDelete, onUpdatePayment
                           </span>
                         );
                       })}
+                      {order.note && (
+                        <div className="mt-2 flex items-start gap-1.5 text-xs text-slate-500 dark:text-zinc-400 italic">
+                          <svg xmlns="http://www.w3.org/2000/svg" className="h-3.5 w-3.5 mt-0.5 shrink-0 text-indigo-400" viewBox="0 0 20 20" fill="currentColor">
+                            <path d="M17.414 2.586a2 2 0 00-2.828 0L7 10.172V13h2.828l7.586-7.586a2 2 0 000-2.828z" />
+                            <path fillRule="evenodd" d="M2 6a2 2 0 012-2h4a1 1 0 010 2H4v10h10v-4a1 1 0 112 0v4a2 2 0 01-2 2H4a2 2 0 01-2-2V6z" clipRule="evenodd" />
+                          </svg>
+                          <span>{order.note}</span>
+                        </div>
+                      )}
                     </div>
                   </td>
                   {menu.length > 0 && menu.some(m => m.price > 0) && (
