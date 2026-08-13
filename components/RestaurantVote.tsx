@@ -2,7 +2,8 @@ import React, { useState, useEffect, useCallback, useRef } from "react";
 import { toast } from "react-toastify";
 import { API_BASE_URL } from "../constants";
 import { useAuth } from "../context/AuthContext";
-import { ThumbsUp, Store, PenLine, Plus, X, Send } from "lucide-react";
+import { ThumbsUp, Store, PenLine, Plus, X, Send, Trash2 } from "lucide-react";
+import PopConfirm from "./PopConfirm";
 
 interface VoteCount {
   restaurantId: number;
@@ -28,7 +29,8 @@ interface RestaurantVoteProps {
 }
 
 const RestaurantVote: React.FC<RestaurantVoteProps> = ({ sseVotes, sseSuggestions }) => {
-  const { token } = useAuth();
+  const { token, user } = useAuth();
+  const isAdmin = user?.role === "admin";
   const [restaurants, setRestaurants] = useState<Restaurant[]>([]);
   const [votes, setVotes] = useState<VoteCount[]>([]);
   const [suggestions, setSuggestions] = useState<SuggestionGroup[]>([]);
@@ -37,6 +39,7 @@ const RestaurantVote: React.FC<RestaurantVoteProps> = ({ sseVotes, sseSuggestion
   const [loading, setLoading] = useState(false);
   const [showInput, setShowInput] = useState(false);
   const [customInput, setCustomInput] = useState("");
+  const [resetting, setResetting] = useState(false);
   const inputRef = useRef<HTMLInputElement>(null);
 
   const authHeaders: Record<string, string> = token
@@ -144,8 +147,26 @@ const RestaurantVote: React.FC<RestaurantVoteProps> = ({ sseVotes, sseSuggestion
       } else {
         toast.error((await res.json()).error ?? "Öneri gönderilemedi.");
       }
-    } catch { toast.error("Bağlantı hatası."); }
+    } catch { toast.error("Bağlantı hatası."); }  
     finally { setLoading(false); }
+  };
+
+  const handleResetAllVotes = async () => {
+    if (!token) return;
+    setResetting(true);
+    try {
+      const res = await fetch(`${API_BASE_URL}/votes/reset-all`, {
+        method: "DELETE",
+        headers: authHeaders,
+      });
+      if (res.ok) {
+        applyResponse(await res.json());
+        toast.success("Tüm oylar sıfırlandı.");
+      } else {
+        toast.error((await res.json()).error ?? "Sıfırlama başarısız.");
+      }
+    } catch { toast.error("Bağlantı hatası."); }
+    finally { setResetting(false); }
   };
 
   if (restaurants.length === 0) return null;
@@ -190,11 +211,11 @@ const RestaurantVote: React.FC<RestaurantVoteProps> = ({ sseVotes, sseSuggestion
   return (
     <div className="bg-white dark:bg-zinc-800 rounded-2xl shadow-sm border border-slate-100 dark:border-zinc-700 p-6">
       {/* Header */}
-      <div className="flex items-center gap-3 mb-5">
+      <div className="flex items-center gap-3 mb-5 justify-between">
         <div className="w-9 h-9 rounded-xl bg-indigo-100 dark:bg-indigo-900/40 flex items-center justify-center">
           <Store size={18} className="text-indigo-600 dark:text-indigo-400" />
         </div>
-        <div>
+        <div className="flex-1">
           <h3 className="text-base font-bold text-slate-800 dark:text-white leading-tight">
             Hangi Dükkandan Sipariş Verilsin?
           </h3>
@@ -232,6 +253,25 @@ const RestaurantVote: React.FC<RestaurantVoteProps> = ({ sseVotes, sseSuggestion
             <p className="text-xs text-slate-400 dark:text-zinc-500 mt-0.5">Henüz oy kullanılmadı — ilk sen ol!</p>
           )}
         </div>
+        {isAdmin && (
+          <PopConfirm
+            title="Oyları sıfırla"
+            description="Tüm oylar silinecek. Bu işlem geri alınamaz."
+            onConfirm={handleResetAllVotes}
+            confirmText="Sıfırla"
+            cancelText="Vazgeç"
+            variant="danger"
+          >
+            <button
+              disabled={resetting || totalVotes === 0}
+              title="Tüm oyları sıfırla (sadece admin)"
+              className="shrink-0 flex items-center gap-1.5 px-3 py-1.5 rounded-xl border border-rose-200 dark:border-rose-800/50 text-rose-500 dark:text-rose-400 hover:bg-rose-50 dark:hover:bg-rose-900/20 disabled:opacity-40 disabled:cursor-not-allowed transition-all text-xs font-semibold"
+            >
+              <Trash2 size={13} />
+              Oyları Sıfırla
+            </button>
+          </PopConfirm>
+        )}
       </div>
 
       <div className="space-y-2">

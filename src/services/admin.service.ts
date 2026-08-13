@@ -1,6 +1,7 @@
 import { userRepo } from "../repositories/user.repo.js";
 import { orderRepo } from "../repositories/order.repo.js";
 import { historyRepo } from "../repositories/history.repo.js";
+import { hashPassword } from "../utils/password.js";
 
 export const adminService = {
   getPendingUsers() {
@@ -62,5 +63,13 @@ export const adminService = {
 
   getOrderHistory() {
     return historyRepo.getAll();
+  },
+
+  updateUserPassword(userId: number, newPassword: string): void {
+    if (!newPassword || newPassword.trim().length < 4)
+      throw { status: 400, message: "Şifre en az 4 karakter olmalıdır" };
+    const user = userRepo.findById(userId);
+    if (!user) throw { status: 404, message: "Kullanıcı bulunamadı" };
+    userRepo.updatePassword(userId, hashPassword(newPassword.trim()));
   },
 };

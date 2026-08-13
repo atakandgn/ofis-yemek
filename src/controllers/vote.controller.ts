@@ -77,4 +77,15 @@ export const voteController = {
       next(e);
     }
   },
+
+  resetAllVotes(req: Request, res: Response, next: NextFunction) {
+    try {
+      voteRepo.resetAllVotes();
+      const payload = buildPayload();
+      publish("votesUpdated", JSON.parse(JSON.stringify(payload)));
+      res.json({ ...payload, userVote: null, userSuggestion: null });
+    } catch (e) {
+      next(e);
+    }
+  },
 };

@@ -61,4 +61,21 @@ export const adminController = {
       next(error);
     }
   },
+
+  updateUserPassword(req: Request, res: Response, next: NextFunction): void {
+    try {
+      const { password } = req.body as { password?: string };
+      if (!password) {
+        res.status(400).json({ error: "Şifre boş olamaz" });
+        return;
+      }
+      adminService.updateUserPassword(
+        parseInt(req.params.id as string, 10),
+        password,
+      );
+      res.json({ message: "Şifre güncellendi" });
+    } catch (error) {
+      next(error);
+    }
+  },
 };

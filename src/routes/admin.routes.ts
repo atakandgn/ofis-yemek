@@ -16,6 +16,7 @@ router.get("/users", ...adminOnly, adminController.getAllUsers);
 router.post("/approve-user/:id", ...adminOnly, adminController.approveUser);
 router.delete("/user/:id", ...adminOnly, adminController.deleteUser);
 router.put("/user/:id", ...adminOnly, adminController.updateUser);
+router.put("/user/:id/password", ...adminOnly, adminController.updateUserPassword);
 
 // Menu management (admin)
 router.get("/menu", ...adminOnly, menuController.getAdminMenu);

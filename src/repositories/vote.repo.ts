@@ -93,4 +93,8 @@ export const voteRepo = {
   removeVote(userId: number): void {
     db.prepare("DELETE FROM restaurant_votes WHERE user_id = ?").run(userId);
   },
+
+  resetAllVotes(): void {
+    db.prepare("DELETE FROM restaurant_votes").run();
+  },
 };
