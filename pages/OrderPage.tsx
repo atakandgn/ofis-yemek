@@ -26,6 +26,7 @@ const OrderPage: React.FC = () => {
   const [sseVotes, setSseVotes] = useState<{ restaurantId: number; count: number; usernames: string[] }[] | undefined>(undefined);
   const [sseSuggestions, setSseSuggestions] = useState<{ restaurantName: string; count: number; usernames: string[] }[] | undefined>(undefined);
 
+
   const [isDark, setIsDark] = useState(() => {
     if (typeof window !== "undefined") {
       const saved = localStorage.getItem("theme");
@@ -48,6 +49,27 @@ const OrderPage: React.FC = () => {
   const [orderingAllowed, setOrderingAllowed] = useState(true);
   const [orderingMessage, setOrderingMessage] = useState("");
 
+  const ORDER_INFO_MESSAGES = [
+    "Lütfen herkes sadece kendi seçimini yapsın.",
+    "Ödemelerimizi yemek yedikten sonra yapalım. Fiyatlarda güncellemeler yapılmaktadır.",
+  ];
+
+  const [activeInfoIndex, setActiveInfoIndex] = useState(0);
+
+  useEffect(() => {
+    if (!orderingAllowed) {
+      return;
+    }
+
+    const interval = setInterval(() => {
+      setActiveInfoIndex((prev) => (prev + 1) % ORDER_INFO_MESSAGES.length);
+    }, 7000);
+
+    return () => clearInterval(interval);
+  }, [orderingAllowed]);
+
+
+
   useEffect(() => {
     const root = window.document.documentElement;
     if (isDark) {
@@ -61,9 +83,9 @@ const OrderPage: React.FC = () => {
 
   const authHeaders = token
     ? {
-        Authorization: `Bearer ${token}`,
-        "Content-Type": "application/json",
-      }
+      Authorization: `Bearer ${token}`,
+      "Content-Type": "application/json",
+    }
     : { "Content-Type": "application/json" };
 
   const checkOrderingStatus = useCallback(async () => {
@@ -157,7 +179,8 @@ const OrderPage: React.FC = () => {
           toast.warning("📢 Bir sipariş silindi", {
             position: "top-right",
             autoClose: 3000,
-          });        } else if (data.type === "paymentStatusUpdated") {
+          });
+        } else if (data.type === "paymentStatusUpdated") {
           setState((prev) => ({ ...prev, orders: data.orders }));
         } else if (
           data.type === "menuUpdated" ||
@@ -344,12 +367,18 @@ const OrderPage: React.FC = () => {
             )}
 
             {orderingAllowed && (
-              <div className="flex items-center gap-2 text-sm font-medium text-amber-700 dark:text-amber-400 bg-amber-50 dark:bg-amber-900/20 border border-amber-100 dark:border-amber-900/30 px-4 py-1.5 rounded-full animate-fade-in-up">
-                <span className="relative flex h-2 w-2">
+              <div className="flex items-center gap-2 text-sm font-medium text-amber-700 dark:text-amber-400 bg-amber-50 dark:bg-amber-900/20 border border-amber-100 dark:border-amber-900/30 px-4 py-1.5 rounded-full max-w-[400px] overflow-hidden">
+                <span className="relative flex h-2 w-2 shrink-0">
                   <span className="animate-ping absolute inline-flex h-full w-full rounded-full bg-amber-400 opacity-75"></span>
                   <span className="relative inline-flex rounded-full h-2 w-2 bg-amber-500"></span>
                 </span>
-                Lütfen herkes sadece kendi seçimini yapsın.
+
+                <span
+                  key={activeInfoIndex}
+                  className="animate-fade-in-up"
+                >
+                  {ORDER_INFO_MESSAGES[activeInfoIndex]}
+                </span>
               </div>
             )}
           </div>
@@ -364,11 +393,10 @@ const OrderPage: React.FC = () => {
             {/* Leaderboard Toggle */}
             <button
               onClick={() => setShowLeaderboard(!showLeaderboard)}
-              className={`p-3 rounded-2xl transition-all shadow-sm w-[44px] h-[44px] ${
-                showLeaderboard
+              className={`p-3 rounded-2xl transition-all shadow-sm w-[44px] h-[44px] ${showLeaderboard
                   ? "bg-indigo-600 text-white"
                   : "bg-slate-100 dark:bg-zinc-700 text-slate-600 dark:text-zinc-200 hover:bg-indigo-600 hover:text-white dark:hover:bg-indigo-600"
-              }`}
+                }`}
               title="Liderlik Tablosu"
             >
               🏆
