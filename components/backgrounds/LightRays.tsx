@@ -1,5 +1,7 @@
 import { useRef, useEffect, useState } from 'react';
 import { Renderer, Program, Triangle, Mesh } from 'ogl';
+import { hslToHex } from '@/App';
+import { useThemeColor } from '@/context/ThemeColorContext';
 
 export type RaysOrigin =
   | 'top-center'
@@ -96,6 +98,9 @@ const LightRays: React.FC<LightRaysProps> = ({
   distortion = 0.0,
   className = ''
 }) => {
+  const { hue } = useThemeColor();
+  const themeColor = hslToHex(hue, 70, 50);
+  const secondaryColor = hslToHex((hue + 15) % 360, 70, 50);
   const containerRef = useRef<HTMLDivElement>(null);
   const uniformsRef = useRef<Uniforms | null>(null);
   const rendererRef = useRef<Renderer | null>(null);
@@ -106,6 +111,7 @@ const LightRays: React.FC<LightRaysProps> = ({
   const cleanupFunctionRef = useRef<(() => void) | null>(null);
   const [isVisible, setIsVisible] = useState(false);
   const observerRef = useRef<IntersectionObserver | null>(null);
+  raysColor = themeColor;
 
   useEffect(() => {
     if (!containerRef.current) return;

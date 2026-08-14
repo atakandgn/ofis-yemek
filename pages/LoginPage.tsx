@@ -3,7 +3,10 @@ import { useNavigate, Link } from 'react-router-dom';
 import { useAuth } from '../context/AuthContext';
 import { toast } from 'react-toastify';
 import { Input } from '../components/ui/FormElements';
-import Galaxy from '../components/Galaxy';
+import Galaxy from '../components/backgrounds/Galaxy';
+import LightRays from '@/components/backgrounds/LightRays';
+import LightTunnel from '@/components/LightTunnel';
+import MoltenMetal from '@/components/backgrounds/MoltenMetal';
 
 const LoginPage: React.FC = () => {
   const [username, setUsername] = useState('');
@@ -35,12 +38,17 @@ const LoginPage: React.FC = () => {
       setIsLoading(false);
     }
   };
+  const backgrounds = [LightTunnel, LightRays, MoltenMetal];
+
+  const [Background] = useState(
+    () => backgrounds[Math.floor(Math.random() * backgrounds.length)]
+  );
 
   return (
     <div className="relative min-h-screen overflow-hidden bg-black">
-      {/* Galaxy Background */}
+
       <div className="absolute inset-0 z-0 h-full w-full">
-        <Galaxy />
+        <Background />
       </div>
 
       {/* Galaxy üzerine hafif karartma */}

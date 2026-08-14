@@ -1,5 +1,7 @@
 import React, { useEffect, useRef } from 'react';
 import { Renderer, Program, Mesh, Triangle } from 'ogl';
+import { hslToHex } from '@/App';
+import { useThemeColor } from '@/context/ThemeColorContext';
 
 export type FlowDirection = 'inward' | 'outward';
 
@@ -170,6 +172,9 @@ type LightTunnelCtx = {
 };
 const ctxMap = new WeakMap<HTMLDivElement, LightTunnelCtx>();
 
+
+
+
 const LightTunnel: React.FC<LightTunnelProps> = ({
   cableColor = '#A855F7',
   pulseColor = '#A855F7',
@@ -201,6 +206,12 @@ const LightTunnel: React.FC<LightTunnelProps> = ({
   mouseStrength = 0.1,
   className = ''
 }) => {
+  const { hue } = useThemeColor();
+  const themeColor = hslToHex(hue, 70, 50);
+  const secondaryColor = hslToHex((hue + 15) % 360, 70, 50);
+  cableColor = themeColor;
+  pulseColor = themeColor;
+  tunnelColor = secondaryColor;
   const containerRef = useRef<HTMLDivElement | null>(null);
   const mouseEnabledRef = useRef<boolean>(mouseInteraction);
   const mouseStrengthRef = useRef<number>(mouseStrength);
@@ -352,7 +363,7 @@ const LightTunnel: React.FC<LightTunnelProps> = ({
       ctxMap.delete(container);
       try {
         container.removeChild(canvas);
-      } catch {}
+      } catch { }
       gl.getExtension('WEBGL_lose_context')?.loseContext();
     };
   }, []);

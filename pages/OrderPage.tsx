@@ -15,12 +15,22 @@ import { API_BASE_URL } from "../constants";
 import FloatPayment from "../components/FloatPayment";
 import LiveChat from "../components/LiveChat";
 import RestaurantVote from "../components/RestaurantVote";
-import { ChevronRight, LogOut, Settings, User } from "lucide-react";
+import DotGrid from "../components/backgrounds/DotGrids";
+import { ChevronRight, LogOut, MousePointer2, Rainbow, Settings, User } from "lucide-react";
+import { useCursorAnimation } from "@/context/CursorAnimationContext";
 
 const API_URL = API_BASE_URL;
 
 const OrderPage: React.FC = () => {
   const navigate = useNavigate();
+
+  const {
+    cursorAnimationEnabled,
+    rainbowMode,
+    toggleCursorAnimation,
+    toggleRainbowMode,
+  } = useCursorAnimation();
+
   const { user, token, logout } = useAuth();
   const [chatMessages, setChatMessages] = useState<any[]>([]);
   const [sseVotes, setSseVotes] = useState<{ restaurantId: number; count: number; usernames: string[] }[] | undefined>(undefined);
@@ -51,7 +61,7 @@ const OrderPage: React.FC = () => {
 
   const ORDER_INFO_MESSAGES = [
     "Lütfen herkes sadece kendi seçimini yapsın.",
-    "Ödemelerimizi yemek yedikten sonra yapalım. Fiyatlarda güncellemeler yapılmaktadır.",
+    "Ödemelerimizi yemek yedikten sonra yapalım. Fiyatlarda güncellenebilir.",
   ];
 
   const [activeInfoIndex, setActiveInfoIndex] = useState(0);
@@ -275,6 +285,7 @@ const OrderPage: React.FC = () => {
     try {
       const res = await fetch(`${API_URL}/orders/${userId}/payment`, {
         method: "PATCH",
+        //@ts-ignore
         headers: { ...authHeaders, "Content-Type": "application/json" },
         body: JSON.stringify({ isPaid }),
       });
@@ -316,28 +327,28 @@ const OrderPage: React.FC = () => {
   const toggleTheme = () => setIsDark(!isDark);
 
   return (
-    <div className="min-h-screen transition-colors duration-300 bg-slate-50 dark:bg-zinc-900">
+    <div className="min-h-screen transition-colors duration-300 bg-slate-50 dark:bg-zinc-900 relative overflow-hidden">
+
+      {/* DotGrid Background */}
+      <div className="absolute inset-0 z-0 pointer-events-none opacity-40">
+        <DotGrid
+          dotSize={3}
+          gap={18}
+          baseColor={isDark ? "#52525b" : "#cbd5e1"}
+          activeColor={isDark ? "#818cf8" : "#6366f1"}
+          proximity={120}
+          shockRadius={250}
+          shockStrength={5}
+          resistance={750}
+          returnDuration={1.5}
+        />
+      </div>
+
       {/* Header */}
       <header className="bg-white/80 dark:bg-zinc-800/90 backdrop-blur-md border-b border-indigo-100 dark:border-indigo-900 sticky top-0 z-50 px-6 py-2 mb-10 shadow-sm transition-colors duration-300">
         <div className="max-w-7xl mx-auto flex items-center justify-between">
           <div className="flex flex-col md:flex-row md:items-center gap-2 md:gap-4">
             <div className="flex items-end justify-end gap-3">
-              {/* <div className="w-12 h-12 bg-gradient-to-br from-indigo-600 to-violet-600 rounded-2xl flex items-center justify-center text-white shadow-lg shadow-indigo-200 dark:shadow-none">
-                <svg
-                  xmlns="http://www.w3.org/2000/svg"
-                  className="h-7 w-7"
-                  fill="none"
-                  viewBox="0 0 24 24"
-                  stroke="currentColor"
-                >
-                  <path
-                    strokeLinecap="round"
-                    strokeLinejoin="round"
-                    strokeWidth={2}
-                    d="M12 6.253v13m0-13C10.832 5.477 9.246 5 7.5 5S4.168 5.477 3 6.253v13C4.168 18.477 5.754 18 7.5 18s3.332.477 4.5 1.253m0-13C13.168 5.477 14.754 5 16.5 5s3.332.477 4.5 1.253v13C19.832 18.477 18.246 18 16.5 18c-1.746 0-3.332.477-4.5 1.253"
-                  />
-                </svg>
-              </div> */}
               <img
                 src={
                   !isDark
@@ -367,7 +378,7 @@ const OrderPage: React.FC = () => {
             )}
 
             {orderingAllowed && (
-              <div className="flex items-center gap-2 text-sm font-medium text-amber-700 dark:text-amber-400 bg-amber-50 dark:bg-amber-900/20 border border-amber-100 dark:border-amber-900/30 px-4 py-1.5 rounded-full max-w-[400px] overflow-hidden">
+              <div className="flex items-center gap-2 text-sm font-medium text-amber-700 dark:text-amber-400 bg-amber-50 dark:bg-amber-900/20 border border-amber-100 dark:border-amber-900/30 px-4 py-1.5 rounded-full max-w-[350px] overflow-hidden">
                 <span className="relative flex h-2 w-2 shrink-0">
                   <span className="animate-ping absolute inline-flex h-full w-full rounded-full bg-amber-400 opacity-75"></span>
                   <span className="relative inline-flex rounded-full h-2 w-2 bg-amber-500"></span>
@@ -394,8 +405,8 @@ const OrderPage: React.FC = () => {
             <button
               onClick={() => setShowLeaderboard(!showLeaderboard)}
               className={`p-3 rounded-2xl transition-all shadow-sm w-[44px] h-[44px] ${showLeaderboard
-                  ? "bg-indigo-600 text-white"
-                  : "bg-slate-100 dark:bg-zinc-700 text-slate-600 dark:text-zinc-200 hover:bg-indigo-600 hover:text-white dark:hover:bg-indigo-600"
+                ? "bg-indigo-600 text-white"
+                : "bg-slate-100 dark:bg-zinc-700 text-slate-600 dark:text-zinc-200 hover:bg-indigo-600 hover:text-white dark:hover:bg-indigo-600"
                 }`}
               title="Liderlik Tablosu"
             >
@@ -405,7 +416,7 @@ const OrderPage: React.FC = () => {
             {/* Color Picker */}
             <ColorPicker />
 
-            {/* Theme Toggle */}
+            {/* Theme Toggle
             <button
               onClick={toggleTheme}
               className="p-3 bg-slate-100 dark:bg-zinc-700 text-slate-600 dark:text-zinc-200 rounded-2xl hover:bg-indigo-600 hover:text-white dark:hover:bg-indigo-600 transition-all shadow-sm group"
@@ -439,7 +450,341 @@ const OrderPage: React.FC = () => {
                   <path d="M21 12.79A9 9 0 1111.21 3a7 7 0 009.79 9.79z" />
                 </svg>
               )}
-            </button>
+            </button> */}
+
+            {/* Görünüm Ayarları */}
+            <div
+              className="
+    flex items-center
+    gap-1
+    p-1
+    rounded-2xl
+    bg-slate-100
+    dark:bg-zinc-700
+    shadow-sm
+  "
+            >
+              {/* ============================== */}
+              {/* DARK / LIGHT MODE */}
+              {/* ============================== */}
+
+              <button
+                type="button"
+                onClick={toggleTheme}
+                className="
+      w-10 h-10
+      flex items-center justify-center
+      rounded-xl
+
+      text-slate-600
+      dark:text-zinc-200
+
+      hover:bg-white
+      dark:hover:bg-zinc-600
+
+      hover:text-indigo-600
+      dark:hover:text-indigo-400
+
+      transition-all
+
+      group
+    "
+                title={
+                  isDark
+                    ? "Aydınlık Moda Geç"
+                    : "Karanlık Moda Geç"
+                }
+              >
+                {isDark ? (
+                  /*
+                   * SUN ICON
+                   */
+                  <svg
+                    xmlns="http://www.w3.org/2000/svg"
+                    className="
+          h-5 w-5
+          transition-transform
+          group-hover:rotate-45
+        "
+                    viewBox="0 0 24 24"
+                    fill="none"
+                    stroke="currentColor"
+                    strokeWidth={2}
+                    strokeLinecap="round"
+                    strokeLinejoin="round"
+                  >
+                    <circle
+                      cx="12"
+                      cy="12"
+                      r="4"
+                    />
+
+                    <path
+                      d="
+            M12 2v2
+            M12 20v2
+            M4.93 4.93l1.41 1.41
+            M17.66 17.66l1.41 1.41
+            M2 12h2
+            M20 12h2
+            M6.34 17.66l-1.41 1.41
+            M19.07 4.93l-1.41 1.41
+          "
+                    />
+                  </svg>
+                ) : (
+                  /*
+                   * MOON ICON
+                   */
+                  <svg
+                    xmlns="http://www.w3.org/2000/svg"
+                    className="
+          h-5 w-5
+          transition-transform
+          group-hover:-rotate-12
+        "
+                    viewBox="0 0 24 24"
+                    fill="none"
+                    stroke="currentColor"
+                    strokeWidth={2}
+                    strokeLinecap="round"
+                    strokeLinejoin="round"
+                  >
+                    <path
+                      d="
+            M21 12.79
+            A9 9 0 1 1
+            11.21 3
+            a7 7 0 0 0
+            9.79 9.79z
+          "
+                    />
+                  </svg>
+                )}
+              </button>
+
+              {/* Divider */}
+
+              <div
+                className="
+      h-6
+      w-px
+      bg-slate-200
+      dark:bg-zinc-600
+    "
+              />
+
+              {/* ============================== */}
+              {/* CURSOR ANIMATION */}
+              {/* ============================== */}
+
+              <button
+                type="button"
+                onClick={toggleCursorAnimation}
+                title={
+                  cursorAnimationEnabled
+                    ? "Animasyonlu İmleç Aktif"
+                    : "Animasyonsuz İmleç Aktif"
+                }
+                className="
+      flex items-center
+      gap-2
+
+      h-10
+      px-2
+
+      rounded-xl
+
+      hover:bg-white
+      dark:hover:bg-zinc-600
+
+      transition-all
+    "
+              >
+                {/* Cursor Icon */}
+
+                <MousePointer2
+                  size={17}
+                  className={`
+        transition-colors
+
+        ${cursorAnimationEnabled
+                      ? `
+              text-indigo-600
+              dark:text-indigo-400
+            `
+                      : `
+              text-slate-400
+              dark:text-zinc-400
+            `
+                    }
+      `}
+                />
+
+                {/* Switch */}
+
+                <div
+                  className={`
+        relative
+
+        w-9
+        h-5
+
+        rounded-full
+
+        transition-colors
+        duration-300
+
+        ${cursorAnimationEnabled
+                      ? "bg-indigo-600"
+                      : "bg-slate-300 dark:bg-zinc-500"
+                    }
+      `}
+                >
+                  <span
+                    className={`
+          absolute
+
+          top-0.5
+          left-0.5
+
+          w-4
+          h-4
+
+          rounded-full
+
+          bg-white
+
+          shadow-sm
+
+          transition-transform
+          duration-300
+
+          ${cursorAnimationEnabled
+                        ? "translate-x-4"
+                        : "translate-x-0"
+                      }
+        `}
+                  />
+                </div>
+              </button>
+
+              {/* Divider */}
+
+              <div
+                className="
+      h-6
+      w-px
+      bg-slate-200
+      dark:bg-zinc-600
+    "
+              />
+
+              {/* ============================== */}
+              {/* RAINBOW MODE */}
+              {/* ============================== */}
+
+              <button
+                type="button"
+                onClick={toggleRainbowMode}
+                disabled={!cursorAnimationEnabled}
+                title={
+                  !cursorAnimationEnabled
+                    ? "Rainbow için animasyonlu imleci açın"
+                    : rainbowMode
+                      ? "Rainbow Mode Aktif"
+                      : "Rainbow Mode Kapalı"
+                }
+                className="
+      flex items-center
+      gap-2
+
+      h-10
+      px-2
+
+      rounded-xl
+
+      hover:bg-white
+      dark:hover:bg-zinc-600
+
+      transition-all
+
+      disabled:opacity-40
+      disabled:cursor-not-allowed
+      disabled:hover:bg-transparent
+    "
+              >
+                {/* Rainbow Icon */}
+
+                <Rainbow
+                  size={18}
+                  className={`
+        transition-all
+        duration-300
+
+        ${rainbowMode &&
+                      cursorAnimationEnabled
+                      ? `
+              text-indigo-600
+              dark:text-indigo-400
+            `
+                      : `
+              text-slate-400
+              dark:text-zinc-400
+            `
+                    }
+      `}
+                />
+
+                {/* Switch */}
+
+                <div
+                  className={`
+        relative
+
+        w-9
+        h-5
+
+        rounded-full
+
+        transition-all
+        duration-300
+
+        ${rainbowMode &&
+                      cursorAnimationEnabled
+                      ? "bg-indigo-600"
+                      : "bg-slate-300 dark:bg-zinc-500"
+                    }
+      `}
+                >
+                  <span
+                    className={`
+          absolute
+
+          top-0.5
+          left-0.5
+
+          w-4
+          h-4
+
+          rounded-full
+
+          bg-white
+
+          shadow-sm
+
+          transition-transform
+          duration-300
+
+          ${rainbowMode
+                        ? "translate-x-4"
+                        : "translate-x-0"
+                      }
+        `}
+                  />
+                </div>
+              </button>
+            </div>
 
             {/* User Menu */}
             {user ? (
