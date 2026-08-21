@@ -1,6 +1,15 @@
-import React, { useMemo } from 'react';
-import { Order, MenuItem } from '../types';
-import PopConfirm from './PopConfirm';
+import React, { useMemo } from "react";
+import {
+  CheckCircle2,
+  Clock3,
+  MessageSquareText,
+  MousePointer2,
+  ReceiptText,
+  ShoppingBasket,
+  Trash2,
+} from "lucide-react";
+import { MenuItem, Order } from "../types";
+import PopConfirm from "./PopConfirm";
 
 interface OrderListProps {
   orders: Order[];
@@ -12,16 +21,135 @@ interface OrderListProps {
   orderingAllowed?: boolean;
 }
 
-const OrderList: React.FC<OrderListProps> = ({ orders, onDelete, onUpdatePayment, menu = [], currentUser, isAdmin = false, orderingAllowed = true }) => {
-  // Sipariş fiyatını hesapla
-  const getOrderPrice = (order: Order): number => {
-    return order.choices.reduce((sum, choice) => {
-      const menuItem = menu.find(m => m.name === choice.item);
-      return sum + (menuItem?.price || 0) * choice.quantity;
-    }, 0);
-  };
+interface PaymentControlProps {
+  order: Order;
+  canManage: boolean;
+  onUpdatePayment?: (userId: number, isPaid: boolean) => void;
+}
 
-  // Siparişleri sırala: kullanıcının siparişi en üstte, sonrası en yeniden eskiye
+const PaymentControl: React.FC<PaymentControlProps> = ({
+  order,
+  canManage,
+  onUpdatePayment,
+}) => {
+  const isPaid = Boolean(order.isPaid);
+  const badgeClass = isPaid
+    ? "border-emerald-200 bg-emerald-50 text-emerald-600 dark:border-emerald-800/40 dark:bg-emerald-900/20 dark:text-emerald-400"
+    : "border-slate-200 bg-slate-50 text-slate-500 dark:border-zinc-700 dark:bg-zinc-800 dark:text-zinc-400";
+
+  const badge = (
+    <span
+      className={`inline-flex items-center gap-1.5 whitespace-nowrap rounded-full border px-2.5 py-1.5 text-[10px] font-extrabold ${badgeClass}`}
+    >
+      {isPaid ? (
+        <CheckCircle2 className="h-3.5 w-3.5" />
+      ) : (
+        <Clock3 className="h-3.5 w-3.5" />
+      )}
+      {isPaid ? "Ödendi" : "Bekliyor"}
+    </span>
+  );
+
+  if (!canManage) return badge;
+
+  return (
+    <PopConfirm
+      title={isPaid ? "Ödemeyi geri al" : "Ödeme onayı"}
+      description={
+        isPaid
+          ? "Bu siparişin ödeme durumunu 'Ödenmedi' olarak güncellemek istiyor musunuz?"
+          : "Bu sipariş için ödeme yapıldığını onaylamak istiyor musunuz?"
+      }
+      onConfirm={() => onUpdatePayment?.(order.userId, !isPaid)}
+      confirmText={isPaid ? "Geri Al" : "Ödedim"}
+      cancelText="Vazgeç"
+      variant={isPaid ? "danger" : "default"}
+    >
+      <button
+        type="button"
+        className={`transition hover:-translate-y-0.5 hover:shadow-sm ${isPaid ? "rounded-full hover:ring-2 hover:ring-emerald-100 dark:hover:ring-emerald-900/40" : "rounded-full hover:border-amber-200 hover:bg-amber-50 hover:text-amber-600 dark:hover:border-amber-800/40 dark:hover:bg-amber-900/20 dark:hover:text-amber-400"}`}
+        title={isPaid ? "Ödeme durumunu değiştir" : "Ödediğini bildir"}
+      >
+        {badge}
+      </button>
+    </PopConfirm>
+  );
+};
+
+interface DeleteControlProps {
+  order: Order;
+  canDelete: boolean;
+  onDelete: (name: string) => void;
+}
+
+const DeleteControl: React.FC<DeleteControlProps> = ({
+  order,
+  canDelete,
+  onDelete,
+}) => {
+  if (!canDelete) return null;
+
+  return (
+    <PopConfirm
+      title={`${order.name} isimli kaydı silmek istediğinize emin misiniz?`}
+      description="Bu sipariş kalıcı olarak silinecektir."
+      onConfirm={() => onDelete(order.name)}
+      confirmText="Sil"
+      variant="danger"
+    >
+      <button
+        type="button"
+        className="flex h-8 w-8 items-center justify-center rounded-xl text-slate-300 transition hover:bg-rose-50 hover:text-rose-500 dark:text-zinc-600 dark:hover:bg-rose-900/20 dark:hover:text-rose-400"
+        aria-label={`${order.name} siparişini sil`}
+        title="Siparişi sil"
+      >
+        <Trash2 className="h-4 w-4" />
+      </button>
+    </PopConfirm>
+  );
+};
+
+const getInitials = (name: string) =>
+  name
+    .split(" ")
+    .filter(Boolean)
+    .slice(0, 2)
+    .map((part) => part.charAt(0))
+    .join("")
+    .toLocaleUpperCase("tr-TR");
+
+const formatOrderTime = (dateValue: string) => {
+  const date = new Date(dateValue);
+  if (Number.isNaN(date.getTime())) return "";
+  return date.toLocaleTimeString("tr-TR", {
+    hour: "2-digit",
+    minute: "2-digit",
+  });
+};
+
+const OrderList: React.FC<OrderListProps> = ({
+  orders,
+  onDelete,
+  onUpdatePayment,
+  menu = [],
+  currentUser,
+  isAdmin = false,
+  orderingAllowed = true,
+}) => {
+  const menuPriceByName = useMemo(
+    () => new Map(menu.map((item) => [item.name, item.price])),
+    [menu],
+  );
+
+  const hasPrices = menu.some((item) => item.price > 0);
+
+  const getOrderPrice = (order: Order) =>
+    order.choices.reduce(
+      (sum, choice) =>
+        sum + (menuPriceByName.get(choice.item) ?? choice.price ?? 0) * choice.quantity,
+      0,
+    );
+
   const sortedOrders = useMemo(() => {
     return [...orders].sort((a, b) => {
       if (currentUser) {
@@ -34,184 +162,227 @@ const OrderList: React.FC<OrderListProps> = ({ orders, onDelete, onUpdatePayment
 
   if (orders.length === 0) {
     return (
-      <div className="bg-white dark:bg-zinc-800 p-12 rounded-3xl shadow-xl shadow-slate-200/50 dark:shadow-none border border-slate-100 dark:border-zinc-700 text-center animate-fade-in-up transition-colors duration-300">
-        <div className="w-20 h-20 bg-slate-50 dark:bg-zinc-700 rounded-full flex items-center justify-center mx-auto mb-4">
-          <svg xmlns="http://www.w3.org/2000/svg" className="h-10 w-10 text-slate-300 dark:text-slate-600" fill="none" viewBox="0 0 24 24" stroke="currentColor">
-            <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M19 11H5m14 0a2 2 0 012 2v6a2 2 0 01-2 2H5a2 2 0 01-2-2v-6a2 2 0 012-2m14 0V9a2 2 0 00-2-2M5 11V9a2 2 0 012-2m0 0V5a2 2 0 012-2h6a2 2 0 012 2v2M7 7h10" />
-          </svg>
+      <div className="relative overflow-hidden rounded-3xl border border-slate-200 bg-white px-6 py-14 text-center shadow-xl shadow-slate-200/40 transition-colors duration-300 dark:border-zinc-800 dark:bg-zinc-900 dark:shadow-none">
+        <div className="pointer-events-none absolute left-1/2 top-0 h-32 w-32 -translate-x-1/2 rounded-full bg-indigo-100/70 blur-3xl dark:bg-indigo-500/10" />
+        <div className="relative mx-auto mb-5 flex h-16 w-16 items-center justify-center rounded-3xl bg-slate-50 text-slate-300 ring-1 ring-slate-100 dark:bg-zinc-800 dark:text-zinc-600 dark:ring-zinc-700">
+          <ShoppingBasket className="h-7 w-7" />
+          <span className="absolute -right-1 -top-1 flex h-5 w-5 items-center justify-center rounded-full bg-indigo-600 text-[10px] font-black text-white ring-4 ring-white dark:ring-zinc-900">
+            0
+          </span>
         </div>
-        <p className="text-slate-400 dark:text-slate-500 font-bold text-lg">Henüz kimse sipariş vermedi.</p>
-        <p className="text-slate-300 dark:text-slate-600 text-sm mt-1">İlk siparişi sen vererek başlat!</p>
+        <h3 className="relative text-base font-extrabold text-slate-800 dark:text-zinc-100">
+          Henüz aktif sipariş yok
+        </h3>
+        <p className="relative mx-auto mt-1 max-w-sm text-xs font-medium text-slate-400 dark:text-zinc-500">
+          {orderingAllowed
+            ? "İlk seçimi yaparak bugünün sipariş listesini başlatabilirsin."
+            : "Siparişler tekrar açıldığında ekip seçimleri burada görünecek."}
+        </p>
       </div>
     );
   }
 
   return (
-    <div className="bg-white dark:bg-zinc-800 rounded-3xl shadow-xl shadow-slate-200/50 dark:shadow-none border border-slate-100 dark:border-zinc-700 animate-fade-in-up transition-colors duration-300">
-      <div className="overflow-x-auto">
-        <table className="w-full text-left border-collapse">
+    <div className="overflow-hidden rounded-3xl border border-slate-200/80 bg-white shadow-xl shadow-slate-200/40 transition-colors duration-300 dark:border-zinc-800 dark:bg-zinc-900 dark:shadow-none">
+      {/* Mobile cards */}
+      <div className="divide-y divide-slate-100 md:hidden dark:divide-zinc-800">
+        {sortedOrders.map((order, index) => {
+          const isCurrentUser = Boolean(currentUser && order.name === currentUser);
+          const canManage = isCurrentUser || isAdmin;
+          const canDelete = canManage && (orderingAllowed || isAdmin);
+          const orderPrice = getOrderPrice(order);
+
+          return (
+            <article
+              key={order.name}
+              className={`relative p-4 animate-fade-in-up transition-colors ${isCurrentUser ? "bg-indigo-50/60 hover:bg-sky-50 dark:bg-indigo-500/[0.06] dark:hover:bg-sky-500/[0.10]" : "bg-white hover:bg-slate-50/70 dark:bg-zinc-900 dark:hover:bg-zinc-800/40"}`}
+              style={{ animationDelay: `${index * 0.04}s` }}
+            >
+              {isCurrentUser && (
+                <div className="absolute inset-y-3 left-0 w-1 rounded-r-full bg-indigo-500" />
+              )}
+
+              <div className="flex items-start gap-3">
+                <div className={`flex h-10 w-10 shrink-0 items-center justify-center rounded-2xl text-sm font-black ${isCurrentUser ? "bg-indigo-600 text-white shadow-md shadow-indigo-200 dark:shadow-none" : "bg-slate-100 text-slate-600 dark:bg-zinc-800 dark:text-zinc-300"}`}>
+                  {getInitials(order.name)}
+                </div>
+                <div className="min-w-0 flex-1">
+                  <div className="flex items-center gap-2">
+                    <h3 className="truncate text-sm font-extrabold text-slate-800 dark:text-zinc-100">
+                      {order.name}
+                    </h3>
+                    {isCurrentUser && (
+                      <span
+                        className="flex h-5 w-5 shrink-0 items-center justify-center rounded-full bg-indigo-100 text-indigo-600 ring-1 ring-indigo-200/70 dark:bg-indigo-500/15 dark:text-indigo-400 dark:ring-indigo-500/20"
+                        title="Senin siparişin"
+                        aria-label="Senin siparişin"
+                      >
+                        <MousePointer2 className="h-2.5 w-2.5 fill-current" />
+                      </span>
+                    )}
+                  </div>
+                  <p className="mt-0.5 text-[10px] font-semibold text-slate-400">
+                    {formatOrderTime(order.updatedAt || order.createdAt)} · {order.choices.reduce((sum, choice) => sum + choice.quantity, 0)} ürün
+                  </p>
+                </div>
+                {hasPrices && orderPrice > 0 && (
+                  <span className="shrink-0 text-base font-black text-emerald-600 dark:text-emerald-400">
+                    ₺{orderPrice.toFixed(0)}
+                  </span>
+                )}
+              </div>
+
+              <div className="mt-4 flex flex-wrap gap-2">
+                {order.choices.map((choice, choiceIndex) => (
+                  <span
+                    key={`${choice.item}-${choiceIndex}`}
+                    className="inline-flex items-center gap-1.5 rounded-xl border border-slate-200 bg-white px-2.5 py-1.5 text-[11px] font-bold text-slate-600 shadow-sm dark:border-zinc-700 dark:bg-zinc-800 dark:text-zinc-300"
+                  >
+                    <span className="flex h-5 min-w-5 items-center justify-center rounded-md bg-indigo-600 px-1 text-[9px] font-black text-white">
+                      {choice.quantity}x
+                    </span>
+                    {choice.item}
+                  </span>
+                ))}
+              </div>
+
+              {order.note && (
+                <div className="mt-3 flex items-start gap-2 rounded-xl bg-amber-50/70 px-3 py-2 text-[11px] font-medium text-amber-700 dark:bg-amber-900/10 dark:text-amber-300">
+                  <MessageSquareText className="mt-0.5 h-3.5 w-3.5 shrink-0" />
+                  <span>{order.note}</span>
+                </div>
+              )}
+
+              <div className="mt-4 flex items-center justify-between border-t border-slate-100 pt-3 dark:border-zinc-800">
+                <PaymentControl
+                  order={order}
+                  canManage={canManage}
+                  onUpdatePayment={onUpdatePayment}
+                />
+                <DeleteControl
+                  order={order}
+                  canDelete={canDelete}
+                  onDelete={onDelete}
+                />
+              </div>
+            </article>
+          );
+        })}
+      </div>
+
+      {/* Desktop table */}
+      <div className="hidden overflow-x-auto md:block">
+        <table className="w-full border-collapse text-left">
           <thead>
-            <tr className="bg-slate-50/50 dark:bg-zinc-800/50 border-b border-slate-100 dark:border-zinc-700">
-              {/* Kişi - Dar ve sınırlandırılmış sütun */}
-              <th className="w-[150px] sm:w-[130px] px-6 py-5 text-[11px] font-black text-slate-400 dark:text-slate-500 uppercase tracking-widest transition-colors rounded-3xl">
+            <tr className="border-b border-slate-100 bg-slate-50/80 dark:border-zinc-800 dark:bg-zinc-950/40">
+              <th className="px-5 py-4 text-[9px] font-black uppercase tracking-[0.16em] text-slate-400">
                 Kişi
               </th>
-              
-              {/* Sipariş Detayı - Kalan TÜM alanı kaplar (w-full) */}
-              <th className="w-full px-6 py-5 text-[11px] font-black text-slate-400 dark:text-slate-500 uppercase tracking-widest transition-colors">
-                Sipariş Detayı
+              <th className="px-4 py-4 text-[9px] font-black uppercase tracking-[0.16em] text-slate-400">
+                Sipariş içeriği
               </th>
-              
-              {/* Tutar - Sadece içeriği kadar (daracık) yer kaplar (w-px whitespace-nowrap) */}
-              {menu.length > 0 && menu.some(m => m.price > 0) && (
-                <th className="w-px whitespace-nowrap px-6 py-5 text-[11px] font-black text-slate-400 dark:text-slate-500 uppercase tracking-widest text-right transition-colors">
+              {hasPrices && (
+                <th className="whitespace-nowrap px-4 py-4 text-right text-[9px] font-black uppercase tracking-[0.16em] text-slate-400">
                   Tutar
                 </th>
               )}
-              
-              <th className="w-[100px] min-w-[100px] max-w-[100px] px-3 py-5 text-[11px] font-black text-slate-400 dark:text-slate-500 uppercase tracking-widest text-right transition-colors">
+              <th className="whitespace-nowrap px-4 py-4 text-right text-[9px] font-black uppercase tracking-[0.16em] text-slate-400">
                 Ödeme
               </th>
-              
-              {/* Aksiyon - Sadece içeriği kadar (daracık) yer kaplar */}
-              <th className="w-px whitespace-nowrap px-6 py-5 text-[11px] font-black text-slate-400 dark:text-slate-500 uppercase tracking-widest text-right transition-colors rounded-3xl">
-                Aksiyon
-              </th>
+              <th className="w-12 px-3 py-4" aria-label="İşlemler" />
             </tr>
           </thead>
-          <tbody className="divide-y divide-slate-50 dark:divide-zinc-700 transition-colors">
-            {sortedOrders.map((order, idx) => {
+          <tbody className="divide-y divide-slate-100 dark:divide-zinc-800">
+            {sortedOrders.map((order, index) => {
+              const isCurrentUser = Boolean(currentUser && order.name === currentUser);
+              const canManage = isCurrentUser || isAdmin;
+              const canDelete = canManage && (orderingAllowed || isAdmin);
               const orderPrice = getOrderPrice(order);
-              const isCurrentUser = currentUser && order.name === currentUser;
 
               return (
-                <tr key={order.name} className="hover:bg-indigo-50/30 dark:hover:bg-indigo-900/10 transition-all group animate-fade-in-up" style={{ animationDelay: `${idx * 0.05}s` }}>
-                  <td className="px-6 py-5 align-center">
-                    <div className="flex items-center gap-3">
-                      <div className="w-8 h-8 shrink-0 rounded-xl bg-gradient-to-br from-indigo-100 to-violet-100 dark:from-indigo-900/30 dark:to-violet-900/30 text-indigo-600 dark:text-indigo-400 flex items-center justify-center font-black text-sm uppercase transition-colors">
-                        {order.name
-                          .split(' ')
-                          .filter(n => n)
-                          .slice(0, 2)
-                          .map(n => n[0])
-                          .join('')}
+                <tr
+                  key={order.name}
+                  className={`group animate-fade-in-up transition-colors duration-200 ${isCurrentUser ? "bg-indigo-50/60 hover:bg-sky-50 dark:bg-indigo-500/[0.06] dark:hover:bg-sky-500/[0.10]" : "hover:bg-slate-50/80 dark:hover:bg-zinc-800/40"}`}
+                  style={{ animationDelay: `${index * 0.04}s` }}
+                >
+                  <td className="relative px-5 py-4 align-top">
+                    {isCurrentUser && (
+                      <span className="absolute inset-y-3 left-0 w-1 rounded-r-full bg-indigo-500" />
+                    )}
+                    <div className="flex items-center gap-2.5">
+                      <div className={`flex h-9 w-9 shrink-0 items-center justify-center rounded-xl text-xs font-black ${isCurrentUser ? "bg-indigo-600 text-white" : "bg-slate-100 text-slate-600 dark:bg-zinc-800 dark:text-zinc-300"}`}>
+                        {getInitials(order.name)}
                       </div>
-                      <span
-                        className="text-slate-800 dark:text-slate-200 font-bold text-lg tracking-tight truncate block max-w-[100px] xl:max-w-[120px]"
-                        title={order.name}
-                      >
-                        {order.name}
-                      </span>
-                    </div>
-                  </td>
-                  <td className="px-6 py-5">
-                    <div className="flex flex-wrap gap-2">
-                      {order.choices.map((choice, i) => {
-                        const menuItem = menu.find(m => m.name === choice.item);
-                        const itemPrice = menuItem?.price || 0;
-
-                        return (
-                          <span key={i} className="inline-flex items-center gap-2 px-3 py-1.5 rounded-xl text-xs font-bold bg-white dark:bg-zinc-700 border border-slate-200 dark:border-zinc-600 text-slate-700 dark:text-zinc-200 shadow-sm transition-all hover:scale-105">
-                            <span className="flex shrink-0 items-center justify-center w-5 h-5 bg-indigo-600 text-white rounded-md font-black text-[10px]">
-                              {choice.quantity}
-                            </span>
-                            <span className="capitalize">{choice.item}</span>
-                            {itemPrice > 0 && (
-                              <span className="text-emerald-600 dark:text-emerald-400 text-[10px]">
-                                ₺{(itemPrice * choice.quantity).toFixed(0)}
-                              </span>
-                            )}
+                      <div className="min-w-0">
+                        <div className="flex items-center gap-1.5">
+                          <span className="block max-w-[110px] truncate text-sm font-extrabold text-slate-800 dark:text-zinc-100" title={order.name}>
+                            {order.name}
                           </span>
-                        );
-                      })}
-                      {order.note && (
-                        <div className="mt-2 flex items-start gap-1.5 text-xs text-slate-500 dark:text-zinc-400 italic">
-                          <svg xmlns="http://www.w3.org/2000/svg" className="h-3.5 w-3.5 mt-0.5 shrink-0 text-indigo-400" viewBox="0 0 20 20" fill="currentColor">
-                            <path d="M17.414 2.586a2 2 0 00-2.828 0L7 10.172V13h2.828l7.586-7.586a2 2 0 000-2.828z" />
-                            <path fillRule="evenodd" d="M2 6a2 2 0 012-2h4a1 1 0 010 2H4v10h10v-4a1 1 0 112 0v4a2 2 0 01-2 2H4a2 2 0 01-2-2V6z" clipRule="evenodd" />
-                          </svg>
-                          <span>{order.note}</span>
+                          {isCurrentUser && (
+                            <span
+                              className="flex h-[18px] w-[18px] shrink-0 items-center justify-center rounded-full bg-indigo-100 text-indigo-600 ring-1 ring-indigo-200/70 dark:bg-indigo-500/15 dark:text-indigo-400 dark:ring-indigo-500/20"
+                              title="Senin siparişin"
+                              aria-label="Senin siparişin"
+                            >
+                              <MousePointer2 className="h-2.5 w-2.5 fill-current" />
+                            </span>
+                          )}
                         </div>
-                      )}
+                        <span className="mt-0.5 block text-[9px] font-semibold text-slate-400">
+                          {formatOrderTime(order.updatedAt || order.createdAt)}
+                        </span>
+                      </div>
                     </div>
                   </td>
-                  {menu.length > 0 && menu.some(m => m.price > 0) && (
-                    <td className="px-6 py-5 text-right align-top">
-                      {orderPrice > 0 && (
-                        <span className="inline-flex items-center px-3 py-1.5 bg-emerald-50 dark:bg-emerald-900/20 text-emerald-600 dark:text-emerald-400 rounded-xl font-bold">
-                          ₺{orderPrice.toFixed(0)}
+
+                  <td className="px-4 py-4 align-top">
+                    <div className="flex max-w-md flex-wrap gap-1.5">
+                      {order.choices.map((choice, choiceIndex) => (
+                        <span
+                          key={`${choice.item}-${choiceIndex}`}
+                          className="inline-flex items-center gap-1.5 rounded-lg border border-slate-200 bg-white px-2 py-1 text-[10px] font-bold text-slate-600 shadow-sm transition group-hover:border-indigo-100 dark:border-zinc-700 dark:bg-zinc-800 dark:text-zinc-300 dark:group-hover:border-indigo-500/20"
+                        >
+                          <span className="font-black text-indigo-600 dark:text-indigo-400">
+                            {choice.quantity}x
+                          </span>
+                          {choice.item}
                         </span>
+                      ))}
+                    </div>
+                    {order.note && (
+                      <div className="mt-2 flex max-w-md items-start gap-1.5 text-[10px] font-medium text-amber-600 dark:text-amber-400">
+                        <MessageSquareText className="mt-0.5 h-3 w-3 shrink-0" />
+                        <span className="line-clamp-2">{order.note}</span>
+                      </div>
+                    )}
+                  </td>
+
+                  {hasPrices && (
+                    <td className="whitespace-nowrap px-4 py-4 text-right align-top">
+                      {orderPrice > 0 ? (
+                        <span className="inline-flex items-center gap-1 rounded-xl bg-emerald-50 px-2.5 py-1.5 text-xs font-black text-emerald-600 dark:bg-emerald-900/20 dark:text-emerald-400">
+                          <ReceiptText className="h-3.5 w-3.5" />₺{orderPrice.toFixed(0)}
+                        </span>
+                      ) : (
+                        <span className="text-slate-300 dark:text-zinc-700">—</span>
                       )}
                     </td>
                   )}
-                  <td className="w-[100px] min-w-[100px] max-w-[100px] px-3 py-5 text-right align-top">
-                    {(isCurrentUser || isAdmin) ? (
-                      <PopConfirm
-                        title={order.isPaid ? "Ödemeyi geri al" : "Ödeme onayı"}
-                        description={
-                          order.isPaid
-                            ? "Bu siparişin ödeme durumunu 'Ödenmedi' olarak güncellemek istiyor musunuz?"
-                            : "Bu sipariş için ödeme yapıldığını onaylamak istiyor musunuz?"
-                        }
-                        onConfirm={() => onUpdatePayment?.(order.userId, !order.isPaid)}
-                        confirmText={order.isPaid ? "Geri Al" : "Ödedim"}
-                        cancelText="Vazgeç"
-                        variant={order.isPaid ? "danger" : "default"}
-                      >
-                        <button
-                          className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl text-xs font-bold border transition-all ${
-                            order.isPaid
-                              ? "bg-emerald-50 dark:bg-emerald-900/20 text-emerald-600 dark:text-emerald-400 border-emerald-200 dark:border-emerald-800/40 hover:bg-emerald-100 dark:hover:bg-emerald-900/40"
-                              : "bg-slate-50 dark:bg-zinc-700 text-slate-400 dark:text-zinc-400 border-slate-200 dark:border-zinc-600 hover:bg-rose-50 dark:hover:bg-rose-900/20 hover:text-rose-500 dark:hover:text-rose-400 hover:border-rose-200 dark:hover:border-rose-800/40"
-                          }`}
-                          title={order.isPaid ? "Ödendi - değiştirmek için tıkla" : "Ödenmedi - ödediğinizi bildirmek için tıkla"}
-                        >
-                          {order.isPaid ? (
-                            <>
-                              <svg xmlns="http://www.w3.org/2000/svg" className="h-3.5 w-3.5" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2.5}><path strokeLinecap="round" strokeLinejoin="round" d="M5 13l4 4L19 7" /></svg>
-                              Ödendi
-                            </>
-                          ) : (
-                            <>
-                              <svg xmlns="http://www.w3.org/2000/svg" className="h-3.5 w-3.5" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2}><path strokeLinecap="round" strokeLinejoin="round" d="M12 8v4m0 4h.01M21 12a9 9 0 11-18 0 9 9 0 0118 0z" /></svg>
-                              Ödenmedi
-                            </>
-                          )}
-                        </button>
-                      </PopConfirm>
-                    ) : (
-                      <span className={`inline-flex items-center gap-1 px-3 py-1.5 rounded-xl text-xs font-bold border ${
-                        order.isPaid
-                          ? "bg-emerald-50 dark:bg-emerald-900/20 text-emerald-600 dark:text-emerald-400 border-emerald-200 dark:border-emerald-800/40"
-                          : "bg-slate-50 dark:bg-zinc-700 text-slate-400 dark:text-zinc-500 border-slate-200 dark:border-zinc-600"
-                      }`}>
-                        {order.isPaid ? (
-                          <><svg xmlns="http://www.w3.org/2000/svg" className="h-3.5 w-3.5" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2.5}><path strokeLinecap="round" strokeLinejoin="round" d="M5 13l4 4L19 7" /></svg>Ödendi</>
-                        ) : (
-                          <>Ödenmedi</>
-                        )}
-                      </span>
-                    )}
+
+                  <td className="whitespace-nowrap px-4 py-4 text-right align-top">
+                    <PaymentControl
+                      order={order}
+                      canManage={canManage}
+                      onUpdatePayment={onUpdatePayment}
+                    />
                   </td>
-                  <td className="px-6 py-5 text-right align-top">
-                    {(isCurrentUser || isAdmin) && (orderingAllowed || isAdmin) && (
-                      <PopConfirm
-                        title={`${order.name} isimli kaydı silmek istediğinize emin misiniz?`}
-                        description="Bu sipariş kalıcı olarak silinecektir."
-                        onConfirm={() => onDelete(order.name)}
-                        confirmText="Sil"
-                        variant="danger"
-                      >
-                        <button
-                          className="p-2 text-slate-400 dark:text-slate-600 hover:text-rose-500 dark:hover:text-rose-400 hover:bg-rose-50 dark:hover:bg-rose-900/20 rounded-xl transition-all"
-                          title="Siparişi Sil"
-                        >
-                          <svg xmlns="http://www.w3.org/2000/svg" className="h-6 w-6" fill="none" viewBox="0 0 24 24" stroke="currentColor">
-                            <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M19 7l-.867 12.142A2 2 0 0116.138 21H7.862a2 2 0 01-1.995-1.858L5 7m5 4v6m4-6v6m1-10V4a1 1 0 00-1-1h-4a1 1 0 00-1 1v3M4 7h16" />
-                          </svg>
-                        </button>
-                      </PopConfirm>
-                    )}
+
+                  <td className="px-3 py-4 text-right align-top">
+                    <DeleteControl
+                      order={order}
+                      canDelete={canDelete}
+                      onDelete={onDelete}
+                    />
                   </td>
                 </tr>
               );

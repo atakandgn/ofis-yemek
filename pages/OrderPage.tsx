@@ -1,4 +1,4 @@
-import React, { useState, useEffect, useCallback } from "react";
+import React, { useState, useEffect, useCallback, useMemo } from "react";
 import { useNavigate } from "react-router-dom";
 import confetti from "canvas-confetti";
 import { toast } from "react-toastify";
@@ -17,7 +17,19 @@ import LiveChat from "../components/LiveChat";
 import RestaurantVote from "../components/RestaurantVote";
 import PersonalOrderHistory from "../components/PersonalOrderHistory";
 import DotGrid from "../components/backgrounds/DotGrids";
-import { ChevronRight, LogOut, MousePointer2, Rainbow, Settings, User } from "lucide-react";
+import {
+  ChevronRight,
+  CircleDollarSign,
+  LogOut,
+  MousePointer2,
+  PackageCheck,
+  Rainbow,
+  RefreshCw,
+  Settings,
+  ShoppingBag,
+  User,
+  UsersRound,
+} from "lucide-react";
 import { useCursorAnimation } from "@/context/CursorAnimationContext";
 
 const API_URL = API_BASE_URL;
@@ -55,6 +67,33 @@ const OrderPage: React.FC = () => {
     menu: [],
     settings: null,
   });
+
+  const activeOrderStats = useMemo(() => {
+    const itemCount = state.orders.reduce(
+      (total, order) =>
+        total +
+        order.choices.reduce(
+          (orderTotal, choice) => orderTotal + choice.quantity,
+          0,
+        ),
+      0,
+    );
+    const totalAmount = state.orders.reduce(
+      (total, order) => total + (order.totalPrice ?? 0),
+      0,
+    );
+    const paidCount = state.orders.filter((order) => Boolean(order.isPaid)).length;
+
+    return {
+      itemCount,
+      totalAmount,
+      paidCount,
+      paymentRate:
+        state.orders.length > 0
+          ? Math.round((paidCount / state.orders.length) * 100)
+          : 0,
+    };
+  }, [state.orders]);
 
   const [showLeaderboard, setShowLeaderboard] = useState(false);
   const [historyRefreshKey, setHistoryRefreshKey] = useState(0);
@@ -927,36 +966,98 @@ const OrderPage: React.FC = () => {
             className="lg:col-span-7 animate-fade-in-up"
             style={{ animationDelay: "0.2s" }}
           >
-            <div className="flex items-center justify-between mb-6">
-              <div>
-                <h2 className="text-2xl font-bold text-slate-800 dark:text-slate-100">
-                  Aktif Siparişler
-                </h2>
-                <p className="text-sm text-slate-500 dark:text-slate-400 font-medium">
-                  Toplam {state.orders.length} kişi katıldı
-                </p>
-              </div>
-              <button
-                onClick={loadOrders}
-                className="p-3 text-slate-400 dark:text-slate-500 hover:text-indigo-600 dark:hover:text-indigo-400 hover:bg-indigo-50 dark:hover:bg-indigo-900/20 rounded-xl transition-all"
-                title="Listeyi Yenile"
-              >
-                <svg
-                  xmlns="http://www.w3.org/2000/svg"
-                  className="h-6 w-6"
-                  fill="none"
-                  viewBox="0 0 24 24"
-                  stroke="currentColor"
+            <div className="relative mb-4 overflow-hidden rounded-3xl border border-indigo-100/20 bg-gradient-to-br from-white via-indigo-50/70 to-violet-50/80 p-5 text-slate-900 shadow-xl shadow-indigo-100/60 transition-colors duration-300 dark:border-white/[0.06] dark:from-slate-950 dark:via-slate-950 dark:to-indigo-950/80 dark:text-white dark:shadow-none sm:p-6">
+              <div className="pointer-events-none absolute -right-16 -top-20 h-52 w-52 rounded-full bg-indigo-300/35 blur-3xl dark:bg-indigo-500/30" />
+              <div className="pointer-events-none absolute -bottom-20 left-1/3 h-40 w-40 rounded-full bg-violet-300/30 blur-3xl dark:bg-violet-500/20" />
+
+              <div className="relative flex items-start justify-between gap-4">
+                <div className="flex min-w-0 items-center gap-3">
+                  <div className="flex h-11 w-11 shrink-0 items-center justify-center rounded-2xl bg-white/80 text-indigo-600 shadow-sm ring-1 ring-indigo-100 backdrop-blur-sm dark:bg-white/10 dark:text-indigo-300 dark:ring-white/10">
+                    <ShoppingBag className="h-5 w-5" />
+                  </div>
+                  <div className="min-w-0">
+                    <div className="mb-0.5 flex items-center gap-2">
+                      <span className="relative flex h-2 w-2 shrink-0">
+                        {orderingAllowed && (
+                          <span className="absolute inline-flex h-full w-full animate-ping rounded-full bg-emerald-400 opacity-70" />
+                        )}
+                        <span
+                          className={`relative inline-flex h-2 w-2 rounded-full ${orderingAllowed ? "bg-emerald-400" : "bg-rose-400"}`}
+                        />
+                      </span>
+                      <p className={`text-[9px] font-extrabold uppercase tracking-[0.18em] ${orderingAllowed ? "text-emerald-600 dark:text-emerald-300" : "text-rose-600 dark:text-rose-300"}`}>
+                        {orderingAllowed ? "Siparişler canlı" : "Siparişler kapalı"}
+                      </p>
+                    </div>
+                    <h2 className="truncate text-xl font-extrabold tracking-tight sm:text-2xl">
+                      Aktif Siparişler
+                    </h2>
+                    <p className="mt-0.5 text-xs font-medium text-slate-500 dark:text-slate-400">
+                      Ekibin bugünkü seçimleri tek ekranda
+                    </p>
+                  </div>
+                </div>
+
+                <button
+                  type="button"
+                  onClick={loadOrders}
+                  disabled={state.loading}
+                  aria-label="Sipariş listesini yenile"
+                  title="Listeyi yenile"
+                  className="group flex h-10 w-10 shrink-0 items-center justify-center rounded-xl border border-indigo-100 bg-white/80 text-slate-500 shadow-sm transition hover:border-indigo-300 hover:bg-indigo-600 hover:text-white disabled:cursor-wait disabled:opacity-60 dark:border-white/10 dark:bg-white/[0.08] dark:text-slate-300 dark:shadow-none dark:hover:border-indigo-400/40 dark:hover:bg-indigo-500"
                 >
-                  <path
-                    strokeLinecap="round"
-                    strokeLinejoin="round"
-                    strokeWidth={2}
-                    d="M4 4v5h.582m15.356 2A8.001 8.001 0 004.582 9m0 0H9m11 11v-5h-.581m0 0a8.003 8.003 0 01-15.357-2m15.357 2H15"
+                  <RefreshCw
+                    className={`h-4 w-4 transition-transform group-hover:rotate-180 ${state.loading ? "animate-spin" : ""}`}
                   />
-                </svg>
-              </button>
+                </button>
+              </div>
+
+              <div className="relative mt-5 grid grid-cols-3 gap-2 sm:gap-3">
+                <div className="rounded-2xl border border-indigo-100/80 bg-white/70 p-3 shadow-sm backdrop-blur-sm dark:border-white/[0.08] dark:bg-white/[0.06] dark:shadow-none">
+                  <UsersRound className="mb-2 h-4 w-4 text-indigo-500 dark:text-indigo-300" />
+                  <p className="text-lg font-black tabular-nums sm:text-xl">
+                    {state.orders.length}
+                  </p>
+                  <p className="truncate text-[9px] font-bold uppercase tracking-wider text-slate-500 dark:text-slate-400 sm:text-[10px]">
+                    Katılımcı
+                  </p>
+                </div>
+                <div className="rounded-2xl border border-violet-100/80 bg-white/70 p-3 shadow-sm backdrop-blur-sm dark:border-white/[0.08] dark:bg-white/[0.06] dark:shadow-none">
+                  <PackageCheck className="mb-2 h-4 w-4 text-violet-500 dark:text-violet-300" />
+                  <p className="text-lg font-black tabular-nums sm:text-xl">
+                    {activeOrderStats.itemCount}
+                  </p>
+                  <p className="truncate text-[9px] font-bold uppercase tracking-wider text-slate-500 dark:text-slate-400 sm:text-[10px]">
+                    Toplam ürün
+                  </p>
+                </div>
+                <div className="rounded-2xl border border-emerald-100/80 bg-white/70 p-3 shadow-sm backdrop-blur-sm dark:border-white/[0.08] dark:bg-white/[0.06] dark:shadow-none">
+                  <CircleDollarSign className="mb-2 h-4 w-4 text-emerald-500 dark:text-emerald-300" />
+                  <p className="truncate text-lg font-black tabular-nums sm:text-xl">
+                    ₺{activeOrderStats.totalAmount.toLocaleString("tr-TR")}
+                  </p>
+                  <p className="truncate text-[9px] font-bold uppercase tracking-wider text-slate-500 dark:text-slate-400 sm:text-[10px]">
+                    Sipariş toplamı
+                  </p>
+                </div>
+              </div>
+
+              <div className="relative mt-4">
+                <div className="mb-1.5 flex items-center justify-between text-[10px] font-bold">
+                  <span className="text-slate-500 dark:text-slate-400">Ödeme ilerlemesi</span>
+                  <span className="text-emerald-600 dark:text-emerald-300">
+                    {activeOrderStats.paidCount}/{state.orders.length} ödendi
+                  </span>
+                </div>
+                <div className="h-1.5 overflow-hidden rounded-full bg-slate-200/80 dark:bg-white/10">
+                  <div
+                    className="h-full rounded-full bg-gradient-to-r from-emerald-400 to-teal-400 transition-all duration-500"
+                    style={{ width: `${activeOrderStats.paymentRate}%` }}
+                  />
+                </div>
+              </div>
             </div>
+
             <OrderList
               orders={state.orders}
               onDelete={handleDelete}
