@@ -389,33 +389,34 @@ const OrderForm: React.FC<OrderFormProps> = ({
               </p>
             </div>
 
-            {/* Sağ dekor */}
+            {/* Sağ dekor: mini sipariş fişi */}
             <div
-              className="
-          hidden sm:flex
-          h-9 w-9 shrink-0
-          items-center justify-center
-          rounded-xl
-          bg-white/70
-          text-indigo-400
-          ring-1 ring-indigo-100
-          dark:bg-zinc-800/70
-          dark:text-indigo-400
-          dark:ring-zinc-700
-        "
+              aria-hidden="true"
+              className="relative hidden h-12 w-16 shrink-0 sm:block"
             >
-              <svg
-                xmlns="http://www.w3.org/2000/svg"
-                className="h-4 w-4"
-                viewBox="0 0 24 24"
-                fill="none"
-                stroke="currentColor"
-                strokeWidth="2.5"
-                strokeLinecap="round"
-                strokeLinejoin="round"
-              >
-                <path d="m9 18 6-6-6-6" />
-              </svg>
+              <div className="absolute inset-y-1 left-2 right-1 rotate-6 rounded-xl bg-violet-300/40 dark:bg-violet-500/15" />
+              <div className="absolute inset-y-1 left-1 right-2 -rotate-6 rounded-xl bg-indigo-300/50 dark:bg-indigo-500/20" />
+
+              <div className="absolute inset-0 flex flex-col justify-center gap-1 rounded-xl border border-white/80 bg-white/85 px-3 shadow-md shadow-indigo-200/50 backdrop-blur-sm dark:border-zinc-700 dark:bg-zinc-800/90 dark:shadow-none">
+                <span className="h-1 w-7 rounded-full bg-indigo-400/80 dark:bg-indigo-400/70" />
+                <span className="h-1 w-9 rounded-full bg-slate-200 dark:bg-zinc-600" />
+                <span className="h-1 w-5 rounded-full bg-slate-200 dark:bg-zinc-600" />
+              </div>
+
+              <span className="absolute -right-1 -top-1 flex h-5 w-5 items-center justify-center rounded-full bg-emerald-500 text-white shadow-sm ring-2 ring-indigo-50 dark:ring-zinc-800">
+                <svg
+                  xmlns="http://www.w3.org/2000/svg"
+                  className="h-3 w-3"
+                  viewBox="0 0 24 24"
+                  fill="none"
+                  stroke="currentColor"
+                  strokeWidth="3"
+                  strokeLinecap="round"
+                  strokeLinejoin="round"
+                >
+                  <path d="m5 12 4 4L19 6" />
+                </svg>
+              </span>
             </div>
 
           </div>

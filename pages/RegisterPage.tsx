@@ -6,6 +6,7 @@ import { Input } from '../components/ui/FormElements';
 import MoltenMetal from '@/components/backgrounds/MoltenMetal';
 import LightRays from '@/components/backgrounds/LightRays';
 import LightTunnel from '@/components/LightTunnel';
+import PrismaticBurst from '@/components/backgrounds/PrismaticBurst';
 
 const RegisterPage: React.FC = () => {
   const [username, setUsername] = useState('');

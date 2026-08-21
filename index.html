@@ -6,13 +6,23 @@
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title>ETE Foody Office</title>
     <link rel="icon" type="image/x-icon" href="/ico-removebg-preview.png">
-    <script src="https://cdn.tailwindcss.com"></script>
+    <script src="https://cdn.tailwindcss.com/3.4.17"></script>
     <link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600;700;800&display=swap"
         rel="stylesheet">
     <script>
         tailwind.config = {
-            darkMode: 'class',
+            darkMode: 'selector',
         }
+    </script>
+    <script>
+        // Temayı React ilk kez çizilmeden önce uygula. Böylece kayıtlı "light"
+        // tercihi, işletim sisteminin koyu tema ayarı tarafından ezilemez.
+        const savedTheme = localStorage.getItem('theme');
+        const prefersDark = window.matchMedia('(prefers-color-scheme: dark)').matches;
+        document.documentElement.classList.toggle(
+            'dark',
+            savedTheme === 'dark' || (savedTheme === null && prefersDark),
+        );
     </script>
     <style>
         body {
@@ -107,6 +117,47 @@
 
         .animate-backdrop-fade {
             animation: backdropFade 0.2s ease-out forwards;
+        }
+
+        @keyframes leaderboardSheetUp {
+            from {
+                opacity: 0;
+                transform: translateY(100%);
+            }
+
+            to {
+                opacity: 1;
+                transform: translateY(0);
+            }
+        }
+
+        @keyframes leaderboardDrawerIn {
+            from {
+                opacity: 0;
+                transform: translateX(100%);
+            }
+
+            to {
+                opacity: 1;
+                transform: translateX(0);
+            }
+        }
+
+        .leaderboard-drawer {
+            animation: leaderboardSheetUp 0.4s cubic-bezier(0.22, 1, 0.36, 1) forwards;
+        }
+
+        @media (min-width: 640px) {
+            .leaderboard-drawer {
+                animation-name: leaderboardDrawerIn;
+            }
+        }
+
+        @media (prefers-reduced-motion: reduce) {
+            .leaderboard-drawer,
+            .animate-backdrop-fade {
+                animation-duration: 0.01ms;
+            }
         }
 
         @keyframes chatBounce {

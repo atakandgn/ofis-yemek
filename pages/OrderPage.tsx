@@ -61,10 +61,27 @@ const OrderPage: React.FC = () => {
 
   const ORDER_INFO_MESSAGES = [
     "Lütfen herkes sadece kendi seçimini yapsın.",
-    "Ödemelerimizi yemek yedikten sonra yapalım. Fiyatlarda güncellenebilir.",
+    "Ödemelerimizi yemek yedikten sonra yapalım. Fiyatlar güncellenebilir.",
   ];
 
   const [activeInfoIndex, setActiveInfoIndex] = useState(0);
+
+  useEffect(() => {
+    if (!showLeaderboard) return;
+
+    const previousOverflow = document.body.style.overflow;
+    const closeOnEscape = (event: KeyboardEvent) => {
+      if (event.key === "Escape") setShowLeaderboard(false);
+    };
+
+    document.body.style.overflow = "hidden";
+    window.addEventListener("keydown", closeOnEscape);
+
+    return () => {
+      document.body.style.overflow = previousOverflow;
+      window.removeEventListener("keydown", closeOnEscape);
+    };
+  }, [showLeaderboard]);
 
   useEffect(() => {
     if (!orderingAllowed) {
@@ -332,10 +349,10 @@ const OrderPage: React.FC = () => {
       {/* DotGrid Background */}
       <div className="absolute inset-0 z-0 pointer-events-none opacity-40">
         <DotGrid
-          dotSize={3}
-          gap={18}
-          baseColor={isDark ? "#52525b" : "#cbd5e1"}
-          activeColor={isDark ? "#818cf8" : "#6366f1"}
+          dotSize={2}
+          gap={20}
+          baseColor={isDark ? "#525263" : "#aab7c7"}
+          activeColor={isDark ? "#6f7cee" : "#5052d3"}
           proximity={120}
           shockRadius={250}
           shockStrength={5}
@@ -345,8 +362,26 @@ const OrderPage: React.FC = () => {
       </div>
 
       {/* Header */}
-      <header className="bg-white/80 dark:bg-zinc-800/90 backdrop-blur-md border-b border-indigo-100 dark:border-indigo-900 sticky top-0 z-50 px-6 py-2 mb-10 shadow-sm transition-colors duration-300">
-        <div className="max-w-7xl mx-auto flex items-center justify-between">
+      <header
+        className="
+        sticky
+        top-0
+        z-50
+        mb-10
+        border-b
+        border-slate-200/50
+        bg-white/70
+        px-6
+        py-2
+        backdrop-blur-xl
+        transition-all
+        duration-300
+
+        dark:border-indigo-500/[0.08]
+        dark:bg-zinc-900/70
+        dark:shadow-[0_8px_40px_rgba(79,70,229,0.04)]"
+      >
+      <div className="max-w-7xl mx-auto flex items-center justify-between">
           <div className="flex flex-col md:flex-row md:items-center gap-2 md:gap-4">
             <div className="flex items-end justify-end gap-3">
               <img
@@ -404,6 +439,8 @@ const OrderPage: React.FC = () => {
             {/* Leaderboard Toggle */}
             <button
               onClick={() => setShowLeaderboard(!showLeaderboard)}
+              aria-label="Liderlik tablosunu aç"
+              aria-expanded={showLeaderboard}
               className={`p-3 rounded-2xl transition-all shadow-sm w-[44px] h-[44px] ${showLeaderboard
                 ? "bg-indigo-600 text-white"
                 : "bg-slate-100 dark:bg-zinc-700 text-slate-600 dark:text-zinc-200 hover:bg-indigo-600 hover:text-white dark:hover:bg-indigo-600"
@@ -845,13 +882,6 @@ const OrderPage: React.FC = () => {
           </div>
         )}
 
-        {/* Leaderboard Modal */}
-        {showLeaderboard && (
-          <div className="mb-8 animate-fade-in-up">
-            <Leaderboard onClose={() => setShowLeaderboard(false)} />
-          </div>
-        )}
-
         <div className="grid grid-cols-1 lg:grid-cols-12 gap-10 pb-20">
           <div
             className="lg:col-span-5 space-y-8 animate-fade-in-up"
@@ -916,6 +946,26 @@ const OrderPage: React.FC = () => {
           </div>
         </div>
       </main>
+
+      {/* Leaderboard drawer */}
+      {showLeaderboard && (
+        <div
+          className="fixed inset-0 z-[1100]"
+          role="dialog"
+          aria-modal="true"
+          aria-label="Liderlik tablosu"
+        >
+          <button
+            type="button"
+            aria-label="Liderlik tablosunu kapat"
+            onClick={() => setShowLeaderboard(false)}
+            className="absolute inset-0 h-full w-full cursor-default bg-slate-950/45 backdrop-blur-sm animate-backdrop-fade"
+          />
+          <div className="leaderboard-drawer absolute inset-x-0 bottom-0 h-[92dvh] overflow-hidden rounded-t-[2rem] border border-white/10 bg-slate-50 shadow-2xl dark:bg-zinc-950 sm:left-auto sm:right-0 sm:top-0 sm:h-full sm:w-[540px] sm:max-w-[92vw] sm:rounded-none sm:rounded-l-[2rem]">
+            <Leaderboard onClose={() => setShowLeaderboard(false)} />
+          </div>
+        </div>
+      )}
 
       {/* Float Payment Button */}
       <FloatPayment

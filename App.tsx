@@ -107,22 +107,6 @@ const PublicRoute: React.FC<{ children: React.ReactNode }> = ({ children }) => {
   return <>{children}</>;
 };
 
-// Theme wrapper component
-const ThemeWrapper: React.FC<{ children: React.ReactNode }> = ({ children }) => {
-  React.useEffect(() => {
-    const saved = localStorage.getItem('theme');
-    const prefersDark = window.matchMedia('(prefers-color-scheme: dark)').matches;
-
-    if (saved === 'dark' || (!saved && prefersDark)) {
-      document.documentElement.classList.add('dark');
-    } else {
-      document.documentElement.classList.remove('dark');
-    }
-  }, []);
-
-  return <>{children}</>;
-};
-
 const AppRoutes: React.FC = () => {
   const isDark = document.documentElement.classList.contains('dark');
 
@@ -250,15 +234,13 @@ const AppRoutes: React.FC = () => {
 const App: React.FC = () => {
   return (
     <BrowserRouter>
-      <ThemeWrapper>
-        <ThemeColorProvider>
-          <CursorAnimationProvider>
-            <AuthProvider>
-              <AppRoutes />
-            </AuthProvider>
-          </CursorAnimationProvider>
-        </ThemeColorProvider>
-      </ThemeWrapper>
+      <ThemeColorProvider>
+        <CursorAnimationProvider>
+          <AuthProvider>
+            <AppRoutes />
+          </AuthProvider>
+        </CursorAnimationProvider>
+      </ThemeColorProvider>
     </BrowserRouter>
   );
 };
