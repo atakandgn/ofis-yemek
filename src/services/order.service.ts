@@ -6,9 +6,45 @@ import {
 import { menuRepo } from "../repositories/menu.repo.js";
 import { userRepo } from "../repositories/user.repo.js";
 import { historyRepo } from "../repositories/history.repo.js";
+import { favoriteOrderRepo } from "../repositories/favorite-order.repo.js";
 import { settingsRepo } from "../repositories/settings.repo.js";
 import { isOrderingAllowed } from "../utils/orderingRules.js";
 import { publish } from "../realtime/sseHub.js";
+
+function favoriteFingerprint(choices: OrderItem[]): string {
+  const grouped = new Map<string, number>();
+
+  for (const choice of choices) {
+    const key = choice.item.trim().toLocaleLowerCase("tr-TR");
+    grouped.set(key, (grouped.get(key) ?? 0) + choice.quantity);
+  }
+
+  return JSON.stringify(
+    Array.from(grouped.entries()).sort(([a], [b]) =>
+      a < b ? -1 : a > b ? 1 : 0,
+    ),
+  );
+}
+
+function sanitizeFavoriteChoices(choices: OrderItem[]): OrderItem[] {
+  if (!Array.isArray(choices)) return [];
+
+  return choices
+    .map((choice) => ({
+      item: typeof choice?.item === "string" ? choice.item.trim() : "",
+      quantity: Number(choice?.quantity),
+      ...(Number.isFinite(Number(choice?.price))
+        ? { price: Number(choice.price) }
+        : {}),
+    }))
+    .filter(
+      (choice) =>
+        choice.item.length > 0 &&
+        Number.isInteger(choice.quantity) &&
+        choice.quantity > 0 &&
+        choice.quantity <= 99,
+    );
+}
 
 export const orderService = {
   getOrders(): Order[] {
@@ -116,6 +152,48 @@ export const orderService = {
       totalSpent: u.total_spent,
       score: u.score,
     }));
+  },
+
+  getPersonalHistory(userId: number) {
+    return {
+      history: historyRepo.getForUser(userId).map(({ historyId, date, order }) => ({
+        id: historyId,
+        date,
+        choices: order.choices,
+        totalPrice: order.totalPrice,
+        note: order.note ?? null,
+      })),
+      favorites: favoriteOrderRepo.getByUserId(userId),
+    };
+  },
+
+  addFavoriteOrder(
+    userId: number,
+    choices: OrderItem[],
+    note?: string | null,
+  ) {
+    const validChoices = sanitizeFavoriteChoices(choices);
+    if (validChoices.length === 0) {
+      throw { status: 400, message: "Favoriye eklenecek geçerli bir sipariş yok" };
+    }
+
+    favoriteOrderRepo.create(
+      userId,
+      validChoices,
+      note?.trim().slice(0, 200) || null,
+      favoriteFingerprint(validChoices),
+    );
+    return favoriteOrderRepo.getByUserId(userId);
+  },
+
+  removeFavoriteOrder(userId: number, favoriteId: number) {
+    if (!Number.isInteger(favoriteId) || favoriteId <= 0) {
+      throw { status: 400, message: "Geçersiz favori" };
+    }
+    if (!favoriteOrderRepo.delete(userId, favoriteId)) {
+      throw { status: 404, message: "Favori bulunamadı" };
+    }
+    return favoriteOrderRepo.getByUserId(userId);
   },
 
   updatePaymentStatus(

@@ -63,6 +63,38 @@ export const ordersController = {
     }
   },
 
+  getPersonalHistory(req: Request, res: Response, next: NextFunction): void {
+    try {
+      res.json(orderService.getPersonalHistory(req.user.id));
+    } catch (error) {
+      next(error);
+    }
+  },
+
+  addFavoriteOrder(req: Request, res: Response, next: NextFunction): void {
+    try {
+      const { choices, note } = req.body ?? {};
+      res.status(201).json(
+        orderService.addFavoriteOrder(req.user.id, choices, note ?? null),
+      );
+    } catch (error) {
+      next(error);
+    }
+  },
+
+  removeFavoriteOrder(req: Request, res: Response, next: NextFunction): void {
+    try {
+      res.json(
+        orderService.removeFavoriteOrder(
+          req.user.id,
+          Number(req.params.favoriteId),
+        ),
+      );
+    } catch (error) {
+      next(error);
+    }
+  },
+
   archiveOrders(_req: Request, res: Response, next: NextFunction): void {
     try {
       res.json(orderService.archiveOrders());

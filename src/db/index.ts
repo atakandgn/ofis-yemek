@@ -88,6 +88,17 @@ function createTables(): void {
       total_items INTEGER DEFAULT 0
     );
 
+    CREATE TABLE IF NOT EXISTS favorite_orders (
+      id INTEGER PRIMARY KEY AUTOINCREMENT,
+      user_id INTEGER NOT NULL,
+      choices TEXT NOT NULL,
+      note TEXT DEFAULT NULL,
+      fingerprint TEXT NOT NULL,
+      created_at TEXT DEFAULT CURRENT_TIMESTAMP,
+      UNIQUE(user_id, fingerprint),
+      FOREIGN KEY (user_id) REFERENCES users(id) ON DELETE CASCADE
+    );
+
     CREATE TABLE IF NOT EXISTS settings (
       id INTEGER PRIMARY KEY CHECK (id = 1),
       order_start_time TEXT DEFAULT '09:00',

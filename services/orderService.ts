@@ -1,5 +1,10 @@
 
-import { Order, OrderItem } from '../types';
+import {
+  FavoriteOrder,
+  Order,
+  OrderItem,
+  PersonalOrderHistoryResponse,
+} from '../types';
 import { API_BASE_URL } from '../constants';
 
 const API_URL = `${API_BASE_URL}/orders`;
@@ -63,5 +68,35 @@ export const orderService = {
       console.error('Sipariş silme hatası:', error);
       throw error;
     }
-  }
+  },
+
+  getPersonalHistory: async (): Promise<PersonalOrderHistoryResponse> => {
+    const response = await fetch(`${API_URL}/history/me`, {
+      headers: getAuthHeaders(),
+    });
+    if (!response.ok) throw new Error('Sipariş geçmişi yüklenemedi');
+    return await response.json();
+  },
+
+  addFavoriteOrder: async (
+    choices: OrderItem[],
+    note?: string | null,
+  ): Promise<FavoriteOrder[]> => {
+    const response = await fetch(`${API_URL}/favorites`, {
+      method: 'POST',
+      headers: getAuthHeaders(),
+      body: JSON.stringify({ choices, note: note ?? null }),
+    });
+    if (!response.ok) throw new Error('Sipariş favoriye eklenemedi');
+    return await response.json();
+  },
+
+  removeFavoriteOrder: async (favoriteId: number): Promise<FavoriteOrder[]> => {
+    const response = await fetch(`${API_URL}/favorites/${favoriteId}`, {
+      method: 'DELETE',
+      headers: getAuthHeaders(),
+    });
+    if (!response.ok) throw new Error('Favori kaldırılamadı');
+    return await response.json();
+  },
 };

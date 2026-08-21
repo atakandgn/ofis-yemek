@@ -31,6 +31,22 @@ export const historyRepo = {
     }));
   },
 
+  getForUser(userId: number): Array<{
+    historyId: number;
+    date: string;
+    order: Order;
+  }> {
+    return this.getAll().flatMap((archive) =>
+      archive.orders
+        .filter((order) => order.userId === userId)
+        .map((order) => ({
+          historyId: archive.id,
+          date: archive.date,
+          order,
+        })),
+    );
+  },
+
   create(
     date: string,
     ordersJson: string,

@@ -15,6 +15,7 @@ import { API_BASE_URL } from "../constants";
 import FloatPayment from "../components/FloatPayment";
 import LiveChat from "../components/LiveChat";
 import RestaurantVote from "../components/RestaurantVote";
+import PersonalOrderHistory from "../components/PersonalOrderHistory";
 import DotGrid from "../components/backgrounds/DotGrids";
 import { ChevronRight, LogOut, MousePointer2, Rainbow, Settings, User } from "lucide-react";
 import { useCursorAnimation } from "@/context/CursorAnimationContext";
@@ -56,6 +57,12 @@ const OrderPage: React.FC = () => {
   });
 
   const [showLeaderboard, setShowLeaderboard] = useState(false);
+  const [historyRefreshKey, setHistoryRefreshKey] = useState(0);
+  const [prefillOrder, setPrefillOrder] = useState<{
+    requestId: number;
+    choices: OrderItem[];
+    note?: string | null;
+  } | null>(null);
   const [orderingAllowed, setOrderingAllowed] = useState(true);
   const [orderingMessage, setOrderingMessage] = useState("");
 
@@ -209,6 +216,9 @@ const OrderPage: React.FC = () => {
           });
         } else if (data.type === "paymentStatusUpdated") {
           setState((prev) => ({ ...prev, orders: data.orders }));
+        } else if (data.type === "ordersArchived") {
+          setState((prev) => ({ ...prev, orders: data.orders ?? [] }));
+          setHistoryRefreshKey((current) => current + 1);
         } else if (
           data.type === "menuUpdated" ||
           data.type === "settingsUpdated"
@@ -339,6 +349,18 @@ const OrderPage: React.FC = () => {
         theme: isDark ? "dark" : "light",
       });
     }
+  };
+
+  const handleRepeatOrder = (
+    choices: OrderItem[],
+    note?: string | null,
+  ) => {
+    setPrefillOrder({ requestId: Date.now(), choices, note });
+    window.setTimeout(() => {
+      document
+        .getElementById("order-form")
+        ?.scrollIntoView({ behavior: "smooth", block: "start" });
+    }, 0);
   };
 
   const toggleTheme = () => setIsDark(!isDark);
@@ -882,7 +904,7 @@ const OrderPage: React.FC = () => {
           </div>
         )}
 
-        <div className="grid grid-cols-1 lg:grid-cols-12 gap-10 pb-20">
+        <div className="grid grid-cols-1 lg:grid-cols-12 gap-10 pb-10">
           <div
             className="lg:col-span-5 space-y-8 animate-fade-in-up"
             style={{ animationDelay: "0.1s" }}
@@ -896,6 +918,7 @@ const OrderPage: React.FC = () => {
               orderingAllowed={orderingAllowed}
               settings={state.settings}
               onCountdownEnd={checkOrderingStatus}
+              prefillOrder={prefillOrder}
             />
             <Summary orders={state.orders} menu={state.menu} />
           </div>
@@ -945,6 +968,13 @@ const OrderPage: React.FC = () => {
             />
           </div>
         </div>
+
+        <PersonalOrderHistory
+          menu={state.menu}
+          orderingAllowed={orderingAllowed}
+          onRepeat={handleRepeatOrder}
+          refreshKey={historyRefreshKey}
+        />
       </main>
 
       {/* Leaderboard drawer */}

@@ -12,6 +12,11 @@ interface OrderFormProps {
   orderingAllowed?: boolean;
   settings?: Settings | null;
   onCountdownEnd?: () => void;
+  prefillOrder?: {
+    requestId: number;
+    choices: OrderItem[];
+    note?: string | null;
+  } | null;
 }
 
 const OrderForm: React.FC<OrderFormProps> = ({
@@ -22,12 +27,24 @@ const OrderForm: React.FC<OrderFormProps> = ({
   orderingAllowed = true,
   settings,
   onCountdownEnd,
+  prefillOrder,
 }) => {
   const { user } = useAuth();
   const [choices, setChoices] = useState<OrderItem[]>([
     { item: "", quantity: 1 },
   ]);
   const [note, setNote] = useState("");
+
+  useEffect(() => {
+    if (!prefillOrder) return;
+    setChoices(
+      prefillOrder.choices.map((choice) => ({
+        item: choice.item,
+        quantity: choice.quantity,
+      })),
+    );
+    setNote(prefillOrder.note ?? "");
+  }, [prefillOrder]);
 
   // Geri sayım state
   const [countdown, setCountdown] = useState<{
@@ -159,8 +176,9 @@ const OrderForm: React.FC<OrderFormProps> = ({
 
   return (
     <form
+      id="order-form"
       onSubmit={handleSubmit}
-      className="bg-white dark:bg-zinc-800 p-6 rounded-3xl shadow-xl shadow-slate-200/50 dark:shadow-none border border-slate-100 dark:border-zinc-700 transition-colors duration-300"
+      className="scroll-mt-28 bg-white dark:bg-zinc-800 p-6 rounded-3xl shadow-xl shadow-slate-200/50 dark:shadow-none border border-slate-100 dark:border-zinc-700 transition-colors duration-300"
     >
       <h2 className="text-xl font-bold text-slate-800 dark:text-slate-100 mb-6 flex items-center gap-2">
         <span className="w-2 h-6 bg-indigo-600 rounded-full"></span>

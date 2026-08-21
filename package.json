@@ -5,7 +5,7 @@
   "type": "module",
   "scripts": {
     "dev": "concurrently \"npm run server\" \"npm run client\"",
-    "server": "tsx --tsconfig tsconfig.server.json src/server.ts",
+    "server": "tsx watch --tsconfig tsconfig.server.json src/server.ts",
     "server:old": "node server.js",
     "client": "vite",
     "build": "vite build",

@@ -61,6 +61,27 @@ export interface LeaderboardEntry {
   score: number;
 }
 
+export interface PersonalOrderHistoryEntry {
+  id: number;
+  date: string;
+  choices: OrderItem[];
+  totalPrice: number;
+  note: string | null;
+}
+
+export interface FavoriteOrder {
+  id: number;
+  choices: OrderItem[];
+  note: string | null;
+  fingerprint: string;
+  createdAt: string;
+}
+
+export interface PersonalOrderHistoryResponse {
+  history: PersonalOrderHistoryEntry[];
+  favorites: FavoriteOrder[];
+}
+
 export interface OrderState {
   orders: Order[];
   menu: MenuItem[];
