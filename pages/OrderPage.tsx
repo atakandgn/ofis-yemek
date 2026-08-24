@@ -108,6 +108,12 @@ const OrderPage: React.FC = () => {
   const ORDER_INFO_MESSAGES = [
     "Lütfen herkes sadece kendi seçimini yapsın.",
     "Ödemelerimizi yemek yedikten sonra yapalım. Fiyatlar güncellenebilir.",
+    //   "Mesai varsa Foody var! 🍽️",
+    // "Deadline bekler, yemek beklemez 😄",
+    // "Gece mesaisinin yakıtı yolda! 🚀",
+    // "İşler uzun, siparişler bol olsun 🌯",
+    // "Önce yemek, sonra son bir görev daha 😅",
+    // "Fazla mesaiye ekstra sos yakışır ✨",
   ];
 
   const [activeInfoIndex, setActiveInfoIndex] = useState(0);
