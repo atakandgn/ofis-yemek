@@ -20,7 +20,13 @@ const getNextOrderDay = (): Date => {
   let orderDay = getLastWeekdayOfMonth(year, month);
 
   // Eğer bu ayın son iş günü geçtiyse, gelecek ayın son iş gününü al
-  if (now > orderDay) {
+  // Sadece tarih karşılaştırması yap (saat farkından etkilenmesin)
+  const todayMidnight = new Date(
+    now.getFullYear(),
+    now.getMonth(),
+    now.getDate(),
+  );
+  if (todayMidnight > orderDay) {
     month++;
     if (month > 11) {
       month = 0;
@@ -60,7 +66,9 @@ const CountdownTimer: React.FC = () => {
       const now = new Date();
       const target = getNextOrderDay();
 
-      setOrderDay((prev) => (prev.getTime() === target.getTime() ? prev : target));
+      setOrderDay((prev) =>
+        prev.getTime() === target.getTime() ? prev : target,
+      );
 
       const isToday =
         now.getDate() === target.getDate() &&
@@ -68,7 +76,13 @@ const CountdownTimer: React.FC = () => {
         now.getFullYear() === target.getFullYear();
 
       if (isToday) {
-        setTimeLeft({ days: 0, hours: 0, minutes: 0, seconds: 0, isToday: true });
+        setTimeLeft({
+          days: 0,
+          hours: 0,
+          minutes: 0,
+          seconds: 0,
+          isToday: true,
+        });
         setProgress(1);
         return;
       }
@@ -80,13 +94,21 @@ const CountdownTimer: React.FC = () => {
 
       if (diff > 0) {
         const days = Math.floor(diff / (1000 * 60 * 60 * 24));
-        const hours = Math.floor((diff % (1000 * 60 * 60 * 24)) / (1000 * 60 * 60));
+        const hours = Math.floor(
+          (diff % (1000 * 60 * 60 * 24)) / (1000 * 60 * 60),
+        );
         const minutes = Math.floor((diff % (1000 * 60 * 60)) / (1000 * 60));
         const seconds = Math.floor((diff % (1000 * 60)) / 1000);
 
         setTimeLeft({ days, hours, minutes, seconds, isToday: false });
       } else {
-        setTimeLeft({ days: 0, hours: 0, minutes: 0, seconds: 0, isToday: false });
+        setTimeLeft({
+          days: 0,
+          hours: 0,
+          minutes: 0,
+          seconds: 0,
+          isToday: false,
+        });
       }
 
       // Progress: ayın 1'inden targetStart'a kadar ne kadar yaklaşmışız?
@@ -119,9 +141,9 @@ const CountdownTimer: React.FC = () => {
     sessionStorage.setItem("orderDayConfetti", "true");
 
     // Çözünürlüğü yüksek tutmak için buradaki scalar'ı 3 yapıyoruz
-    const moneyBill = confetti.shapeFromText({ text: '💸', scalar: 3 });
-    const coin = confetti.shapeFromText({ text: '💰', scalar: 3 });
-    const colors = ['#10b981', '#0ea5e9', '#fbbf24', '#f43f5e'];
+    const moneyBill = confetti.shapeFromText({ text: "💸", scalar: 3 });
+    const coin = confetti.shapeFromText({ text: "💰", scalar: 3 });
+    const colors = ["#10b981", "#0ea5e9", "#fbbf24", "#f43f5e"];
 
     const frame = () => {
       // --- SOL TARAFTAN FIRLATILANLAR ---
@@ -132,7 +154,7 @@ const CountdownTimer: React.FC = () => {
         origin: { x: 0 },
         colors: colors,
         shapes: ["circle", "square"],
-        zIndex: 200
+        zIndex: 200,
       });
 
       confetti({
@@ -142,7 +164,7 @@ const CountdownTimer: React.FC = () => {
         origin: { x: 0 },
         shapes: [moneyBill, coin],
         scalar: 2.5, // EKRANDAKİ BOYUT: Orta büyüklük için ideal değer (2.5)
-        zIndex: 210
+        zIndex: 210,
       });
 
       // --- SAĞ TARAFTAN FIRLATILANLAR ---
@@ -153,7 +175,7 @@ const CountdownTimer: React.FC = () => {
         origin: { x: 1 },
         colors: colors,
         shapes: ["circle", "square"],
-        zIndex: 200
+        zIndex: 200,
       });
 
       confetti({
@@ -163,7 +185,7 @@ const CountdownTimer: React.FC = () => {
         origin: { x: 1 },
         shapes: [moneyBill, coin],
         scalar: 2.5, // EKRANDAKİ BOYUT: Orta büyüklük için ideal değer (2.5)
-        zIndex: 210
+        zIndex: 210,
       });
 
       // Kalan süreyi kontrol et
@@ -213,7 +235,8 @@ const CountdownTimer: React.FC = () => {
                   Bugün Sipariş Günü!
                 </h2>
                 <p className="mt-1 text-sm text-slate-600 dark:text-zinc-300/80">
-                  Siparişlerinizi vermeyi unutmayın. Gün içinde ihtiyaç olursa stok/planı güncelleyin.
+                  Siparişlerinizi vermeyi unutmayın. Gün içinde ihtiyaç olursa
+                  stok/planı güncelleyin.
                 </p>
 
                 <div className="mt-4 inline-flex items-center gap-2 rounded-full bg-emerald-600/10 dark:bg-emerald-400/10 px-3 py-1 text-xs font-semibold text-emerald-700 dark:text-emerald-200 border border-emerald-500/15">
@@ -319,7 +342,8 @@ const CountdownTimer: React.FC = () => {
               <div className="mt-3 text-xs text-slate-600 dark:text-zinc-300/70">
                 Kalan süre:{" "}
                 <span className="font-semibold text-slate-800 dark:text-white tabular-nums">
-                  {timeLeft.days}g {pad2(timeLeft.hours)}:{pad2(timeLeft.minutes)}:{pad2(timeLeft.seconds)}
+                  {timeLeft.days}g {pad2(timeLeft.hours)}:
+                  {pad2(timeLeft.minutes)}:{pad2(timeLeft.seconds)}
                 </span>
               </div>
             </div>

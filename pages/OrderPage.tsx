@@ -1,4 +1,4 @@
-import React, { useState, useEffect, useCallback } from "react";
+import React, { useState, useEffect, useCallback, useMemo } from "react";
 import { useNavigate } from "react-router-dom";
 import confetti from "canvas-confetti";
 import { toast } from "react-toastify";
@@ -14,14 +14,41 @@ import ColorPicker from "../components/ColorPicker";
 import { API_BASE_URL } from "../constants";
 import FloatPayment from "../components/FloatPayment";
 import LiveChat from "../components/LiveChat";
-import { ChevronRight, LogOut, Settings, User } from "lucide-react";
+import RestaurantVote from "../components/RestaurantVote";
+import PersonalOrderHistory from "../components/PersonalOrderHistory";
+import DotGrid from "../components/backgrounds/DotGrids";
+import {
+  ChevronRight,
+  CircleDollarSign,
+  LogOut,
+  MousePointer2,
+  PackageCheck,
+  Rainbow,
+  RefreshCw,
+  Settings,
+  ShoppingBag,
+  User,
+  UsersRound,
+} from "lucide-react";
+import { useCursorAnimation } from "@/context/CursorAnimationContext";
 
 const API_URL = API_BASE_URL;
 
 const OrderPage: React.FC = () => {
   const navigate = useNavigate();
+
+  const {
+    cursorAnimationEnabled,
+    rainbowMode,
+    toggleCursorAnimation,
+    toggleRainbowMode,
+  } = useCursorAnimation();
+
   const { user, token, logout } = useAuth();
   const [chatMessages, setChatMessages] = useState<any[]>([]);
+  const [sseVotes, setSseVotes] = useState<{ restaurantId: number; count: number; usernames: string[] }[] | undefined>(undefined);
+  const [sseSuggestions, setSseSuggestions] = useState<{ restaurantName: string; count: number; usernames: string[] }[] | undefined>(undefined);
+
 
   const [isDark, setIsDark] = useState(() => {
     if (typeof window !== "undefined") {
@@ -41,9 +68,86 @@ const OrderPage: React.FC = () => {
     settings: null,
   });
 
+  const activeOrderStats = useMemo(() => {
+    const itemCount = state.orders.reduce(
+      (total, order) =>
+        total +
+        order.choices.reduce(
+          (orderTotal, choice) => orderTotal + choice.quantity,
+          0,
+        ),
+      0,
+    );
+    const totalAmount = state.orders.reduce(
+      (total, order) => total + (order.totalPrice ?? 0),
+      0,
+    );
+    const paidCount = state.orders.filter((order) => Boolean(order.isPaid)).length;
+
+    return {
+      itemCount,
+      totalAmount,
+      paidCount,
+      paymentRate:
+        state.orders.length > 0
+          ? Math.round((paidCount / state.orders.length) * 100)
+          : 0,
+    };
+  }, [state.orders]);
+
   const [showLeaderboard, setShowLeaderboard] = useState(false);
+  const [historyRefreshKey, setHistoryRefreshKey] = useState(0);
+  const [prefillOrder, setPrefillOrder] = useState<{
+    requestId: number;
+    choices: OrderItem[];
+    note?: string | null;
+  } | null>(null);
   const [orderingAllowed, setOrderingAllowed] = useState(true);
   const [orderingMessage, setOrderingMessage] = useState("");
+
+  const ORDER_INFO_MESSAGES = [
+    "Lütfen herkes sadece kendi seçimini yapsın.",
+    "Ödemelerimizi yemek yedikten sonra yapalım. Fiyatlar güncellenebilir.",
+    //   "Mesai varsa Foody var! 🍽️",
+    // "Deadline bekler, yemek beklemez 😄",
+    // "Gece mesaisinin yakıtı yolda! 🚀",
+    // "İşler uzun, siparişler bol olsun 🌯",
+    // "Önce yemek, sonra son bir görev daha 😅",
+    // "Fazla mesaiye ekstra sos yakışır ✨",
+  ];
+
+  const [activeInfoIndex, setActiveInfoIndex] = useState(0);
+
+  useEffect(() => {
+    if (!showLeaderboard) return;
+
+    const previousOverflow = document.body.style.overflow;
+    const closeOnEscape = (event: KeyboardEvent) => {
+      if (event.key === "Escape") setShowLeaderboard(false);
+    };
+
+    document.body.style.overflow = "hidden";
+    window.addEventListener("keydown", closeOnEscape);
+
+    return () => {
+      document.body.style.overflow = previousOverflow;
+      window.removeEventListener("keydown", closeOnEscape);
+    };
+  }, [showLeaderboard]);
+
+  useEffect(() => {
+    if (!orderingAllowed) {
+      return;
+    }
+
+    const interval = setInterval(() => {
+      setActiveInfoIndex((prev) => (prev + 1) % ORDER_INFO_MESSAGES.length);
+    }, 7000);
+
+    return () => clearInterval(interval);
+  }, [orderingAllowed]);
+
+
 
   useEffect(() => {
     const root = window.document.documentElement;
@@ -69,7 +173,7 @@ const OrderPage: React.FC = () => {
       if (res.ok) {
         const data = await res.json();
         setOrderingAllowed(data.allowed);
-        setOrderingMessage(data.message);
+        setOrderingMessage(data.reason ?? data.message ?? "");
       }
     } catch (error) {
       console.error("Ordering status check failed:", error);
@@ -155,6 +259,11 @@ const OrderPage: React.FC = () => {
             position: "top-right",
             autoClose: 3000,
           });
+        } else if (data.type === "paymentStatusUpdated") {
+          setState((prev) => ({ ...prev, orders: data.orders }));
+        } else if (data.type === "ordersArchived") {
+          setState((prev) => ({ ...prev, orders: data.orders ?? [] }));
+          setHistoryRefreshKey((current) => current + 1);
         } else if (
           data.type === "menuUpdated" ||
           data.type === "settingsUpdated"
@@ -174,6 +283,9 @@ const OrderPage: React.FC = () => {
           setChatMessages((prev) =>
             prev.filter((m) => m.id !== data.chatMessageId),
           );
+        } else if (data.type === "votesUpdated") {
+          setSseVotes(data.votes);
+          setSseSuggestions(data.suggestions);
         }
       } catch (error) {
         console.error("SSE mesaj işleme hatası:", error);
@@ -190,7 +302,7 @@ const OrderPage: React.FC = () => {
     };
   }, [loadOrders, loadMenu, loadSettings, checkOrderingStatus]);
 
-  const handleSave = async (name: string, choices: OrderItem[]) => {
+  const handleSave = async (name: string, choices: OrderItem[], note?: string | null) => {
     if (!orderingAllowed) {
       toast.error(orderingMessage || "Şu anda sipariş verilemez.");
       return;
@@ -198,7 +310,7 @@ const OrderPage: React.FC = () => {
 
     setState((prev) => ({ ...prev, loading: true }));
     try {
-      const updatedOrders = await orderService.saveOrUpdateOrder(name, choices);
+      const updatedOrders = await orderService.saveOrUpdateOrder(name, choices, note ?? null);
 
       // Trigger confetti
       const duration = 3000;
@@ -241,6 +353,31 @@ const OrderPage: React.FC = () => {
     }
   };
 
+  const handleUpdatePayment = async (userId: number, isPaid: boolean) => {
+    try {
+      const res = await fetch(`${API_URL}/orders/${userId}/payment`, {
+        method: "PATCH",
+        //@ts-ignore
+        headers: { ...authHeaders, "Content-Type": "application/json" },
+        body: JSON.stringify({ isPaid }),
+      });
+      if (!res.ok) {
+        const data = await res.json();
+        toast.error(data.error || "Ödeme durumu güncellenemedi");
+        return;
+      }
+      const updatedOrders = await res.json();
+      setState((prev) => ({ ...prev, orders: updatedOrders }));
+      toast.success(isPaid ? "Ödeme kaydedildi!" : "Ödeme durumu geri alındı.", {
+        position: "top-center",
+        autoClose: 2500,
+        theme: isDark ? "dark" : "light",
+      });
+    } catch {
+      toast.error("Ödeme durumu güncellenemedi");
+    }
+  };
+
   const handleDelete = async (name: string) => {
     setState((prev) => ({ ...prev, loading: true }));
     try {
@@ -259,39 +396,73 @@ const OrderPage: React.FC = () => {
     }
   };
 
+  const handleRepeatOrder = (
+    choices: OrderItem[],
+    note?: string | null,
+  ) => {
+    setPrefillOrder({ requestId: Date.now(), choices, note });
+    window.setTimeout(() => {
+      document
+        .getElementById("order-form")
+        ?.scrollIntoView({ behavior: "smooth", block: "start" });
+    }, 0);
+  };
+
   const toggleTheme = () => setIsDark(!isDark);
 
   return (
-    <div className="min-h-screen transition-colors duration-300 bg-slate-50 dark:bg-zinc-900">
+    <div className="min-h-screen transition-colors duration-300 bg-slate-50 dark:bg-zinc-900 relative overflow-hidden">
+
+      {/* DotGrid Background */}
+      <div className="absolute inset-0 z-0 pointer-events-none opacity-40">
+        <DotGrid
+          dotSize={2}
+          gap={20}
+          baseColor={isDark ? "#525263" : "#aab7c7"}
+          activeColor={isDark ? "#6f7cee" : "#5052d3"}
+          proximity={120}
+          shockRadius={250}
+          shockStrength={5}
+          resistance={750}
+          returnDuration={1.5}
+        />
+      </div>
+
       {/* Header */}
-      <header className="bg-white/80 dark:bg-zinc-800/90 backdrop-blur-md border-b border-indigo-100 dark:border-indigo-900 sticky top-0 z-50 px-6 py-2 mb-10 shadow-sm transition-colors duration-300">
-        <div className="max-w-7xl mx-auto flex items-center justify-between">
+      <header
+        className="
+        sticky
+        top-0
+        z-50
+        mb-10
+        border-b
+        border-slate-200/50
+        bg-white/70
+        px-6
+        py-2
+        backdrop-blur-xl
+        transition-all
+        duration-300
+
+        dark:border-indigo-500/[0.08]
+        dark:bg-zinc-900/70
+        dark:shadow-[0_8px_40px_rgba(79,70,229,0.04)]"
+      >
+      <div className="max-w-7xl mx-auto flex items-center justify-between">
           <div className="flex flex-col md:flex-row md:items-center gap-2 md:gap-4">
             <div className="flex items-end justify-end gap-3">
-              {/* <div className="w-12 h-12 bg-gradient-to-br from-indigo-600 to-violet-600 rounded-2xl flex items-center justify-center text-white shadow-lg shadow-indigo-200 dark:shadow-none">
-                <svg
-                  xmlns="http://www.w3.org/2000/svg"
-                  className="h-7 w-7"
-                  fill="none"
-                  viewBox="0 0 24 24"
-                  stroke="currentColor"
-                >
-                  <path
-                    strokeLinecap="round"
-                    strokeLinejoin="round"
-                    strokeWidth={2}
-                    d="M12 6.253v13m0-13C10.832 5.477 9.246 5 7.5 5S4.168 5.477 3 6.253v13C4.168 18.477 5.754 18 7.5 18s3.332.477 4.5 1.253m0-13C13.168 5.477 14.754 5 16.5 5s3.332.477 4.5 1.253v13C19.832 18.477 18.246 18 16.5 18c-1.746 0-3.332.477-4.5 1.253"
-                  />
-                </svg>
-              </div> */}
               <img
-                src={!isDark ? "/ico-removebg-preview-new.png" : "/bg-remove-removebg-preview.png"}
+                src={
+                  !isDark
+                    ? "/ico-removebg-preview-new.png"
+                    : "/bg-remove-removebg-preview.png"
+                }
                 alt="Logo"
                 className="rounded-md object-contain h-20 w-32"
               />
               <div className="flex flex-col">
                 <h1 className="text-2xl font-extrabold text-slate-900 dark:text-white tracking-tight leading-none">
-                   <span className="text-indigo-600">Foody </span>Office
+                  <span className="text-indigo-600">Foody </span>Office
                 </h1>
                 <p className="text-xs font-semibold text-slate-400 mt-1.5 uppercase tracking-wider">
                   Yemek Sipariş Paneli
@@ -309,12 +480,18 @@ const OrderPage: React.FC = () => {
             )}
 
             {orderingAllowed && (
-              <div className="flex items-center gap-2 text-sm font-medium text-amber-700 dark:text-amber-400 bg-amber-50 dark:bg-amber-900/20 border border-amber-100 dark:border-amber-900/30 px-4 py-1.5 rounded-full animate-fade-in-up">
-                <span className="relative flex h-2 w-2">
+              <div className="flex items-center gap-2 text-sm font-medium text-amber-700 dark:text-amber-400 bg-amber-50 dark:bg-amber-900/20 border border-amber-100 dark:border-amber-900/30 px-4 py-1.5 rounded-full max-w-[350px] overflow-hidden">
+                <span className="relative flex h-2 w-2 shrink-0">
                   <span className="animate-ping absolute inline-flex h-full w-full rounded-full bg-amber-400 opacity-75"></span>
                   <span className="relative inline-flex rounded-full h-2 w-2 bg-amber-500"></span>
                 </span>
-                Lütfen herkes sadece kendi seçimini yapsın.
+
+                <span
+                  key={activeInfoIndex}
+                  className="animate-fade-in-up"
+                >
+                  {ORDER_INFO_MESSAGES[activeInfoIndex]}
+                </span>
               </div>
             )}
           </div>
@@ -329,6 +506,8 @@ const OrderPage: React.FC = () => {
             {/* Leaderboard Toggle */}
             <button
               onClick={() => setShowLeaderboard(!showLeaderboard)}
+              aria-label="Liderlik tablosunu aç"
+              aria-expanded={showLeaderboard}
               className={`p-3 rounded-2xl transition-all shadow-sm w-[44px] h-[44px] ${showLeaderboard
                 ? "bg-indigo-600 text-white"
                 : "bg-slate-100 dark:bg-zinc-700 text-slate-600 dark:text-zinc-200 hover:bg-indigo-600 hover:text-white dark:hover:bg-indigo-600"
@@ -341,7 +520,7 @@ const OrderPage: React.FC = () => {
             {/* Color Picker */}
             <ColorPicker />
 
-            {/* Theme Toggle */}
+            {/* Theme Toggle
             <button
               onClick={toggleTheme}
               className="p-3 bg-slate-100 dark:bg-zinc-700 text-slate-600 dark:text-zinc-200 rounded-2xl hover:bg-indigo-600 hover:text-white dark:hover:bg-indigo-600 transition-all shadow-sm group"
@@ -375,7 +554,341 @@ const OrderPage: React.FC = () => {
                   <path d="M21 12.79A9 9 0 1111.21 3a7 7 0 009.79 9.79z" />
                 </svg>
               )}
-            </button>
+            </button> */}
+
+            {/* Görünüm Ayarları */}
+            <div
+              className="
+    flex items-center
+    gap-1
+    p-1
+    rounded-2xl
+    bg-slate-100
+    dark:bg-zinc-700
+    shadow-sm
+  "
+            >
+              {/* ============================== */}
+              {/* DARK / LIGHT MODE */}
+              {/* ============================== */}
+
+              <button
+                type="button"
+                onClick={toggleTheme}
+                className="
+      w-10 h-10
+      flex items-center justify-center
+      rounded-xl
+
+      text-slate-600
+      dark:text-zinc-200
+
+      hover:bg-white
+      dark:hover:bg-zinc-600
+
+      hover:text-indigo-600
+      dark:hover:text-indigo-400
+
+      transition-all
+
+      group
+    "
+                title={
+                  isDark
+                    ? "Aydınlık Moda Geç"
+                    : "Karanlık Moda Geç"
+                }
+              >
+                {isDark ? (
+                  /*
+                   * SUN ICON
+                   */
+                  <svg
+                    xmlns="http://www.w3.org/2000/svg"
+                    className="
+          h-5 w-5
+          transition-transform
+          group-hover:rotate-45
+        "
+                    viewBox="0 0 24 24"
+                    fill="none"
+                    stroke="currentColor"
+                    strokeWidth={2}
+                    strokeLinecap="round"
+                    strokeLinejoin="round"
+                  >
+                    <circle
+                      cx="12"
+                      cy="12"
+                      r="4"
+                    />
+
+                    <path
+                      d="
+            M12 2v2
+            M12 20v2
+            M4.93 4.93l1.41 1.41
+            M17.66 17.66l1.41 1.41
+            M2 12h2
+            M20 12h2
+            M6.34 17.66l-1.41 1.41
+            M19.07 4.93l-1.41 1.41
+          "
+                    />
+                  </svg>
+                ) : (
+                  /*
+                   * MOON ICON
+                   */
+                  <svg
+                    xmlns="http://www.w3.org/2000/svg"
+                    className="
+          h-5 w-5
+          transition-transform
+          group-hover:-rotate-12
+        "
+                    viewBox="0 0 24 24"
+                    fill="none"
+                    stroke="currentColor"
+                    strokeWidth={2}
+                    strokeLinecap="round"
+                    strokeLinejoin="round"
+                  >
+                    <path
+                      d="
+            M21 12.79
+            A9 9 0 1 1
+            11.21 3
+            a7 7 0 0 0
+            9.79 9.79z
+          "
+                    />
+                  </svg>
+                )}
+              </button>
+
+              {/* Divider */}
+
+              <div
+                className="
+      h-6
+      w-px
+      bg-slate-200
+      dark:bg-zinc-600
+    "
+              />
+
+              {/* ============================== */}
+              {/* CURSOR ANIMATION */}
+              {/* ============================== */}
+
+              <button
+                type="button"
+                onClick={toggleCursorAnimation}
+                title={
+                  cursorAnimationEnabled
+                    ? "Animasyonlu İmleç Aktif"
+                    : "Animasyonsuz İmleç Aktif"
+                }
+                className="
+      flex items-center
+      gap-2
+
+      h-10
+      px-2
+
+      rounded-xl
+
+      hover:bg-white
+      dark:hover:bg-zinc-600
+
+      transition-all
+    "
+              >
+                {/* Cursor Icon */}
+
+                <MousePointer2
+                  size={17}
+                  className={`
+        transition-colors
+
+        ${cursorAnimationEnabled
+                      ? `
+              text-indigo-600
+              dark:text-indigo-400
+            `
+                      : `
+              text-slate-400
+              dark:text-zinc-400
+            `
+                    }
+      `}
+                />
+
+                {/* Switch */}
+
+                <div
+                  className={`
+        relative
+
+        w-9
+        h-5
+
+        rounded-full
+
+        transition-colors
+        duration-300
+
+        ${cursorAnimationEnabled
+                      ? "bg-indigo-600"
+                      : "bg-slate-300 dark:bg-zinc-500"
+                    }
+      `}
+                >
+                  <span
+                    className={`
+          absolute
+
+          top-0.5
+          left-0.5
+
+          w-4
+          h-4
+
+          rounded-full
+
+          bg-white
+
+          shadow-sm
+
+          transition-transform
+          duration-300
+
+          ${cursorAnimationEnabled
+                        ? "translate-x-4"
+                        : "translate-x-0"
+                      }
+        `}
+                  />
+                </div>
+              </button>
+
+              {/* Divider */}
+
+              <div
+                className="
+      h-6
+      w-px
+      bg-slate-200
+      dark:bg-zinc-600
+    "
+              />
+
+              {/* ============================== */}
+              {/* RAINBOW MODE */}
+              {/* ============================== */}
+
+              <button
+                type="button"
+                onClick={toggleRainbowMode}
+                disabled={!cursorAnimationEnabled}
+                title={
+                  !cursorAnimationEnabled
+                    ? "Rainbow için animasyonlu imleci açın"
+                    : rainbowMode
+                      ? "Rainbow Mode Aktif"
+                      : "Rainbow Mode Kapalı"
+                }
+                className="
+      flex items-center
+      gap-2
+
+      h-10
+      px-2
+
+      rounded-xl
+
+      hover:bg-white
+      dark:hover:bg-zinc-600
+
+      transition-all
+
+      disabled:opacity-40
+      disabled:cursor-not-allowed
+      disabled:hover:bg-transparent
+    "
+              >
+                {/* Rainbow Icon */}
+
+                <Rainbow
+                  size={18}
+                  className={`
+        transition-all
+        duration-300
+
+        ${rainbowMode &&
+                      cursorAnimationEnabled
+                      ? `
+              text-indigo-600
+              dark:text-indigo-400
+            `
+                      : `
+              text-slate-400
+              dark:text-zinc-400
+            `
+                    }
+      `}
+                />
+
+                {/* Switch */}
+
+                <div
+                  className={`
+        relative
+
+        w-9
+        h-5
+
+        rounded-full
+
+        transition-all
+        duration-300
+
+        ${rainbowMode &&
+                      cursorAnimationEnabled
+                      ? "bg-indigo-600"
+                      : "bg-slate-300 dark:bg-zinc-500"
+                    }
+      `}
+                >
+                  <span
+                    className={`
+          absolute
+
+          top-0.5
+          left-0.5
+
+          w-4
+          h-4
+
+          rounded-full
+
+          bg-white
+
+          shadow-sm
+
+          transition-transform
+          duration-300
+
+          ${rainbowMode
+                        ? "translate-x-4"
+                        : "translate-x-0"
+                      }
+        `}
+                  />
+                </div>
+              </button>
+            </div>
 
             {/* User Menu */}
             {user ? (
@@ -436,18 +949,12 @@ const OrderPage: React.FC = () => {
           </div>
         )}
 
-        {/* Leaderboard Modal */}
-        {showLeaderboard && (
-          <div className="mb-8 animate-fade-in-up">
-            <Leaderboard onClose={() => setShowLeaderboard(false)} />
-          </div>
-        )}
-
-        <div className="grid grid-cols-1 lg:grid-cols-12 gap-10 pb-20">
+        <div className="grid grid-cols-1 lg:grid-cols-12 gap-10 pb-10">
           <div
-            className="lg:col-span-5 space-y-20 animate-fade-in-up"
+            className="lg:col-span-5 space-y-8 animate-fade-in-up"
             style={{ animationDelay: "0.1s" }}
           >
+            <RestaurantVote sseVotes={sseVotes} sseSuggestions={sseSuggestions} />
             <OrderForm
               onSave={handleSave}
               onRefresh={loadOrders}
@@ -456,6 +963,7 @@ const OrderPage: React.FC = () => {
               orderingAllowed={orderingAllowed}
               settings={state.settings}
               onCountdownEnd={checkOrderingStatus}
+              prefillOrder={prefillOrder}
             />
             <Summary orders={state.orders} menu={state.menu} />
           </div>
@@ -464,39 +972,102 @@ const OrderPage: React.FC = () => {
             className="lg:col-span-7 animate-fade-in-up"
             style={{ animationDelay: "0.2s" }}
           >
-            <div className="flex items-center justify-between mb-6">
-              <div>
-                <h2 className="text-2xl font-bold text-slate-800 dark:text-slate-100">
-                  Aktif Siparişler
-                </h2>
-                <p className="text-sm text-slate-500 dark:text-slate-400 font-medium">
-                  Toplam {state.orders.length} kişi katıldı
-                </p>
-              </div>
-              <button
-                onClick={loadOrders}
-                className="p-3 text-slate-400 dark:text-slate-500 hover:text-indigo-600 dark:hover:text-indigo-400 hover:bg-indigo-50 dark:hover:bg-indigo-900/20 rounded-xl transition-all"
-                title="Listeyi Yenile"
-              >
-                <svg
-                  xmlns="http://www.w3.org/2000/svg"
-                  className="h-6 w-6"
-                  fill="none"
-                  viewBox="0 0 24 24"
-                  stroke="currentColor"
+            <div className="relative mb-4 overflow-hidden rounded-3xl border border-indigo-100/20 bg-gradient-to-br from-white via-indigo-50/70 to-violet-50/80 p-5 text-slate-900 shadow-xl shadow-indigo-100/60 transition-colors duration-300 dark:border-white/[0.06] dark:from-slate-950 dark:via-slate-950 dark:to-indigo-950/80 dark:text-white dark:shadow-none sm:p-6">
+              <div className="pointer-events-none absolute -right-16 -top-20 h-52 w-52 rounded-full bg-indigo-300/35 blur-3xl dark:bg-indigo-500/30" />
+              <div className="pointer-events-none absolute -bottom-20 left-1/3 h-40 w-40 rounded-full bg-violet-300/30 blur-3xl dark:bg-violet-500/20" />
+
+              <div className="relative flex items-start justify-between gap-4">
+                <div className="flex min-w-0 items-center gap-3">
+                  <div className="flex h-11 w-11 shrink-0 items-center justify-center rounded-2xl bg-white/80 text-indigo-600 shadow-sm ring-1 ring-indigo-100 backdrop-blur-sm dark:bg-white/10 dark:text-indigo-300 dark:ring-white/10">
+                    <ShoppingBag className="h-5 w-5" />
+                  </div>
+                  <div className="min-w-0">
+                    <div className="mb-0.5 flex items-center gap-2">
+                      <span className="relative flex h-2 w-2 shrink-0">
+                        {orderingAllowed && (
+                          <span className="absolute inline-flex h-full w-full animate-ping rounded-full bg-emerald-400 opacity-70" />
+                        )}
+                        <span
+                          className={`relative inline-flex h-2 w-2 rounded-full ${orderingAllowed ? "bg-emerald-400" : "bg-rose-400"}`}
+                        />
+                      </span>
+                      <p className={`text-[9px] font-extrabold uppercase tracking-[0.18em] ${orderingAllowed ? "text-emerald-600 dark:text-emerald-300" : "text-rose-600 dark:text-rose-300"}`}>
+                        {orderingAllowed ? "Siparişler canlı" : "Siparişler kapalı"}
+                      </p>
+                    </div>
+                    <h2 className="truncate text-xl font-extrabold tracking-tight sm:text-2xl">
+                      Aktif Siparişler
+                    </h2>
+                    <p className="mt-0.5 text-xs font-medium text-slate-500 dark:text-slate-400">
+                      Ekibin bugünkü seçimleri tek ekranda
+                    </p>
+                  </div>
+                </div>
+
+                <button
+                  type="button"
+                  onClick={loadOrders}
+                  disabled={state.loading}
+                  aria-label="Sipariş listesini yenile"
+                  title="Listeyi yenile"
+                  className="group flex h-10 w-10 shrink-0 items-center justify-center rounded-xl border border-indigo-100 bg-white/80 text-slate-500 shadow-sm transition hover:border-indigo-300 hover:bg-indigo-600 hover:text-white disabled:cursor-wait disabled:opacity-60 dark:border-white/10 dark:bg-white/[0.08] dark:text-slate-300 dark:shadow-none dark:hover:border-indigo-400/40 dark:hover:bg-indigo-500"
                 >
-                  <path
-                    strokeLinecap="round"
-                    strokeLinejoin="round"
-                    strokeWidth={2}
-                    d="M4 4v5h.582m15.356 2A8.001 8.001 0 004.582 9m0 0H9m11 11v-5h-.581m0 0a8.003 8.003 0 01-15.357-2m15.357 2H15"
+                  <RefreshCw
+                    className={`h-4 w-4 transition-transform group-hover:rotate-180 ${state.loading ? "animate-spin" : ""}`}
                   />
-                </svg>
-              </button>
+                </button>
+              </div>
+
+              <div className="relative mt-5 grid grid-cols-3 gap-2 sm:gap-3">
+                <div className="rounded-2xl border border-indigo-100/80 bg-white/70 p-3 shadow-sm backdrop-blur-sm dark:border-white/[0.08] dark:bg-white/[0.06] dark:shadow-none">
+                  <UsersRound className="mb-2 h-4 w-4 text-indigo-500 dark:text-indigo-300" />
+                  <p className="text-lg font-black tabular-nums sm:text-xl">
+                    {state.orders.length}
+                  </p>
+                  <p className="truncate text-[9px] font-bold uppercase tracking-wider text-slate-500 dark:text-slate-400 sm:text-[10px]">
+                    Katılımcı
+                  </p>
+                </div>
+                <div className="rounded-2xl border border-violet-100/80 bg-white/70 p-3 shadow-sm backdrop-blur-sm dark:border-white/[0.08] dark:bg-white/[0.06] dark:shadow-none">
+                  <PackageCheck className="mb-2 h-4 w-4 text-violet-500 dark:text-violet-300" />
+                  <p className="text-lg font-black tabular-nums sm:text-xl">
+                    {activeOrderStats.itemCount}
+                  </p>
+                  <p className="truncate text-[9px] font-bold uppercase tracking-wider text-slate-500 dark:text-slate-400 sm:text-[10px]">
+                    Toplam ürün
+                  </p>
+                </div>
+                <div className="rounded-2xl border border-emerald-100/80 bg-white/70 p-3 shadow-sm backdrop-blur-sm dark:border-white/[0.08] dark:bg-white/[0.06] dark:shadow-none">
+                  <CircleDollarSign className="mb-2 h-4 w-4 text-emerald-500 dark:text-emerald-300" />
+                  <p className="truncate text-lg font-black tabular-nums sm:text-xl">
+                    ₺{activeOrderStats.totalAmount.toLocaleString("tr-TR")}
+                  </p>
+                  <p className="truncate text-[9px] font-bold uppercase tracking-wider text-slate-500 dark:text-slate-400 sm:text-[10px]">
+                    Sipariş toplamı
+                  </p>
+                </div>
+              </div>
+
+              <div className="relative mt-4">
+                <div className="mb-1.5 flex items-center justify-between text-[10px] font-bold">
+                  <span className="text-slate-500 dark:text-slate-400">Ödeme ilerlemesi</span>
+                  <span className="text-emerald-600 dark:text-emerald-300">
+                    {activeOrderStats.paidCount}/{state.orders.length} ödendi
+                  </span>
+                </div>
+                <div className="h-1.5 overflow-hidden rounded-full bg-slate-200/80 dark:bg-white/10">
+                  <div
+                    className="h-full rounded-full bg-gradient-to-r from-emerald-400 to-teal-400 transition-all duration-500"
+                    style={{ width: `${activeOrderStats.paymentRate}%` }}
+                  />
+                </div>
+              </div>
             </div>
+
             <OrderList
               orders={state.orders}
               onDelete={handleDelete}
+              onUpdatePayment={handleUpdatePayment}
               menu={state.menu}
               currentUser={user?.username}
               isAdmin={user?.role === "admin"}
@@ -504,13 +1075,42 @@ const OrderPage: React.FC = () => {
             />
           </div>
         </div>
+
+        <PersonalOrderHistory
+          menu={state.menu}
+          orderingAllowed={orderingAllowed}
+          onRepeat={handleRepeatOrder}
+          refreshKey={historyRefreshKey}
+        />
       </main>
+
+      {/* Leaderboard drawer */}
+      {showLeaderboard && (
+        <div
+          className="fixed inset-0 z-[1100]"
+          role="dialog"
+          aria-modal="true"
+          aria-label="Liderlik tablosu"
+        >
+          <button
+            type="button"
+            aria-label="Liderlik tablosunu kapat"
+            onClick={() => setShowLeaderboard(false)}
+            className="absolute inset-0 h-full w-full cursor-default bg-slate-950/45 backdrop-blur-sm animate-backdrop-fade"
+          />
+          <div className="leaderboard-drawer absolute inset-x-0 bottom-0 h-[92dvh] overflow-hidden rounded-t-[2rem] border border-white/10 bg-slate-50 shadow-2xl dark:bg-zinc-950 sm:left-auto sm:right-0 sm:top-0 sm:h-full sm:w-[540px] sm:max-w-[92vw] sm:rounded-none sm:rounded-l-[2rem]">
+            <Leaderboard onClose={() => setShowLeaderboard(false)} />
+          </div>
+        </div>
+      )}
 
       {/* Float Payment Button */}
       <FloatPayment
         orders={state.orders}
         menu={state.menu}
         currentUser={user?.username}
+        currentUserId={user?.id}
+        onUpdatePayment={handleUpdatePayment}
       />
       {/* Live Chat */}
       <LiveChat sseMessages={chatMessages} />

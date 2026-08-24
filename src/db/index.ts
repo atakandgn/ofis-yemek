@@ -1,0 +1,347 @@
+import Database from "better-sqlite3";
+import fs from "fs";
+import bcrypt from "bcryptjs";
+import { DB_PATH, DATA_DIR, BACKUP_DIR, MAX_BACKUPS } from "../config/env.js";
+
+// ─── Ensure directories exist ───────────────────────────────────────────────
+if (!fs.existsSync(DATA_DIR)) fs.mkdirSync(DATA_DIR, { recursive: true });
+
+// ─── Backup ─────────────────────────────────────────────────────────────────
+if (fs.existsSync(DB_PATH)) {
+  if (!fs.existsSync(BACKUP_DIR)) fs.mkdirSync(BACKUP_DIR, { recursive: true });
+
+  const now = new Date();
+  const timestamp = now
+    .toISOString()
+    .replace(/T/, "_")
+    .replace(/:/g, "-")
+    .split(".")[0];
+  const backupFileName = `database_${timestamp}.db`;
+  const backupFilePath = BACKUP_DIR + "/" + backupFileName;
+
+  try {
+    fs.copyFileSync(DB_PATH, backupFilePath);
+    console.log(`💾 Veritabanı yedeklendi: ${backupFileName}`);
+
+    // Clean up old backups
+    const backupFiles = fs
+      .readdirSync(BACKUP_DIR)
+      .filter((f) => f.startsWith("database_") && f.endsWith(".db"))
+      .sort();
+
+    if (backupFiles.length > MAX_BACKUPS) {
+      const filesToDelete = backupFiles.slice(
+        0,
+        backupFiles.length - MAX_BACKUPS,
+      );
+      filesToDelete.forEach((file) => {
+        fs.unlinkSync(BACKUP_DIR + "/" + file);
+        console.log(`🗑️ Eski yedek silindi: ${file}`);
+      });
+    }
+  } catch (error) {
+    console.error("❌ Veritabanı yedeği sırasında hata:", error);
+  }
+}
+
+// ─── Database instance ───────────────────────────────────────────────────────
+export const db = new Database(DB_PATH);
+
+// ─── Schema ──────────────────────────────────────────────────────────────────
+function createTables(): void {
+  db.exec(`
+    CREATE TABLE IF NOT EXISTS users (
+      id INTEGER PRIMARY KEY AUTOINCREMENT,
+      username TEXT UNIQUE NOT NULL,
+      password TEXT NOT NULL,
+      role TEXT DEFAULT 'user',
+      approved INTEGER DEFAULT 0,
+      total_orders INTEGER DEFAULT 0,
+      total_spent REAL DEFAULT 0,
+      score REAL DEFAULT 0,
+      created_at TEXT DEFAULT CURRENT_TIMESTAMP
+    );
+
+    CREATE TABLE IF NOT EXISTS menu (
+      id INTEGER PRIMARY KEY AUTOINCREMENT,
+      name TEXT NOT NULL,
+      price REAL NOT NULL,
+      active INTEGER DEFAULT 1
+    );
+
+    CREATE TABLE IF NOT EXISTS orders (
+      id INTEGER PRIMARY KEY AUTOINCREMENT,
+      user_id INTEGER NOT NULL,
+      username TEXT NOT NULL,
+      choices TEXT NOT NULL,
+      total_price REAL DEFAULT 0,
+      created_at TEXT DEFAULT CURRENT_TIMESTAMP,
+      updated_at TEXT DEFAULT CURRENT_TIMESTAMP,
+      FOREIGN KEY (user_id) REFERENCES users(id)
+    );
+
+    CREATE TABLE IF NOT EXISTS order_history (
+      id INTEGER PRIMARY KEY AUTOINCREMENT,
+      date TEXT NOT NULL,
+      orders TEXT NOT NULL,
+      total_amount REAL DEFAULT 0,
+      total_items INTEGER DEFAULT 0
+    );
+
+    CREATE TABLE IF NOT EXISTS favorite_orders (
+      id INTEGER PRIMARY KEY AUTOINCREMENT,
+      user_id INTEGER NOT NULL,
+      choices TEXT NOT NULL,
+      note TEXT DEFAULT NULL,
+      fingerprint TEXT NOT NULL,
+      created_at TEXT DEFAULT CURRENT_TIMESTAMP,
+      UNIQUE(user_id, fingerprint),
+      FOREIGN KEY (user_id) REFERENCES users(id) ON DELETE CASCADE
+    );
+
+    CREATE TABLE IF NOT EXISTS settings (
+      id INTEGER PRIMARY KEY CHECK (id = 1),
+      order_start_time TEXT DEFAULT '09:00',
+      order_end_time TEXT DEFAULT '10:55',
+      is_ordering_enabled INTEGER DEFAULT 1,
+      order_day_mode TEXT DEFAULT 'always'
+    );
+
+    CREATE TABLE IF NOT EXISTS chat_messages (
+      id INTEGER PRIMARY KEY AUTOINCREMENT,
+      user_id INTEGER NOT NULL,
+      username TEXT NOT NULL,
+      message TEXT NOT NULL,
+      created_at TEXT DEFAULT CURRENT_TIMESTAMP,
+      is_edited INTEGER DEFAULT 0,
+      FOREIGN KEY (user_id) REFERENCES users(id)
+    );
+
+    CREATE TABLE IF NOT EXISTS restaurants (
+      id INTEGER PRIMARY KEY AUTOINCREMENT,
+      name TEXT NOT NULL,
+      is_active INTEGER DEFAULT 0,
+      created_at TEXT DEFAULT CURRENT_TIMESTAMP
+    );
+  `);
+}
+
+// ─── Migrations ───────────────────────────────────────────────────────────────
+function runMigrations(): void {
+  // chat_messages.is_edited
+  try {
+    db.prepare(
+      "ALTER TABLE chat_messages ADD COLUMN is_edited INTEGER DEFAULT 0",
+    ).run();
+  } catch {
+    /* already exists */
+  }
+
+  // users.score
+  try {
+    const columns = db.prepare("PRAGMA table_info(users)").all() as Array<{
+      name: string;
+    }>;
+    if (!columns.some((c) => c.name === "score")) {
+      db.exec("ALTER TABLE users ADD COLUMN score REAL DEFAULT 0");
+      console.log("✅ Score kolonu eklendi");
+    }
+  } catch (error) {
+    console.error("Score kolonu eklenirken hata:", error);
+  }
+
+  // orders.is_paid
+  try {
+    db.prepare("ALTER TABLE orders ADD COLUMN is_paid INTEGER DEFAULT 0").run();
+    console.log("✅ orders.is_paid kolonu eklendi");
+  } catch {
+    /* already exists */
+  }
+
+  // orders.note
+  try {
+    db.prepare("ALTER TABLE orders ADD COLUMN note TEXT DEFAULT NULL").run();
+    console.log("✅ orders.note kolonu eklendi");
+  } catch {
+    /* already exists */
+  }
+
+  // menu.restaurant_id – create default restaurant first, then assign
+  try {
+    const menuCols = db.prepare("PRAGMA table_info(menu)").all() as Array<{
+      name: string;
+    }>;
+    if (!menuCols.some((c) => c.name === "restaurant_id")) {
+      db.exec(
+        "ALTER TABLE menu ADD COLUMN restaurant_id INTEGER DEFAULT NULL REFERENCES restaurants(id)",
+      );
+      console.log("✅ menu.restaurant_id kolonu eklendi");
+
+      // Ensure a default restaurant exists and assign all current items to it
+      let defaultRestaurant = db
+        .prepare(
+          "SELECT id FROM restaurants WHERE name = 'Varsayılan Restoran' LIMIT 1",
+        )
+        .get() as { id: number } | undefined;
+
+      if (!defaultRestaurant) {
+        const r = db
+          .prepare(
+            "INSERT INTO restaurants (name, is_active) VALUES ('Varsayılan Restoran', 1)",
+          )
+          .run();
+        defaultRestaurant = { id: r.lastInsertRowid as number };
+        console.log("🏪 Varsayılan restoran oluşturuldu");
+      }
+
+      db.prepare(
+        "UPDATE menu SET restaurant_id = ? WHERE restaurant_id IS NULL",
+      ).run(defaultRestaurant.id);
+      console.log("🍽️ Mevcut menü öğeleri varsayılan restorana atandı");
+    }
+  } catch (error) {
+    console.error("restaurant_id migrasyonu sırasında hata:", error);
+  }
+
+  // restaurant_votes table
+  try {
+    db.exec(`
+      CREATE TABLE IF NOT EXISTS restaurant_votes (
+        id INTEGER PRIMARY KEY AUTOINCREMENT,
+        user_id INTEGER NOT NULL UNIQUE,
+        restaurant_id INTEGER DEFAULT NULL,
+        custom_name TEXT DEFAULT NULL,
+        created_at TEXT DEFAULT CURRENT_TIMESTAMP,
+        FOREIGN KEY (user_id) REFERENCES users(id),
+        FOREIGN KEY (restaurant_id) REFERENCES restaurants(id)
+      )
+    `);
+    console.log("✅ restaurant_votes tablosu hazır");
+  } catch (error) {
+    console.error("restaurant_votes tablosu oluşturulurken hata:", error);
+  }
+
+  // restaurant_votes.custom_name migration for existing tables
+  try {
+    db.prepare("ALTER TABLE restaurant_votes ADD COLUMN custom_name TEXT DEFAULT NULL").run();
+    console.log("✅ restaurant_votes.custom_name kolonu eklendi");
+  } catch {
+    /* already exists */
+  }
+
+  // restaurant_votes.restaurant_id NOT NULL kısıtlamasını kaldır (NULL = "Diğer" oyu)
+  try {
+    const cols = db.prepare("PRAGMA table_info(restaurant_votes)").all() as Array<{ name: string; notnull: number }>;
+    const ridCol = cols.find((c) => c.name === "restaurant_id");
+    if (ridCol && ridCol.notnull === 1) {
+      db.exec(`
+        CREATE TABLE IF NOT EXISTS restaurant_votes_new (
+          id INTEGER PRIMARY KEY AUTOINCREMENT,
+          user_id INTEGER NOT NULL UNIQUE,
+          restaurant_id INTEGER DEFAULT NULL,
+          custom_name TEXT DEFAULT NULL,
+          created_at TEXT DEFAULT CURRENT_TIMESTAMP,
+          FOREIGN KEY (user_id) REFERENCES users(id),
+          FOREIGN KEY (restaurant_id) REFERENCES restaurants(id)
+        );
+        INSERT INTO restaurant_votes_new (id, user_id, restaurant_id, custom_name, created_at)
+          SELECT id, user_id, restaurant_id, custom_name, created_at FROM restaurant_votes;
+        DROP TABLE restaurant_votes;
+        ALTER TABLE restaurant_votes_new RENAME TO restaurant_votes;
+      `);
+      console.log("✅ restaurant_votes.restaurant_id NOT NULL kısıtlaması kaldırıldı");
+    }
+  } catch (error) {
+    console.error("restaurant_votes migration hatası:", error);
+  }
+}
+
+// ─── Seed ─────────────────────────────────────────────────────────────────────
+function seedData(): void {
+  // Default admin
+  const adminExists = db
+    .prepare("SELECT id FROM users WHERE username = ?")
+    .get("Atakan");
+  if (!adminExists) {
+    const hashedPassword = bcrypt.hashSync("titan321", 10);
+    db.prepare(
+      `INSERT INTO users (username, password, role, approved) VALUES (?, ?, 'admin', 1)`,
+    ).run("Atakan", hashedPassword);
+    console.log("👤 Varsayılan admin oluşturuldu (Atakan)");
+  }
+
+  // Recalculate scores
+  const users = db
+    .prepare(
+      "SELECT id, total_orders, total_spent FROM users WHERE total_orders > 0",
+    )
+    .all() as Array<{ id: number; total_orders: number; total_spent: number }>;
+
+  for (const user of users) {
+    const score = user.total_orders * 10 + user.total_spent / 10;
+    db.prepare("UPDATE users SET score = ? WHERE id = ?").run(score, user.id);
+  }
+  if (users.length > 0) {
+    console.log(`📊 ${users.length} kullanıcının puanı yeniden hesaplandı`);
+  }
+
+  // Default restaurant (fresh install)
+  const restaurantCount = (
+    db.prepare("SELECT COUNT(*) as count FROM restaurants").get() as {
+      count: number;
+    }
+  ).count;
+  let defaultRestaurantId: number;
+  if (restaurantCount === 0) {
+    const r = db
+      .prepare(
+        "INSERT INTO restaurants (name, is_active) VALUES ('Varsayılan Restoran', 1)",
+      )
+      .run();
+    defaultRestaurantId = r.lastInsertRowid as number;
+    console.log("🏪 Varsayılan restoran oluşturuldu");
+  } else {
+    const active = db
+      .prepare("SELECT id FROM restaurants WHERE is_active = 1 LIMIT 1")
+      .get() as { id: number } | undefined;
+    const any = db.prepare("SELECT id FROM restaurants LIMIT 1").get() as
+      | { id: number }
+      | undefined;
+    defaultRestaurantId = (active ?? any)!.id;
+  }
+
+  // Default menu
+  const menuCount = (
+    db.prepare("SELECT COUNT(*) as count FROM menu").get() as { count: number }
+  ).count;
+  if (menuCount === 0) {
+    const ins = db.prepare(
+      "INSERT INTO menu (name, price, active, restaurant_id) VALUES (?, ?, 1, ?)",
+    );
+    ins.run("Tavuk Döner", 130, defaultRestaurantId);
+    ins.run("Et Döner", 250, defaultRestaurantId);
+    ins.run("Ayran", 40, defaultRestaurantId);
+    ins.run("Kola", 60, defaultRestaurantId);
+    console.log("🍽️ Varsayılan menü oluşturuldu");
+  }
+
+  // Default settings
+  const settingsExist = db
+    .prepare("SELECT id FROM settings WHERE id = 1")
+    .get();
+  if (!settingsExist) {
+    db.prepare(
+      `INSERT INTO settings (id, order_start_time, order_end_time, is_ordering_enabled, order_day_mode)
+       VALUES (1, '09:00', '10:55', 1, 'always')`,
+    ).run();
+    console.log("⚙️ Varsayılan ayarlar oluşturuldu");
+  }
+}
+
+// ─── Public init ─────────────────────────────────────────────────────────────
+export function initializeDatabase(): void {
+  createTables();
+  runMigrations();
+  seedData();
+  console.log("✅ SQLite veritabanı başlatıldı:", DB_PATH);
+}

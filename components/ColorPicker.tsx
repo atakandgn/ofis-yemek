@@ -1,11 +1,12 @@
 import React, { useState, useRef, useEffect } from 'react';
 import { useThemeColor } from '../context/ThemeColorContext';
 
-const PRESET_COLORS = [
+const PRESET_COLORS: { name: string; hue: number; hex?: string }[] = [
   { name: 'İndigo', hue: 234 },
   { name: 'Mavi', hue: 217 },
   { name: 'Gökyüzü', hue: 199 },
   { name: 'Cyan', hue: 187 },
+  { name: 'ETE Yeşili', hue: 167, hex: '#347768' },
   { name: 'Teal', hue: 168 },
   { name: 'Zümrüt', hue: 152 },
   { name: 'Yeşil', hue: 142 },
@@ -82,7 +83,7 @@ const ColorPicker: React.FC = () => {
             <div className="grid grid-cols-6 gap-2">
               {PRESET_COLORS.map((color) => {
                 const isSelected = color.hue === hue;
-                const bgColor = `hsl(${color.hue}, 67%, 44%)`;
+                const bgColor = color.hex ?? `hsl(${color.hue}, 67%, 44%)`;
 
                 return (
                   <button

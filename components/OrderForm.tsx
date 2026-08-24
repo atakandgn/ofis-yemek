@@ -5,13 +5,18 @@ import { Select, QuantityStepper, SelectOption } from "./ui/FormElements";
 import { useAuth } from "../context/AuthContext";
 
 interface OrderFormProps {
-  onSave: (name: string, choices: OrderItem[]) => void;
+  onSave: (name: string, choices: OrderItem[], note?: string | null) => void;
   onRefresh: () => void;
   isSubmitting: boolean;
   menu?: MenuItem[];
   orderingAllowed?: boolean;
   settings?: Settings | null;
   onCountdownEnd?: () => void;
+  prefillOrder?: {
+    requestId: number;
+    choices: OrderItem[];
+    note?: string | null;
+  } | null;
 }
 
 const OrderForm: React.FC<OrderFormProps> = ({
@@ -22,11 +27,24 @@ const OrderForm: React.FC<OrderFormProps> = ({
   orderingAllowed = true,
   settings,
   onCountdownEnd,
+  prefillOrder,
 }) => {
   const { user } = useAuth();
   const [choices, setChoices] = useState<OrderItem[]>([
     { item: "", quantity: 1 },
   ]);
+  const [note, setNote] = useState("");
+
+  useEffect(() => {
+    if (!prefillOrder) return;
+    setChoices(
+      prefillOrder.choices.map((choice) => ({
+        item: choice.item,
+        quantity: choice.quantity,
+      })),
+    );
+    setNote(prefillOrder.note ?? "");
+  }, [prefillOrder]);
 
   // Geri sayım state
   const [countdown, setCountdown] = useState<{
@@ -146,8 +164,9 @@ const OrderForm: React.FC<OrderFormProps> = ({
     const validChoices = choices.filter((c) => c.item !== "");
     if (validChoices.length === 0) return;
 
-    onSave(user.username, validChoices);
+    onSave(user.username, validChoices, note.trim() || null);
     setChoices([{ item: "", quantity: 1 }]);
+    setNote("");
   };
 
   const getItemPrice = (itemName: string): number => {
@@ -157,8 +176,9 @@ const OrderForm: React.FC<OrderFormProps> = ({
 
   return (
     <form
+      id="order-form"
       onSubmit={handleSubmit}
-      className="bg-white dark:bg-zinc-800 p-6 rounded-3xl shadow-xl shadow-slate-200/50 dark:shadow-none border border-slate-100 dark:border-zinc-700 transition-colors duration-300"
+      className="scroll-mt-28 bg-white dark:bg-zinc-800 p-6 rounded-3xl shadow-xl shadow-slate-200/50 dark:shadow-none border border-slate-100 dark:border-zinc-700 transition-colors duration-300"
     >
       <h2 className="text-xl font-bold text-slate-800 dark:text-slate-100 mb-6 flex items-center gap-2">
         <span className="w-2 h-6 bg-indigo-600 rounded-full"></span>
@@ -284,21 +304,258 @@ const OrderForm: React.FC<OrderFormProps> = ({
         </div>
       )}
 
+      {/* Aktif Restoran */}
+      {orderingAllowed && settings?.activeRestaurantName && (
+        <div
+          className="
+            relative mb-6 overflow-hidden
+            rounded-2xl border border-indigo-100 dark:border-indigo-900
+            bg-gradient-to-br
+            from-indigo-50/70 to-slate-50
+            dark:from-zinc-800 dark:to-zinc-900/80
+            p-4
+            shadow-sm shadow-slate-200/50
+            dark:shadow-none
+          "
+        >
+          {/* Dekoratif arka plan */}
+          <div
+            className="
+        pointer-events-none absolute -right-8 -top-8
+        h-28 w-28 rounded-full
+        bg-indigo-200/30 blur-2xl
+        dark:bg-indigo-600/10
+      "
+          />
+
+          <div
+            className="
+        pointer-events-none absolute -bottom-10 left-20
+        h-24 w-24 rounded-full
+        bg-violet-200/30 blur-2xl
+        dark:bg-violet-600/10
+      "
+          />
+
+          <div className="relative flex items-center gap-4">
+
+            {/* Restoran ikonu */}
+            <div
+              className="
+          flex h-12 w-12 shrink-0 items-center justify-center
+          rounded-2xl
+          bg-gradient-to-br from-indigo-500 to-violet-600
+          text-xl text-white
+          shadow-lg shadow-indigo-200/70
+          dark:shadow-none
+        "
+            >
+              🍽️
+            </div>
+
+            {/* Restoran bilgisi */}
+            <div className="min-w-0 flex-1">
+
+              <div className="mb-1 flex items-center gap-2">
+                <span
+                  className="
+              text-[10px] font-extrabold uppercase
+              tracking-[0.16em]
+              text-indigo-500
+              dark:text-indigo-400
+            "
+                >
+                  Bugünün Restoranı
+                </span>
+
+                <span
+                  className="
+              flex items-center gap-1.5
+              rounded-full
+              bg-emerald-50
+              px-2 py-0.5
+              text-[9px] font-extrabold
+              text-emerald-600
+              ring-1 ring-emerald-100
+              dark:bg-emerald-900/20
+              dark:text-emerald-400
+              dark:ring-emerald-800/40
+            "
+                >
+                  <span className="relative flex h-1.5 w-1.5">
+                    <span className="absolute inline-flex h-full w-full animate-ping rounded-full bg-emerald-400 opacity-75" />
+                    <span className="relative inline-flex h-1.5 w-1.5 rounded-full bg-emerald-500" />
+                  </span>
+
+                  SİPARİŞ AÇIK
+                </span>
+              </div>
+
+              <p
+                className="
+            truncate text-lg font-extrabold
+            tracking-tight
+            text-slate-800
+            dark:text-white
+          "
+              >
+                {settings.activeRestaurantName}
+              </p>
+
+              <p className="mt-0.5 text-xs font-medium text-slate-400 dark:text-zinc-500">
+                Siparişinizi aşağıdan oluşturabilirsiniz
+              </p>
+            </div>
+
+            {/* Sağ dekor: mini sipariş fişi */}
+            <div
+              aria-hidden="true"
+              className="relative hidden h-12 w-16 shrink-0 sm:block"
+            >
+              <div className="absolute inset-y-1 left-2 right-1 rotate-6 rounded-xl bg-violet-300/40 dark:bg-violet-500/15" />
+              <div className="absolute inset-y-1 left-1 right-2 -rotate-6 rounded-xl bg-indigo-300/50 dark:bg-indigo-500/20" />
+
+              <div className="absolute inset-0 flex flex-col justify-center gap-1 rounded-xl border border-white/80 bg-white/85 px-3 shadow-md shadow-indigo-200/50 backdrop-blur-sm dark:border-zinc-700 dark:bg-zinc-800/90 dark:shadow-none">
+                <span className="h-1 w-7 rounded-full bg-indigo-400/80 dark:bg-indigo-400/70" />
+                <span className="h-1 w-9 rounded-full bg-slate-200 dark:bg-zinc-600" />
+                <span className="h-1 w-5 rounded-full bg-slate-200 dark:bg-zinc-600" />
+              </div>
+
+              <span className="absolute -right-1 -top-1 flex h-5 w-5 items-center justify-center rounded-full bg-emerald-500 text-white shadow-sm ring-2 ring-indigo-50 dark:ring-zinc-800">
+                <svg
+                  xmlns="http://www.w3.org/2000/svg"
+                  className="h-3 w-3"
+                  viewBox="0 0 24 24"
+                  fill="none"
+                  stroke="currentColor"
+                  strokeWidth="3"
+                  strokeLinecap="round"
+                  strokeLinejoin="round"
+                >
+                  <path d="m5 12 4 4L19 6" />
+                </svg>
+              </span>
+            </div>
+
+          </div>
+        </div>
+      )}
+
       <div className="space-y-6">
         {/* Kullanıcı bilgisi */}
         {user && (
-          <div className="flex items-center gap-3 p-3 bg-indigo-50 dark:bg-indigo-900/20 border border-indigo-100 dark:border-indigo-900/30 rounded-xl">
-            <div className="w-9 h-9 rounded-lg bg-indigo-600 flex items-center justify-center text-white font-bold text-sm uppercase">
-              {user.username.charAt(0)}
+          <div
+            className="
+      relative overflow-hidden
+      rounded-2xl
+      border border-slate-200 dark:border-zinc-700
+      bg-slate-50/70 dark:bg-zinc-800/70
+      p-4
+    "
+          >
+            <div className="flex items-center gap-4">
+              {/* Avatar */}
+              <div
+                className="
+          flex h-12 w-12 shrink-0 items-center justify-center
+          rounded-2xl
+          bg-indigo-600
+          text-white
+          text-base font-extrabold uppercase
+          shadow-sm shadow-indigo-200/60
+          dark:shadow-none
+        "
+              >
+                {user.username
+                  .split(" ")
+                  .map((part) => part.charAt(0))
+                  .slice(0, 2)
+                  .join("")}
+              </div>
+
+              {/* Kullanıcı bilgisi */}
+              <div className="min-w-0 flex-1">
+                <div className="flex items-center gap-2">
+                  <p className="truncate text-sm font-extrabold text-slate-800 dark:text-white">
+                    {user.username}
+                  </p>
+
+                  {user.role === "admin" && (
+                    <span
+                      className="
+                rounded-full
+                bg-indigo-100 dark:bg-indigo-900/30
+                px-2 py-0.5
+                text-[9px] font-extrabold uppercase tracking-wider
+                text-indigo-600 dark:text-indigo-400
+              "
+                    >
+                      Admin
+                    </span>
+                  )}
+                </div>
+
+                <p className="mt-0.5 text-[11px] font-medium text-slate-400 dark:text-zinc-500">
+                  Bu hesap ile sipariş veriyorsunuz
+                </p>
+              </div>
+
+              {/* Aktif kullanıcı */}
+              <div className="hidden sm:flex items-center gap-1.5 text-[10px] font-bold text-emerald-600 dark:text-emerald-400">
+                <span className="relative flex h-2 w-2">
+                  <span className="absolute inline-flex h-full w-full animate-ping rounded-full bg-emerald-400 opacity-75" />
+                  <span className="relative inline-flex h-2 w-2 rounded-full bg-emerald-500" />
+                </span>
+                Online
+              </div>
             </div>
-            <div>
-              <p className="text-sm font-bold text-slate-800 dark:text-white">
-                {user.username}
-              </p>
-              <p className="text-[11px] text-slate-500 dark:text-zinc-400">
-                olarak sipariş veriyorsunuz
-              </p>
-            </div>
+
+            {/* İstatistikler */}
+            {user.stats && (
+              <div className="mt-4 grid grid-cols-2 gap-2">
+                <div
+                  className="
+            rounded-xl
+            border border-slate-200 dark:border-zinc-700
+            bg-white/70 dark:bg-zinc-900/30
+            px-3 py-2.5
+          "
+                >
+                  <p className="text-[9px] font-bold uppercase tracking-wider text-slate-400 dark:text-zinc-500">
+                    Toplam Sipariş
+                  </p>
+
+                  <div className="mt-1 flex items-center gap-1.5">
+                    <span className="text-sm">🛍️</span>
+
+                    <span className="text-base font-extrabold text-slate-800 dark:text-white">
+                      {user.stats.totalOrders}
+                    </span>
+                  </div>
+                </div>
+
+                <div
+                  className="
+            rounded-xl
+            border border-slate-200 dark:border-zinc-700
+            bg-white/70 dark:bg-zinc-900/30
+            px-3 py-2.5
+          "
+                >
+                  <p className="text-[9px] font-bold uppercase tracking-wider text-slate-400 dark:text-zinc-500">
+                    Toplam Harcama
+                  </p>
+
+                  <div className="mt-1 flex items-center gap-1.5">
+                    <span className="text-sm">💳</span>
+
+                    <span className="text-base font-extrabold text-indigo-600 dark:text-indigo-400">
+                      ₺{user.stats.totalSpent.toLocaleString("tr-TR")}
+                    </span>
+                  </div>
+                </div>
+              </div>
+            )}
           </div>
         )}
 
@@ -375,20 +632,28 @@ const OrderForm: React.FC<OrderFormProps> = ({
             type="button"
             onClick={handleAddRow}
             disabled={!orderingAllowed}
-            className="w-full py-2.5 border-2 border-dashed border-indigo-100 dark:border-slate-800 rounded-xl text-indigo-600 dark:text-indigo-400 text-sm font-bold hover:bg-indigo-50 dark:hover:bg-indigo-900/10 hover:border-indigo-200 dark:hover:border-slate-700 transition-all flex items-center justify-center gap-2 disabled:opacity-50 disabled:cursor-not-allowed"
+            className="group w-full py-3 rounded-xl text-sm font-bold transition-all duration-300 flex items-center justify-center gap-2 disabled:opacity-50 disabled:cursor-not-allowed
+              border-2 border-dashed border-slate-400 dark:border-zinc-700
+              text-slate-500 dark:text-zinc-500
+              hover:border-indigo-400 dark:hover:border-indigo-500
+              hover:text-indigo-600 dark:hover:text-indigo-400
+              hover:bg-indigo-50 dark:hover:bg-indigo-900/10
+              hover:scale-[1.01] active:scale-[0.99]"
           >
-            <svg
-              xmlns="http://www.w3.org/2000/svg"
-              className="h-5 w-5"
-              viewBox="0 0 20 20"
-              fill="currentColor"
-            >
-              <path
-                fillRule="evenodd"
-                d="M10 5a1 1 0 011 1v3h3a1 1 0 110 2h-3v3a1 1 0 11-2 0v-3H6a1 1 0 110-2h3V6a1 1 0 011-1z"
-                clipRule="evenodd"
-              />
-            </svg>
+            <span className="w-6 h-6 rounded-full border-2 border-current flex items-center justify-center transition-transform duration-300 group-hover:rotate-90">
+              <svg
+                xmlns="http://www.w3.org/2000/svg"
+                className="h-3.5 w-3.5"
+                viewBox="0 0 20 20"
+                fill="currentColor"
+              >
+                <path
+                  fillRule="evenodd"
+                  d="M10 5a1 1 0 011 1v3h3a1 1 0 110 2h-3v3a1 1 0 11-2 0v-3H6a1 1 0 110-2h3V6a1 1 0 011-1z"
+                  clipRule="evenodd"
+                />
+              </svg>
+            </span>
             Başka Bir Şey Ekle
           </button>
         </div>
@@ -406,6 +671,25 @@ const OrderForm: React.FC<OrderFormProps> = ({
             </div>
           </div>
         )}
+
+        {/* Sipariş Notu */}
+        <div className="space-y-2">
+          <label className="block text-sm font-bold text-slate-700 dark:text-slate-300">
+            Sipariş Notu <span className="font-normal text-slate-400 dark:text-slate-500">(isteğe bağlı)</span>
+          </label>
+          <textarea
+            value={note}
+            onChange={(e) => setNote(e.target.value)}
+            disabled={!orderingAllowed}
+            maxLength={200}
+            rows={2}
+            placeholder="Ek istek veya not ekleyin..."
+            className="w-full px-3 py-2.5 text-sm rounded-xl border border-slate-200 dark:border-zinc-600 bg-white dark:bg-zinc-700/50 text-slate-800 dark:text-slate-100 placeholder-slate-400 dark:placeholder-zinc-500 resize-none focus:outline-none focus:ring-2 focus:ring-indigo-400 dark:focus:ring-indigo-500 transition-all disabled:opacity-50 disabled:cursor-not-allowed"
+          />
+          {note.length > 0 && (
+            <p className="text-right text-[11px] text-slate-400 dark:text-slate-600">{note.length}/200</p>
+          )}
+        </div>
 
         <div className="pt-6">
           <button

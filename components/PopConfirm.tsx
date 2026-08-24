@@ -60,7 +60,11 @@ const PopConfirm: React.FC<PopConfirmProps> = ({
     if (!open) return;
 
     // Initial position calc after portal renders
-    requestAnimationFrame(updatePosition);
+    requestAnimationFrame(() => {
+      updatePosition();
+      // Focus without scrolling
+      confirmRef.current?.focus({ preventScroll: true });
+    });
 
     const handleClickOutside = (e: MouseEvent) => {
       if (
@@ -88,6 +92,8 @@ const PopConfirm: React.FC<PopConfirmProps> = ({
       document.removeEventListener('keydown', handleEsc);
     };
   }, [open, updatePosition]);
+
+  const confirmRef = useRef<HTMLButtonElement>(null);
 
   const handleConfirm = () => {
     setOpen(false);
@@ -175,7 +181,7 @@ const popoverContent = open
                 </button>
                 <button
                   onClick={handleConfirm}
-                  autoFocus
+                  ref={confirmRef}
                   className={`px-3 py-1.5 text-xs font-medium text-white rounded-lg transition-colors focus:outline-none focus:ring-2 ${confirmColors[variant]}`}
                 >
                   {confirmText}
@@ -190,7 +196,7 @@ const popoverContent = open
 
   return (
     <div className="inline-block" ref={triggerRef}>
-      {React.cloneElement(children, {
+      {React.cloneElement(children as React.ReactElement<{ onClick?: (e: React.MouseEvent) => void }>, {
         onClick: (e: React.MouseEvent) => {
           e.stopPropagation();
           setOpen(!open);

@@ -1,0 +1,91 @@
+import type { Request, Response, NextFunction } from "express";
+import { voteRepo } from "../repositories/vote.repo.js";
+import { restaurantRepo } from "../repositories/restaurant.repo.js";
+import { publish } from "../realtime/sseHub.js";
+
+function buildPayload() {
+  const votes = voteRepo.getVoteCounts();
+  const suggestions = voteRepo.getSuggestions();
+  return { votes, suggestions };
+}
+
+export const voteController = {
+  getVotes(req: Request, res: Response, next: NextFunction) {
+    try {
+      const { votes, suggestions } = buildPayload();
+      const restaurants = restaurantRepo.getAll();
+      const rawVote = req.user ? voteRepo.getUserVote(req.user.id) : null;
+      res.json({
+        votes,
+        suggestions,
+        restaurants,
+        userVote: rawVote?.restaurantId ?? null,
+        userSuggestion: rawVote?.customName ?? null,
+      });    } catch (e) {
+      next(e);
+    }
+  },
+
+  vote(req: Request, res: Response, next: NextFunction) {
+    try {
+      const { restaurantId, customName } = req.body as {
+        restaurantId?: number;
+        customName?: string;
+      };
+      const userId = req.user.id;
+
+      // If customName is provided, it's an "other" suggestion (no restaurantId needed)
+      if (customName !== undefined) {
+        if (!customName.trim()) {
+          res.status(400).json({ error: "Dükkan adı boş olamaz" });
+          return;
+        }
+        voteRepo.vote(userId, null, customName.trim());
+      } else {
+        if (!restaurantId || typeof restaurantId !== "number") {
+          res.status(400).json({ error: "Geçerli bir restoran ID gerekli" });
+          return;
+        }
+        const restaurant = restaurantRepo.findById(restaurantId);
+        if (!restaurant) {
+          res.status(404).json({ error: "Restoran bulunamadı" });
+          return;
+        }
+        voteRepo.vote(userId, restaurantId);
+      }
+
+      const payload = buildPayload();
+      publish("votesUpdated", JSON.parse(JSON.stringify(payload)));
+      res.json({
+        ...payload,
+        userVote: customName !== undefined ? null : restaurantId,
+        userSuggestion: customName?.trim() ?? null,
+      });
+    } catch (e) {
+      next(e);
+    }
+  },
+
+  removeVote(req: Request, res: Response, next: NextFunction) {
+    try {
+      const userId = req.user.id;
+      voteRepo.removeVote(userId);
+      const payload = buildPayload();
+      publish("votesUpdated", JSON.parse(JSON.stringify(payload)));
+      res.json({ ...payload, userVote: null, userSuggestion: null });
+    } catch (e) {
+      next(e);
+    }
+  },
+
+  resetAllVotes(req: Request, res: Response, next: NextFunction) {
+    try {
+      voteRepo.resetAllVotes();
+      const payload = buildPayload();
+      publish("votesUpdated", JSON.parse(JSON.stringify(payload)));
+      res.json({ ...payload, userVote: null, userSuggestion: null });
+    } catch (e) {
+      next(e);
+    }
+  },
+};

@@ -1,4 +1,10 @@
-import React, { createContext, useContext, useState, useEffect, useCallback } from 'react';
+import React, {
+  createContext,
+  useContext,
+  useState,
+  useEffect,
+  useCallback,
+} from "react";
 
 interface ThemeColorContextType {
   hue: number;
@@ -14,21 +20,22 @@ export const useThemeColor = () => useContext(ThemeColorContext);
 
 // Generate HSL color for a given hue and shade
 const shade = (h: number, s: number, l: number) => `hsl(${h}, ${s}%, ${l}%)`;
-const shadeA = (h: number, s: number, l: number, a: number) => `hsla(${h}, ${s}%, ${l}%, ${a})`;
+const shadeA = (h: number, s: number, l: number, a: number) =>
+  `hsla(${h}, ${s}%, ${l}%, ${a})`;
 
 // Palette config: [saturation, lightness]
 const PALETTE: Record<string, [number, number]> = {
-  '50':  [100, 97],
-  '100': [96, 93],
-  '200': [93, 86],
-  '300': [87, 76],
-  '400': [80, 64],
-  '500': [73, 54],
-  '600': [67, 44],
-  '700': [63, 36],
-  '800': [57, 29],
-  '900': [50, 22],
-  '950': [47, 13],
+  "50": [100, 97],
+  "100": [96, 93],
+  "200": [93, 86],
+  "300": [87, 76],
+  "400": [80, 64],
+  "500": [73, 54],
+  "600": [67, 44],
+  "700": [63, 36],
+  "800": [57, 29],
+  "900": [50, 22],
+  "950": [47, 13],
 };
 
 const generateCSS = (hue: number): string => {
@@ -61,10 +68,22 @@ const generateCSS = (hue: number): string => {
     return shadeA(h3, sat, lit, a);
   };
 
-  const shades = ['50','100','200','300','400','500','600','700','800','900','950'];
+  const shades = [
+    "50",
+    "100",
+    "200",
+    "300",
+    "400",
+    "500",
+    "600",
+    "700",
+    "800",
+    "900",
+    "950",
+  ];
   const opacities = [10, 20, 30, 50];
 
-  let css = '/* Dynamic Theme Colors */\n';
+  let css = "/* Dynamic Theme Colors */\n";
 
   for (const s of shades) {
     const pc = p(s);
@@ -92,6 +111,14 @@ const generateCSS = (hue: number): string => {
     css += `.ring-indigo-${s}{--tw-ring-color:${pc}!important}\n`;
     css += `.dark .dark\\:ring-indigo-${s}{--tw-ring-color:${pc}!important}\n`;
     css += `.focus\\:ring-indigo-${s}:focus{--tw-ring-color:${pc}!important}\n`;
+    // border opacity variants
+    for (const op of opacities) {
+      const a = op / 100;
+      css += `.border-indigo-${s}\\/${op}{border-color:${pA(s, a)}!important}\n`;
+      css += `.dark .dark\\:border-indigo-${s}\\/${op}{border-color:${pA(s, a)}!important}\n`;
+      css += `.hover\\:border-indigo-${s}\\/${op}:hover{border-color:${pA(s, a)}!important}\n`;
+      css += `.dark .dark\\:hover\\:border-indigo-${s}\\/${op}:hover{border-color:${pA(s, a)}!important}\n`;
+    }
     // gradient
     css += `.from-indigo-${s}{--tw-gradient-from:${pc} var(--tw-gradient-from-position)!important;--tw-gradient-to:${pA(s, 0)} var(--tw-gradient-to-position)!important}\n`;
     css += `.to-indigo-${s}{--tw-gradient-to:${pc} var(--tw-gradient-to-position)!important}\n`;
@@ -128,8 +155,8 @@ const generateCSS = (hue: number): string => {
     css += `.dark .dark\\:to-violet-${s}{--tw-gradient-to:${vc} var(--tw-gradient-to-position)!important}\n`;
     css += `.border-violet-${s}{border-color:${vc}!important}\n`;
     for (const op of opacities) {
-      css += `.bg-violet-${s}\\/${op}{background-color:${vA(s, op/100)}!important}\n`;
-      css += `.dark .dark\\:bg-violet-${s}\\/${op}{background-color:${vA(s, op/100)}!important}\n`;
+      css += `.bg-violet-${s}\\/${op}{background-color:${vA(s, op / 100)}!important}\n`;
+      css += `.dark .dark\\:bg-violet-${s}\\/${op}{background-color:${vA(s, op / 100)}!important}\n`;
     }
 
     // ─── PURPLE → TERTIARY ───
@@ -142,30 +169,32 @@ const generateCSS = (hue: number): string => {
     css += `.via-purple-${s}{--tw-gradient-via:${prc} var(--tw-gradient-via-position)!important}\n`;
     css += `.border-purple-${s}{border-color:${prc}!important}\n`;
     for (const op of opacities) {
-      css += `.bg-purple-${s}\\/${op}{background-color:${prA(s, op/100)}!important}\n`;
-      css += `.dark .dark\\:bg-purple-${s}\\/${op}{background-color:${prA(s, op/100)}!important}\n`;
+      css += `.bg-purple-${s}\\/${op}{background-color:${prA(s, op / 100)}!important}\n`;
+      css += `.dark .dark\\:bg-purple-${s}\\/${op}{background-color:${prA(s, op / 100)}!important}\n`;
     }
   }
 
   return css;
 };
 
-export const ThemeColorProvider: React.FC<{ children: React.ReactNode }> = ({ children }) => {
+export const ThemeColorProvider: React.FC<{ children: React.ReactNode }> = ({
+  children,
+}) => {
   const [hue, setHueState] = useState<number>(() => {
-    const saved = localStorage.getItem('themeHue');
+    const saved = localStorage.getItem("themeHue");
     return saved ? parseInt(saved, 10) : 234; // indigo default
   });
 
   const setHue = useCallback((h: number) => {
     setHueState(h);
-    localStorage.setItem('themeHue', h.toString());
+    localStorage.setItem("themeHue", h.toString());
   }, []);
 
   useEffect(() => {
-    const STYLE_ID = 'dynamic-theme-colors';
+    const STYLE_ID = "dynamic-theme-colors";
     let styleEl = document.getElementById(STYLE_ID) as HTMLStyleElement | null;
     if (!styleEl) {
-      styleEl = document.createElement('style');
+      styleEl = document.createElement("style");
       styleEl.id = STYLE_ID;
       document.head.appendChild(styleEl);
     }

@@ -29,7 +29,7 @@ const LiveChat: React.FC<LiveChatProps> = ({ sseMessages = [] }) => {
     const messagesEndRef = useRef<HTMLDivElement>(null);
     const chatContainerRef = useRef<HTMLDivElement>(null);
     const panelRef = useRef<HTMLDivElement>(null);
-    const buttonRef = useRef<HTMLButtonElement>(null);
+    const buttonRef = useRef<HTMLDivElement>(null);
     const inputRef = useRef<HTMLInputElement>(null);
     const editInputRef = useRef<HTMLInputElement>(null);
 
@@ -37,6 +37,67 @@ const LiveChat: React.FC<LiveChatProps> = ({ sseMessages = [] }) => {
     const [editValue, setEditValue] = useState('');
     const [currentTime, setCurrentTime] = useState(new Date());
     const [deletingId, setDeletingId] = useState<number | null>(null);
+    const messagesRef = useRef<ChatMessage[]>([]);
+    const [showEmojiPicker, setShowEmojiPicker] = useState(false);
+    const [activeEmojiCat, setActiveEmojiCat] = useState(0);
+    const emojiPickerRef = useRef<HTMLDivElement>(null);
+
+    // messagesRef'i güncel tut
+    useEffect(() => { messagesRef.current = messages; }, [messages]);
+
+    // Bildirim izni iste
+    useEffect(() => {
+        if ('Notification' in window && Notification.permission === 'default') {
+            Notification.requestPermission();
+        }
+    }, []);
+
+    // Web Audio API ile mesaj bildirim sesi (iki tonlu ding)
+    const playNotificationSound = useCallback(() => {
+        try {
+            const AudioCtx = window.AudioContext || (window as any).webkitAudioContext;
+            const ctx = new AudioCtx();
+
+            const playTone = (freq: number, startTime: number, duration: number, peakGain = 0.35) => {
+                const osc = ctx.createOscillator();
+                const gain = ctx.createGain();
+                osc.connect(gain);
+                gain.connect(ctx.destination);
+                osc.type = 'sine';
+                osc.frequency.setValueAtTime(freq, startTime);
+                gain.gain.setValueAtTime(0, startTime);
+                gain.gain.linearRampToValueAtTime(peakGain, startTime + 0.01);
+                gain.gain.exponentialRampToValueAtTime(0.001, startTime + duration);
+                osc.start(startTime);
+                osc.stop(startTime + duration);
+            };
+
+            // İlk ton: yüksek (D6)
+            playTone(1174.66, ctx.currentTime, 0.18);
+            // İkinci ton: biraz daha düşük (A5) — hafif gecikmeyle
+            playTone(880, ctx.currentTime + 0.15, 0.28, 0.28);
+        } catch (_) { /* desteklenmiyorsa sessizce geç */ }
+    }, []);
+
+    // Sekme başlığı yanıp sönme (unread mesaj varken)
+    useEffect(() => {
+        const originalTitle = 'ETE Foody Office';
+        if (unreadCount === 0 || isOpen) {
+            document.title = originalTitle;
+            return;
+        }
+        let toggle = true;
+        const iv = setInterval(() => {
+            document.title = toggle
+                ? `💬 ${unreadCount} yeni mesaj!`
+                : originalTitle;
+            toggle = !toggle;
+        }, 900);
+        return () => {
+            clearInterval(iv);
+            document.title = originalTitle;
+        };
+    }, [unreadCount, isOpen]);
 
     // Periyodik zaman güncellemesi (1 dakikalık düzenleme süresini canlı takip etmek için)
     useEffect(() => {
@@ -72,6 +133,9 @@ const LiveChat: React.FC<LiveChatProps> = ({ sseMessages = [] }) => {
     useEffect(() => {
         if (sseMessages.length > 0) {
             const latestMsg = sseMessages[sseMessages.length - 1];
+            const isNew = !messagesRef.current.find(m => m.id === latestMsg.id);
+            const isFromMe = latestMsg.userId === user?.id;
+
             setMessages(prev => {
                 const exists = prev.find(m => m.id === latestMsg.id);
                 if (exists) {
@@ -86,13 +150,41 @@ const LiveChat: React.FC<LiveChatProps> = ({ sseMessages = [] }) => {
                 }
                 return [...prev, latestMsg];
             });
+
+            // Başkasından gelen yeni mesaj → ses + bildirim
+            if (isNew && !isFromMe) {
+                playNotificationSound();
+                if (!isOpen && 'Notification' in window && Notification.permission === 'granted') {
+                    const body = latestMsg.message.length > 100
+                        ? latestMsg.message.slice(0, 100) + '…'
+                        : latestMsg.message;
+                    new Notification(`💬 ${latestMsg.username}`, {
+                        body,
+                        icon: '/ico-removebg-preview.png',
+                        tag: `chat-${latestMsg.id}`,
+                        silent: true, // Ses kendimiz çalıyoruz
+                    });
+                }
+            }
         }
-    }, [sseMessages, isOpen]);
+    }, [sseMessages, isOpen, playNotificationSound, user?.id]);
 
     // Otomatik scroll
     useEffect(() => {
         messagesEndRef.current?.scrollIntoView({ behavior: 'smooth' });
     }, [messages]);
+
+    // Emoji picker dışarı tıklama
+    useEffect(() => {
+        if (!showEmojiPicker) return;
+        const handleEmojiOutside = (e: MouseEvent) => {
+            if (emojiPickerRef.current && !emojiPickerRef.current.contains(e.target as HTMLElement)) {
+                setShowEmojiPicker(false);
+            }
+        };
+        document.addEventListener('mousedown', handleEmojiOutside);
+        return () => document.removeEventListener('mousedown', handleEmojiOutside);
+    }, [showEmojiPicker]);
 
     // Dışarı tıklama
     useEffect(() => {
@@ -283,6 +375,68 @@ const LiveChat: React.FC<LiveChatProps> = ({ sseMessages = [] }) => {
         return colors[Math.abs(hash) % colors.length];
     };
 
+const EMOJI_CATEGORIES = [
+    { 
+        icon: '😀', 
+        name: 'Yüzler ve Duygular',
+        emojis: [
+            '😀','😁','😂','🤣','😃','😄','😅','😆','😉','😊','😋','😎','😍','😘','🥰','😗','😙','😚','☺️','🙂','🤗','🤩','🤔','🤨','😐','😑','😶','🙄','😏','😣','😥','😮','🤐','😯','😪','😫','🥱','😴','😌','😛','😜','😝','🤤','😒','😓','😔','😕','🙃','🤑','😲','☹️','🙁','😖','😞','😟','😤','😢','😭','😦','😧','😨','😩','🤯','😬','😰','😱','🥵','🥶','😳','🤪','😵','😵‍💫','🥴','😠','😡','🤬','😷','🤒','🤕','🤢','🤮','🤧','😇','🥳','🥸','🥺','🤠','🤡','👹','👺','👻','💀','☠️','👽','👾','🤖','💩','😺','😸','😹','😻','😼','😽','🙀','😿','😾','🙈','🙉','🙊','💋','💌','💘','💝','💖','💗','💓','💞','💕','💟','❣️','💔','❤️‍🔥','❤️‍🩹','❤️','🧡','💛','💚','💙','💜','🖤','🤍','🤎'
+        ] 
+    },
+    { 
+        icon: '👍', 
+        name: 'El Hareketleri ve Vücut',
+        emojis: [
+            '👋','🤚','🖐️','✋','🖖','👌','🤌','🤏','✌️','🤞','🤟','🤘','🤙','👈','👉','👆','🖕','👇','☝️','👍','👎','✊','👊','🤛','🤜','👏','🙌','👐','🤲','🤝','🙏','✍️','💅','🤳','💪','🦾','🦵','🦿','🦶','👣','👂','🦻','👃','🧠','🫀','🫁','🦷','🦴','👀','👁️','👅','👄','🫦','👶','👧','🧒','👦','👩','🧑','👨','👩‍🦱','🧑‍🦱','👨‍🦱','👩‍🦰','🧑‍🦰','👨‍🦰','👱‍♀️','👱','👱‍♂️','👩‍🦳','🧑‍🦳','👨‍🦳','👩‍🦲','🧑‍🦲','👨‍🦲','🧔‍♀️','🧔','🧔‍♂️','👵','🧓','👴','👲','👳‍♀️','👳','👳‍♂️','🧕','👼','👸','🤴','👰','🤵','🦸‍♀️','🦸','🦸‍♂️','🦹‍♀️','🦹','🦹‍♂️','🎅','🤶','🧙‍♀️','🧙','🧙‍♂️','🧚‍♀️','🧚','🧚‍♂️','🧛‍♀️','🧛','🧛‍♂️','🧜‍♀️','🧜','🧜‍♂️','🧝‍♀️','🧝','🧝‍♂️','🧞‍♀️','🧞','🧞‍♂️','🧟‍♀️','🧟','🧟‍♂️'
+        ] 
+    },
+    { 
+        icon: '🍕', 
+        name: 'Yiyecek ve İçecek',
+        emojis: [
+            '🍏','🍎','🍐','🍊','🍋','🍌','🍉','🍇','🍓','🫐','🍈','🍒','🍑','🥭','🍍','🥥','🥝','🍅','🍆','🥑','🥦','🥬','🥒','🌶️','🫑','🌽','🥕','🫒','🧄','🍄','🥜','🫘','🌰','🍞','🥐','🥖','🫓','🥨','🥞','🧀','🍖','🍗','🥩','🥓','🍔','🍟','🍕','🌭','🥪','🌮','🫔','🥙','🧆','🍳','🥘','🍲','🥣','🥗','🍿','🧈','🧂','🥫','🍱','🍙','🍚','🍛','🍜','🍝','🍠','🍢','🍤','🍦','🍧','🍨','🍩','🍪','🎂','🍰','🧁','🥧','🍫','🍬','🍭','🍮','🍯','🍼','🥛','🫖','🍵','🍶','🍾','🍷','🍸','🍹','🍺','🍻','🥂','🥃','🥤','🧋','🧃','🧉','🧊'
+        ] 
+    },
+    { 
+        icon: '🌍', 
+        name: 'Doğa ve Hayvanlar',
+        emojis: [
+            '🐶','🐱','🐭','🐹','🐰','🦊','🐻','🐼','🐨','🐯','🦁','🐮','🐷','🐽','🐸','🐵','🐒','🦍','🦧','🐕','🐩','🐺','🦝','🐈','🐅','🐆','🐴','🐎','🦄','🦓','🦌','🦬','🐂','🐃','🐄','🐖','🐗','🐽','🐏','🐑','🐐','🐪','🐫','🦙','🦒','🐘','🦣','🦏','🦛','🐁','🐀','🐇','🐿️','🦫','🦇','🦥',,'🐾','🐣','🍀','🌸','🌵','🍄'
+        ] 
+    },
+    { 
+        icon: '💻', 
+        name: 'Nesneler ve Teknoloji',
+        emojis: [
+            '⌚','📱','📲','💻','⌨️','🖥️','🖨️','🖱️','🖲️','🕹️','🗜️','💽','💾','💿','📀','📼','📷','📸','📹','🎥','📽️','🎞️','📞','☎️','📟','📠','📺','🎙️','🎚️','🎛️','🧭','⏲️','⏰','🕰️','⌛','⏳','📡','🔋','🔌','💡','🧯','💸','💵','💴','💶','💷','💰','💳','💎','⚖️','⚒️','🛠️','🧿','🛎️','🗝️','🎉'
+        ] 
+    },
+    { 
+        icon: '🚗', 
+        name: 'Seyahat ve Yerler',
+        emojis: [
+            '🚗','🚕','🚙','🚌','🚎','🏎️','🚓','🚑','🚒','🚐','🛻','🚚','🚛','🚜','🏍️','🛵','🚲','🛴','🛹','🛼','🚏','🛣️','🛤️','⛽','🚨','🚥','🚦','🛑','🚧','⚓','⛵','🛶','🚤','🛳️','🛫','🛬','🪂','💺','🚁','🚟','🚠','🚡','🚀','🛸','🪐','🌠','🌌','☀️','🌤️','⛅','🌥️','🌦️','🌧️','⛈️','🌩️','🌨️','❄️','☃️','🌬️','💨','🌪️','🌫️','🌊','🏔️','⛰️','🌋','🗻','🏕️','🏖️','🏘️','🏠','🏡','🏢','🏣',
+        ] 
+    }
+];
+
+    const insertEmoji = (emoji: string) => {
+        const input = inputRef.current;
+        if (!input) {
+            setNewMessage(prev => prev + emoji);
+            return;
+        }
+        const start = input.selectionStart ?? newMessage.length;
+        const end = input.selectionEnd ?? newMessage.length;
+        const updated = newMessage.slice(0, start) + emoji + newMessage.slice(end);
+        setNewMessage(updated);
+        requestAnimationFrame(() => {
+            input.focus();
+            const pos = start + [...emoji].length;
+            input.setSelectionRange(pos, pos);
+        });
+    };
+
     return (
         <>
             {/* Backdrop */}
@@ -294,31 +448,48 @@ const LiveChat: React.FC<LiveChatProps> = ({ sseMessages = [] }) => {
             )}
 
             {/* Float Chat Button */}
-            <button
-                ref={buttonRef}
-                onClick={() => setIsOpen(!isOpen)}
-                className={`fixed bottom-6 right-6 z-[1000] w-14 h-14 rounded-2xl shadow-2xl flex items-center justify-center transition-all duration-300 group ${isOpen
-                    ? 'bg-rose-500 hover:bg-rose-600 scale-95'
-                    : 'bg-gradient-to-br from-emerald-500 to-teal-600 hover:from-emerald-600 hover:to-teal-700 hover:scale-110 hover:shadow-emerald-300/50 dark:hover:shadow-emerald-900/50'
-                    }`}
-                title="Sohbet"
-            >
-                {isOpen ? (
-                    <svg xmlns="http://www.w3.org/2000/svg" className="h-6 w-6 text-white" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2.5}>
-                        <path strokeLinecap="round" strokeLinejoin="round" d="M6 18L18 6M6 6l12 12" />
-                    </svg>
-                ) : (
-                    <svg xmlns="http://www.w3.org/2000/svg" className="h-6 w-6 text-white group-hover:scale-110 transition-transform" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2}>
-                        <path strokeLinecap="round" strokeLinejoin="round" d="M8 12h.01M12 12h.01M16 12h.01M21 12c0 4.418-4.03 8-9 8a9.863 9.863 0 01-4.255-.949L3 20l1.395-3.72C3.512 15.042 3 13.574 3 12c0-4.418 4.03-8 9-8s9 3.582 9 8z" />
-                    </svg>
-                )}
-                {/* Unread Badge */}
+            <div ref={buttonRef} className="fixed bottom-6 right-6 z-[1000]">
+                {/* Ping halkası - okunmamış mesaj varken */}
                 {!isOpen && unreadCount > 0 && (
-                    <span className="absolute -top-1 -right-1 min-w-[20px] h-5 bg-rose-500 text-white text-[10px] font-extrabold rounded-full flex items-center justify-center px-1 animate-scale-in shadow-lg">
-                        {unreadCount > 9 ? '9+' : unreadCount}
-                    </span>
+                    <>
+                        <span className="absolute inset-0 rounded-2xl animate-ping bg-emerald-400 opacity-60" />
+                        <span className="absolute inset-0 rounded-2xl animate-ping bg-emerald-300 opacity-30" style={{ animationDelay: '0.3s' }} />
+                    </>
                 )}
-            </button>
+                <button
+                    onClick={() => setIsOpen(!isOpen)}
+                    className={`relative w-14 h-14 rounded-2xl shadow-2xl flex items-center justify-center transition-all duration-300 group ${
+                        isOpen
+                            ? 'bg-rose-500 hover:bg-rose-600 scale-95'
+                            : unreadCount > 0
+                                ? 'bg-gradient-to-br from-emerald-400 to-teal-500 hover:from-emerald-500 hover:to-teal-600 scale-110 shadow-emerald-400/60'
+                                : 'bg-gradient-to-br from-emerald-500 to-teal-600 hover:from-emerald-600 hover:to-teal-700 hover:scale-110 hover:shadow-emerald-300/50 dark:hover:shadow-emerald-900/50'
+                    }`}
+                    title="Sohbet"
+                >
+                    {isOpen ? (
+                        <svg xmlns="http://www.w3.org/2000/svg" className="h-6 w-6 text-white" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2.5}>
+                            <path strokeLinecap="round" strokeLinejoin="round" d="M6 18L18 6M6 6l12 12" />
+                        </svg>
+                    ) : (
+                        <svg
+                            xmlns="http://www.w3.org/2000/svg"
+                            className={`h-6 w-6 text-white transition-transform ${
+                                unreadCount > 0 ? 'animate-chat-bounce' : 'group-hover:scale-110'
+                            }`}
+                            fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2}
+                        >
+                            <path strokeLinecap="round" strokeLinejoin="round" d="M8 12h.01M12 12h.01M16 12h.01M21 12c0 4.418-4.03 8-9 8a9.863 9.863 0 01-4.255-.949L3 20l1.395-3.72C3.512 15.042 3 13.574 3 12c0-4.418 4.03-8 9-8s9 3.582 9 8z" />
+                        </svg>
+                    )}
+                    {/* Unread Badge */}
+                    {!isOpen && unreadCount > 0 && (
+                        <span className="absolute -top-2 -right-2 min-w-[22px] h-[22px] bg-rose-500 text-white text-[10px] font-extrabold rounded-full flex items-center justify-center px-1 animate-scale-in shadow-lg border-2 border-white dark:border-zinc-900">
+                            {unreadCount > 9 ? '9+' : unreadCount}
+                        </span>
+                    )}
+                </button>
+            </div>
 
             {/* Chat Panel */}
             {isOpen && (
@@ -511,8 +682,59 @@ const LiveChat: React.FC<LiveChatProps> = ({ sseMessages = [] }) => {
                     </div>
 
                     {/* Input */}
-                    <form onSubmit={handleSend} className="px-4 py-3 border-t border-slate-100 dark:border-zinc-700 bg-white dark:bg-zinc-800 flex-shrink-0">
+                    <form onSubmit={handleSend} className="px-4 py-3 border-t border-slate-100 dark:border-zinc-700 bg-white dark:bg-zinc-800 flex-shrink-0 relative">
+                        {/* Emoji Picker Panel */}
+                        {showEmojiPicker && (
+                            <div
+                                ref={emojiPickerRef}
+                                className="absolute bottom-full mb-2 left-3 right-3 bg-white dark:bg-zinc-800 border border-slate-200 dark:border-zinc-600 rounded-2xl shadow-2xl shadow-slate-200/50 dark:shadow-zinc-900/80 overflow-hidden z-20"
+                            >
+                                {/* Kategori sekmeleri */}
+                                <div className="flex border-b border-slate-100 dark:border-zinc-700">
+                                    {EMOJI_CATEGORIES.map((cat, i) => (
+                                        <button
+                                            key={i}
+                                            type="button"
+                                            onMouseDown={(e) => { e.preventDefault(); setActiveEmojiCat(i); }}
+                                            className={`flex-1 py-2 text-lg transition-colors ${
+                                                activeEmojiCat === i
+                                                    ? 'bg-emerald-50 dark:bg-emerald-900/30'
+                                                    : 'hover:bg-slate-50 dark:hover:bg-zinc-700/50'
+                                            }`}
+                                        >
+                                            {cat.icon}
+                                        </button>
+                                    ))}
+                                </div>
+                                {/* Emoji Izgarası */}
+                                <div className="p-2 grid grid-cols-8 gap-0.5 max-h-[168px] overflow-y-auto custom-scrollbar">
+                                    {EMOJI_CATEGORIES[activeEmojiCat].emojis.map((emoji, i) => (
+                                        <button
+                                            key={i}
+                                            type="button"
+                                            onMouseDown={(e) => { e.preventDefault(); insertEmoji(emoji); }}
+                                            className="w-9 h-9 flex items-center justify-center text-xl rounded-lg hover:bg-slate-100 dark:hover:bg-zinc-700 transition-colors"
+                                        >
+                                            {emoji}
+                                        </button>
+                                    ))}
+                                </div>
+                            </div>
+                        )}
                         <div className="flex items-center gap-2">
+                            {/* Emoji Butonu */}
+                            <button
+                                type="button"
+                                onClick={() => setShowEmojiPicker(p => !p)}
+                                className={`w-10 h-10 rounded-xl flex items-center justify-center transition-all flex-shrink-0 text-xl ${
+                                    showEmojiPicker
+                                        ? 'bg-emerald-100 dark:bg-emerald-900/40'
+                                        : 'bg-slate-100 dark:bg-zinc-700 hover:bg-slate-200 dark:hover:bg-zinc-600'
+                                }`}
+                                title="Emoji ekle"
+                            >
+                                😊
+                            </button>
                             <input
                                 ref={inputRef}
                                 type="text"
