@@ -70,6 +70,7 @@ const AdminPage: React.FC = () => {
     orderEndTime: "11:30",
     isOrderingEnabled: true,
     orderDayMode: "always",
+    bossBattleEnabled: true,
   });
 
   const [newMenuItem, setNewMenuItem] = useState<{
@@ -179,6 +180,7 @@ const AdminPage: React.FC = () => {
           orderEndTime: s.orderEndTime || "11:30",
           isOrderingEnabled: s.isOrderingEnabled ?? true,
           orderDayMode: s.orderDayMode || "always",
+          bossBattleEnabled: s.bossBattleEnabled ?? true,
         });
       }
       if (historyRes.ok) setOrderHistory(await historyRes.json());
@@ -1586,6 +1588,35 @@ const AdminPage: React.FC = () => {
                     }`}
                   >
                     {settings.isOrderingEnabled ? "Açık" : "Kapalı"}
+                  </button>
+                </div>
+
+                {/* Boss Battle Enable/Disable */}
+                <div className="flex items-center justify-between gap-4 p-4 bg-gradient-to-r from-indigo-50 to-violet-50 dark:from-indigo-950/40 dark:to-violet-950/30 rounded-xl border border-indigo-100 dark:border-indigo-900/40">
+                  <div>
+                    <p className="font-bold text-slate-800 dark:text-white">
+                      ⚔️ Mesai Boss Battle
+                    </p>
+                    <p className="text-sm text-slate-500 dark:text-zinc-400">
+                      Sipariş açıkken eğlenceli güçlendirme modalını gösterir
+                    </p>
+                  </div>
+                  <button
+                    type="button"
+                    onClick={() =>
+                      setSettings({
+                        ...settings,
+                        bossBattleEnabled: !settings.bossBattleEnabled,
+                      })
+                    }
+                    aria-pressed={settings.bossBattleEnabled}
+                    className={`shrink-0 px-4 py-2 rounded-xl font-bold transition-colors ${
+                      settings.bossBattleEnabled
+                        ? "bg-indigo-600 text-white"
+                        : "bg-slate-300 dark:bg-zinc-600 text-slate-600 dark:text-zinc-300"
+                    }`}
+                  >
+                    {settings.bossBattleEnabled ? "Açık" : "Kapalı"}
                   </button>
                 </div>
 

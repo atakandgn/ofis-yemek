@@ -44,6 +44,7 @@ export const eventsController = {
           orderEndTime: settings.order_end_time,
           isOrderingEnabled: settings.is_ordering_enabled === 1,
           orderDayMode: settings.order_day_mode,
+          bossBattleEnabled: settings.boss_battle_enabled === 1,
           nextOrderDate: getNextOrderDate().toISOString(),
         },
         orderStatus: isOrderingAllowed(settings),

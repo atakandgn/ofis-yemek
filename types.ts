@@ -45,6 +45,7 @@ export interface Settings {
   orderEndTime: string;
   isOrderingEnabled: boolean;
   orderDayMode: "lastWeekday" | "always";
+  bossBattleEnabled: boolean;
   nextOrderDate?: string;
   activeRestaurantName?: string | null;
   orderStatus?: {

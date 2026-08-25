@@ -16,6 +16,7 @@ import FloatPayment from "../components/FloatPayment";
 import LiveChat from "../components/LiveChat";
 import RestaurantVote from "../components/RestaurantVote";
 import PersonalOrderHistory from "../components/PersonalOrderHistory";
+import BossBattleModal from "../components/BossBattleModal";
 import DotGrid from "../components/backgrounds/DotGrids";
 import {
   ChevronRight,
@@ -102,18 +103,20 @@ const OrderPage: React.FC = () => {
     choices: OrderItem[];
     note?: string | null;
   } | null>(null);
-  const [orderingAllowed, setOrderingAllowed] = useState(true);
+  const [orderingAllowed, setOrderingAllowed] = useState(false);
+  const [orderingStatusLoaded, setOrderingStatusLoaded] = useState(false);
   const [orderingMessage, setOrderingMessage] = useState("");
+  const [bossBattleDismissed, setBossBattleDismissed] = useState(false);
 
   const ORDER_INFO_MESSAGES = [
-    "Lütfen herkes sadece kendi seçimini yapsın.",
-    "Ödemelerimizi yemek yedikten sonra yapalım. Fiyatlar güncellenebilir.",
-    //   "Mesai varsa Foody var! 🍽️",
-    // "Deadline bekler, yemek beklemez 😄",
-    // "Gece mesaisinin yakıtı yolda! 🚀",
-    // "İşler uzun, siparişler bol olsun 🌯",
-    // "Önce yemek, sonra son bir görev daha 😅",
-    // "Fazla mesaiye ekstra sos yakışır ✨",
+    // "Lütfen herkes sadece kendi seçimini yapsın.",
+    // "Ödemelerimizi yemek yedikten sonra yapalım. Fiyatlar güncellenebilir.",
+    "Mesai varsa Foody var! 🍽️",
+    "Deadline bekler, yemek beklemez 😄",
+    "Gece mesaisinin yakıtı yolda! 🚀",
+    "İşler uzun, siparişler bol olsun 🌯",
+    "Önce yemek, sonra son bir görev daha 😅",
+    "Yemek siparişi, motivasyonun gizli silahıdır! 💪",
   ];
 
   const [activeInfoIndex, setActiveInfoIndex] = useState(0);
@@ -142,7 +145,7 @@ const OrderPage: React.FC = () => {
 
     const interval = setInterval(() => {
       setActiveInfoIndex((prev) => (prev + 1) % ORDER_INFO_MESSAGES.length);
-    }, 7000);
+    }, 5000);
 
     return () => clearInterval(interval);
   }, [orderingAllowed]);
@@ -174,9 +177,14 @@ const OrderPage: React.FC = () => {
         const data = await res.json();
         setOrderingAllowed(data.allowed);
         setOrderingMessage(data.reason ?? data.message ?? "");
+      } else {
+        setOrderingAllowed(false);
       }
     } catch (error) {
       console.error("Ordering status check failed:", error);
+      setOrderingAllowed(false);
+    } finally {
+      setOrderingStatusLoaded(true);
     }
   }, []);
 
@@ -245,8 +253,17 @@ const OrderPage: React.FC = () => {
           setState((prev) => ({
             ...prev,
             orders: data.orders,
+            menu: data.menu ?? prev.menu,
+            settings: data.settings ?? prev.settings,
             loading: false,
           }));
+          if (data.orderStatus) {
+            setOrderingAllowed(Boolean(data.orderStatus.allowed));
+            setOrderingMessage(
+              data.orderStatus.reason ?? data.orderStatus.message ?? "",
+            );
+            setOrderingStatusLoaded(true);
+          }
         } else if (data.type === "orderSaved") {
           setState((prev) => ({ ...prev, orders: data.orders }));
           toast.info("📢 Yeni sipariş geldi!", {
@@ -410,6 +427,26 @@ const OrderPage: React.FC = () => {
 
   const toggleTheme = () => setIsDark(!isDark);
 
+  const dismissBossBattle = useCallback(() => {
+    setBossBattleDismissed(true);
+  }, []);
+
+  const startBossBattleMission = useCallback(() => {
+    setBossBattleDismissed(true);
+    window.setTimeout(() => {
+      document
+        .getElementById("order-form")
+        ?.scrollIntoView({ behavior: "smooth", block: "start" });
+    }, 0);
+  }, []);
+
+  const showBossBattle = Boolean(
+    !bossBattleDismissed &&
+      orderingStatusLoaded &&
+      orderingAllowed &&
+      state.settings?.bossBattleEnabled,
+  );
+
   return (
     <div className="min-h-screen transition-colors duration-300 bg-slate-50 dark:bg-zinc-900 relative overflow-hidden">
 
@@ -448,7 +485,7 @@ const OrderPage: React.FC = () => {
         dark:bg-zinc-900/70
         dark:shadow-[0_8px_40px_rgba(79,70,229,0.04)]"
       >
-      <div className="max-w-7xl mx-auto flex items-center justify-between">
+        <div className="max-w-7xl mx-auto flex items-center justify-between">
           <div className="flex flex-col md:flex-row md:items-center gap-2 md:gap-4">
             <div className="flex items-end justify-end gap-3">
               <img
@@ -1102,6 +1139,13 @@ const OrderPage: React.FC = () => {
             <Leaderboard onClose={() => setShowLeaderboard(false)} />
           </div>
         </div>
+      )}
+
+      {showBossBattle && (
+        <BossBattleModal
+          onDismiss={dismissBossBattle}
+          onStart={startBossBattleMission}
+        />
       )}
 
       {/* Float Payment Button */}

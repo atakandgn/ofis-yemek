@@ -6,6 +6,7 @@ export interface Settings {
   order_end_time: string;
   is_ordering_enabled: number;
   order_day_mode: string;
+  boss_battle_enabled: number;
 }
 
 export const settingsRepo = {
@@ -18,6 +19,7 @@ export const settingsRepo = {
     endTime: string,
     enabled: number,
     mode: string,
+    bossBattleEnabled: number,
   ): void {
     db.prepare(
       `
@@ -25,9 +27,10 @@ export const settingsRepo = {
       SET order_start_time = ?,
           order_end_time = ?,
           is_ordering_enabled = ?,
-          order_day_mode = ?
+          order_day_mode = ?,
+          boss_battle_enabled = ?
       WHERE id = 1
     `,
-    ).run(startTime, endTime, enabled, mode);
+    ).run(startTime, endTime, enabled, mode, bossBattleEnabled);
   },
 };

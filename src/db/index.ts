@@ -104,7 +104,8 @@ function createTables(): void {
       order_start_time TEXT DEFAULT '09:00',
       order_end_time TEXT DEFAULT '10:55',
       is_ordering_enabled INTEGER DEFAULT 1,
-      order_day_mode TEXT DEFAULT 'always'
+      order_day_mode TEXT DEFAULT 'always',
+      boss_battle_enabled INTEGER DEFAULT 1
     );
 
     CREATE TABLE IF NOT EXISTS chat_messages (
@@ -128,6 +129,21 @@ function createTables(): void {
 
 // ─── Migrations ───────────────────────────────────────────────────────────────
 function runMigrations(): void {
+  // settings.boss_battle_enabled
+  try {
+    const settingsColumns = db
+      .prepare("PRAGMA table_info(settings)")
+      .all() as Array<{ name: string }>;
+    if (!settingsColumns.some((column) => column.name === "boss_battle_enabled")) {
+      db.exec(
+        "ALTER TABLE settings ADD COLUMN boss_battle_enabled INTEGER DEFAULT 1",
+      );
+      console.log("⚔️ Boss Battle ayarı eklendi");
+    }
+  } catch (error) {
+    console.error("Boss Battle ayarı eklenirken hata:", error);
+  }
+
   // chat_messages.is_edited
   try {
     db.prepare(
@@ -331,8 +347,8 @@ function seedData(): void {
     .get();
   if (!settingsExist) {
     db.prepare(
-      `INSERT INTO settings (id, order_start_time, order_end_time, is_ordering_enabled, order_day_mode)
-       VALUES (1, '09:00', '10:55', 1, 'always')`,
+      `INSERT INTO settings (id, order_start_time, order_end_time, is_ordering_enabled, order_day_mode, boss_battle_enabled)
+       VALUES (1, '09:00', '10:55', 1, 'always', 1)`,
     ).run();
     console.log("⚙️ Varsayılan ayarlar oluşturuldu");
   }
