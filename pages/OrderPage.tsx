@@ -17,6 +17,7 @@ import LiveChat from "../components/LiveChat";
 import RestaurantVote from "../components/RestaurantVote";
 import PersonalOrderHistory from "../components/PersonalOrderHistory";
 import BossBattleModal from "../components/BossBattleModal";
+import NotificationCenter from "../components/NotificationCenter";
 import DotGrid from "../components/backgrounds/DotGrids";
 import {
   ChevronRight,
@@ -100,6 +101,7 @@ const OrderPage: React.FC = () => {
 
   const [showLeaderboard, setShowLeaderboard] = useState(false);
   const [gameLeaderboardRefreshKey, setGameLeaderboardRefreshKey] = useState(0);
+  const [notificationRefreshKey, setNotificationRefreshKey] = useState(0);
   const [historyRefreshKey, setHistoryRefreshKey] = useState(0);
   const [prefillOrder, setPrefillOrder] = useState<{
     requestId: number;
@@ -309,6 +311,14 @@ const OrderPage: React.FC = () => {
           setSseSuggestions(data.suggestions);
         } else if (data.type === "gameScoreUpdated") {
           setGameLeaderboardRefreshKey((current) => current + 1);
+        } else if (data.type === "notificationCreated") {
+          setNotificationRefreshKey((current) => current + 1);
+          if (data.notification) {
+            toast.info(
+              `${data.notification.title}: ${data.notification.message}`,
+              { position: "top-right", autoClose: 6000 },
+            );
+          }
         }
       } catch (error) {
         console.error("SSE mesaj işleme hatası:", error);
@@ -605,6 +615,8 @@ const OrderPage: React.FC = () => {
                 </button>
               </div>
             )}
+
+            <NotificationCenter refreshKey={notificationRefreshKey} />
 
             {/* Leaderboard Toggle */}
             <div className="group relative h-11 w-11 shrink-0">

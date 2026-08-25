@@ -5,6 +5,7 @@ import { ordersController } from "../controllers/orders.controller.js";
 import { settingsController } from "../controllers/settings.controller.js";
 import { authMiddleware } from "../middlewares/auth.js";
 import { requireRole } from "../middlewares/requireRole.js";
+import { notificationController } from "../controllers/notification.controller.js";
 
 const router = Router();
 
@@ -35,5 +36,12 @@ router.put("/settings", ...adminOnly, settingsController.updateSettings);
 // Orders
 router.post("/archive-orders", ...adminOnly, ordersController.archiveOrders);
 router.get("/order-history", ...adminOnly, adminController.getOrderHistory);
+
+// In-app notifications
+router.post(
+  "/notifications",
+  ...adminOnly,
+  notificationController.sendAsAdmin,
+);
 
 export default router;

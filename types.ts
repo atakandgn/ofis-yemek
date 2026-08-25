@@ -55,6 +55,29 @@ export interface Settings {
   };
 }
 
+export type NotificationType =
+  | "info"
+  | "success"
+  | "warning"
+  | "order"
+  | "payment"
+  | "result";
+
+export interface AppNotification {
+  id: number;
+  title: string;
+  message: string;
+  type: NotificationType;
+  targetUserId: number | null;
+  createdAt: string;
+  isRead: boolean;
+}
+
+export interface NotificationListResponse {
+  notifications: AppNotification[];
+  unreadCount: number;
+}
+
 export interface LeaderboardEntry {
   username: string;
   totalOrders: number;

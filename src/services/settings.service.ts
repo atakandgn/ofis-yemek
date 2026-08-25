@@ -7,6 +7,7 @@ import {
   type OrderingStatus,
 } from "../utils/orderingRules.js";
 import { publish } from "../realtime/sseHub.js";
+import { notificationService } from "./notification.service.js";
 
 export interface SettingsDto {
   orderStartTime: string;
@@ -79,6 +80,22 @@ export const settingsService = {
       settings: updated,
       orderStatus: isOrderingAllowed(settingsRepo.get()),
     });
+
+    if (current.is_ordering_enabled !== newEnabled) {
+      notificationService.createSystem(
+        newEnabled === 1
+          ? {
+              title: "Siparişler açıldı 🍽️",
+              message: `Sipariş sistemi ${newStartTime}-${newEndTime} saatleri için açıldı. Menü seni bekliyor!`,
+              type: "order",
+            }
+          : {
+              title: "Siparişler kapandı ⏰",
+              message: "Sipariş sistemi admin tarafından kapatıldı.",
+              type: "warning",
+            },
+      );
+    }
     return updated;
   },
 

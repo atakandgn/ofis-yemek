@@ -4,6 +4,7 @@ import {
 } from "../repositories/restaurant.repo.js";
 import { menuRepo } from "../repositories/menu.repo.js";
 import { publish } from "../realtime/sseHub.js";
+import { notificationService } from "./notification.service.js";
 
 export const restaurantService = {
   getAll(): Restaurant[] {
@@ -31,6 +32,11 @@ export const restaurantService = {
     const restaurants = restaurantRepo.getAll();
     // Notify connected clients that the menu has changed
     publish("menuUpdated", { menu: menuRepo.getByActiveRestaurant() });
+    notificationService.createSystem({
+      title: "Restoran belli oldu 🏆",
+      message: `Bugünün aktif restoranı ${existing.name}. Menüye göz atmayı unutma!`,
+      type: "result",
+    });
     return restaurants;
   },
 

@@ -2,6 +2,7 @@ import { userRepo } from "../repositories/user.repo.js";
 import { orderRepo } from "../repositories/order.repo.js";
 import { historyRepo } from "../repositories/history.repo.js";
 import { hashPassword } from "../utils/password.js";
+import { notificationService } from "./notification.service.js";
 
 export const adminService = {
   getPendingUsers() {
@@ -27,6 +28,12 @@ export const adminService = {
     const user = userRepo.findById(userId);
     if (!user) throw { status: 404, message: "Kullanıcı bulunamadı" };
     userRepo.approve(userId);
+    notificationService.createSystem({
+      title: "Hesabın onaylandı 🎉",
+      message: "Foody Office'e hoş geldin! Artık sipariş, sohbet ve oyunlara katılabilirsin.",
+      type: "success",
+      targetUserId: userId,
+    });
   },
 
   deleteUser(userId: number): void {

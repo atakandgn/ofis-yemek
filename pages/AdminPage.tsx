@@ -2,17 +2,24 @@ import React, { useState, useEffect } from "react";
 import { useNavigate } from "react-router-dom";
 import { useAuth } from "../context/AuthContext";
 import { toast } from "react-toastify";
-import { MenuItem, LeaderboardEntry, Restaurant } from "../types";
+import {
+  MenuItem,
+  LeaderboardEntry,
+  Restaurant,
+  NotificationType,
+} from "../types";
 import PopConfirm from "../components/PopConfirm";
 import TimeRangePicker from "../components/TimeRangePicker";
 import { Input, Select } from "../components/ui/FormElements";
 import { API_BASE_URL } from "../constants";
 import {
   ArrowLeft,
+  BellRing,
   DeleteIcon,
   LogOut,
   Settings,
   ShoppingBag,
+  Send,
   Trash,
 } from "lucide-react";
 
@@ -41,12 +48,51 @@ interface OrderHistory {
   totalItems: number;
 }
 
+interface NotificationTemplate {
+  label: string;
+  emoji: string;
+  title: string;
+  message: string;
+  type: NotificationType;
+}
+
+const NOTIFICATION_TEMPLATES: NotificationTemplate[] = [
+  {
+    label: "Sipariş açıldı",
+    emoji: "🍽️",
+    title: "Siparişler açıldı",
+    message: "Menü hazır! Sipariş saatini kaçırmadan seçimini yapabilirsin.",
+    type: "order",
+  },
+  {
+    label: "Son 15 dakika",
+    emoji: "⏰",
+    title: "Sipariş için son 15 dakika",
+    message: "Mutfak kapıları kapanmadan siparişini tamamlamayı unutma!",
+    type: "warning",
+  },
+  {
+    label: "Ödeme hatırlatması",
+    emoji: "💳",
+    title: "Ödeme hatırlatması",
+    message: "Sipariş ödemen bekliyor. Uygun olduğunda ödeme panelini kullanabilirsin.",
+    type: "payment",
+  },
+  {
+    label: "Restoran sonucu",
+    emoji: "🏆",
+    title: "Restoran belli oldu",
+    message: "Oylama tamamlandı. Aktif restoran ve menü sipariş ekranında seni bekliyor!",
+    type: "result",
+  },
+];
+
 const AdminPage: React.FC = () => {
   const { user, token, logout } = useAuth();
   const navigate = useNavigate();
 
   const [activeTab, setActiveTab] = useState<
-    "users" | "menu" | "settings" | "history"
+    "users" | "menu" | "notifications" | "settings" | "history"
   >("users");
   const [pendingUsers, setPendingUsers] = useState<PendingUser[]>([]);
   const [allUsers, setAllUsers] = useState<UserData[]>([]);
@@ -88,6 +134,18 @@ const AdminPage: React.FC = () => {
     showPassword: boolean;
   } | null>(null);
   const [loading, setLoading] = useState(false);
+  const [notificationSending, setNotificationSending] = useState(false);
+  const [notificationDraft, setNotificationDraft] = useState<{
+    title: string;
+    message: string;
+    type: NotificationType;
+    targetUserId: string;
+  }>({
+    title: "",
+    message: "",
+    type: "info",
+    targetUserId: "",
+  });
   const [openAssignDropdown, setOpenAssignDropdown] = useState<number | null>(null);
 
   useEffect(() => {

@@ -10,6 +10,7 @@ import { favoriteOrderRepo } from "../repositories/favorite-order.repo.js";
 import { settingsRepo } from "../repositories/settings.repo.js";
 import { isOrderingAllowed } from "../utils/orderingRules.js";
 import { publish } from "../realtime/sseHub.js";
+import { notificationService } from "./notification.service.js";
 
 function favoriteFingerprint(choices: OrderItem[]): string {
   const grouped = new Map<string, number>();
@@ -210,6 +211,16 @@ export const orderService = {
     const orders = orderRepo.getAll();
     const targetOrder = orders.find((o) => o.userId === targetUserId);
     publish("paymentStatusUpdated", { orders, updatedUserId: targetUserId, isPaid });
+    if (requesterRole === "admin") {
+      notificationService.createSystem({
+        title: isPaid ? "Ödemen alındı ✅" : "Ödeme hatırlatması 💳",
+        message: isPaid
+          ? "Sipariş ödemen admin tarafından tamamlandı olarak işaretlendi. Teşekkürler!"
+          : "Sipariş ödemen henüz bekliyor. Uygun olduğunda ödeme panelini kullanabilirsin.",
+        type: "payment",
+        targetUserId,
+      });
+    }
     return orders;
   },
 
@@ -247,6 +258,11 @@ export const orderService = {
     orderRepo.deleteAll();
 
     publish("ordersArchived", { orders: [] });
+    notificationService.createSystem({
+      title: "Sipariş dönemi tamamlandı 📦",
+      message: `${orders.length} kişinin siparişi arşivlendi. Herkese afiyet olsun!`,
+      type: "success",
+    });
     console.log(`📦 ${orders.length} sipariş arşivlendi`);
     return { message: "Siparişler arşivlendi" };
   },

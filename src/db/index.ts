@@ -62,6 +62,34 @@ function createTables(): void {
       created_at TEXT DEFAULT CURRENT_TIMESTAMP
     );
 
+    CREATE TABLE IF NOT EXISTS notifications (
+      id INTEGER PRIMARY KEY AUTOINCREMENT,
+      title TEXT NOT NULL,
+      message TEXT NOT NULL,
+      type TEXT NOT NULL DEFAULT 'info'
+        CHECK (type IN ('info', 'success', 'warning', 'order', 'payment', 'result')),
+      target_user_id INTEGER DEFAULT NULL,
+      created_by_user_id INTEGER DEFAULT NULL,
+      created_at TEXT DEFAULT CURRENT_TIMESTAMP,
+      FOREIGN KEY (target_user_id) REFERENCES users(id) ON DELETE CASCADE,
+      FOREIGN KEY (created_by_user_id) REFERENCES users(id) ON DELETE SET NULL
+    );
+
+    CREATE TABLE IF NOT EXISTS notification_reads (
+      notification_id INTEGER NOT NULL,
+      user_id INTEGER NOT NULL,
+      read_at TEXT DEFAULT CURRENT_TIMESTAMP,
+      PRIMARY KEY (notification_id, user_id),
+      FOREIGN KEY (notification_id) REFERENCES notifications(id) ON DELETE CASCADE,
+      FOREIGN KEY (user_id) REFERENCES users(id) ON DELETE CASCADE
+    );
+
+    CREATE INDEX IF NOT EXISTS idx_notifications_target_created
+      ON notifications (target_user_id, created_at DESC);
+
+    CREATE INDEX IF NOT EXISTS idx_notification_reads_user
+      ON notification_reads (user_id, notification_id);
+
     CREATE TABLE IF NOT EXISTS menu (
       id INTEGER PRIMARY KEY AUTOINCREMENT,
       name TEXT NOT NULL,
@@ -145,6 +173,42 @@ function createTables(): void {
 
 // ─── Migrations ───────────────────────────────────────────────────────────────
 function runMigrations(): void {
+  // In-app notifications. These are persisted and delivered live over SSE;
+  // they deliberately do not depend on Web Push or HTTPS.
+  try {
+    db.exec(`
+      CREATE TABLE IF NOT EXISTS notifications (
+        id INTEGER PRIMARY KEY AUTOINCREMENT,
+        title TEXT NOT NULL,
+        message TEXT NOT NULL,
+        type TEXT NOT NULL DEFAULT 'info'
+          CHECK (type IN ('info', 'success', 'warning', 'order', 'payment', 'result')),
+        target_user_id INTEGER DEFAULT NULL,
+        created_by_user_id INTEGER DEFAULT NULL,
+        created_at TEXT DEFAULT CURRENT_TIMESTAMP,
+        FOREIGN KEY (target_user_id) REFERENCES users(id) ON DELETE CASCADE,
+        FOREIGN KEY (created_by_user_id) REFERENCES users(id) ON DELETE SET NULL
+      );
+
+      CREATE TABLE IF NOT EXISTS notification_reads (
+        notification_id INTEGER NOT NULL,
+        user_id INTEGER NOT NULL,
+        read_at TEXT DEFAULT CURRENT_TIMESTAMP,
+        PRIMARY KEY (notification_id, user_id),
+        FOREIGN KEY (notification_id) REFERENCES notifications(id) ON DELETE CASCADE,
+        FOREIGN KEY (user_id) REFERENCES users(id) ON DELETE CASCADE
+      );
+
+      CREATE INDEX IF NOT EXISTS idx_notifications_target_created
+        ON notifications (target_user_id, created_at DESC);
+
+      CREATE INDEX IF NOT EXISTS idx_notification_reads_user
+        ON notification_reads (user_id, notification_id);
+    `);
+  } catch (error) {
+    console.error("Bildirim tabloları oluşturulurken hata:", error);
+  }
+
   // Persistent Foody Quest scores
   try {
     db.exec(`

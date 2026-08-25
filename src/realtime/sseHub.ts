@@ -37,6 +37,23 @@ export function publish(type: string, data: Record<string, unknown>): void {
   }
 }
 
+export function publishToUser(
+  userId: number,
+  type: string,
+  data: Record<string, unknown>,
+): void {
+  const message = JSON.stringify({ type, ...data });
+  const targetClients = clients.filter((client) => client.userId === userId);
+  targetClients.forEach((client) => {
+    client.res.write(`data: ${message}\n\n`);
+  });
+  if (targetClients.length > 0) {
+    console.log(
+      `🔔 ${targetClients.length} istemciye kullanıcı bildirimi gönderildi`,
+    );
+  }
+}
+
 export function getClientCount(): number {
   return clients.length;
 }

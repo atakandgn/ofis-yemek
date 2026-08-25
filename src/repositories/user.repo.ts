@@ -66,6 +66,11 @@ export const userRepo = {
   },
 
   delete(id: number): void {
+    db.prepare("DELETE FROM notification_reads WHERE user_id = ?").run(id);
+    db.prepare("DELETE FROM notifications WHERE target_user_id = ?").run(id);
+    db.prepare(
+      "UPDATE notifications SET created_by_user_id = NULL WHERE created_by_user_id = ?",
+    ).run(id);
     db.prepare("DELETE FROM favorite_orders WHERE user_id = ?").run(id);
     db.prepare("DELETE FROM game_scores WHERE user_id = ?").run(id);
     db.prepare("DELETE FROM users WHERE id = ?").run(id);
