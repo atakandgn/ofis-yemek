@@ -1598,7 +1598,7 @@ const AdminPage: React.FC = () => {
                       ⚔️ Mesai Boss Battle
                     </p>
                     <p className="text-sm text-slate-500 dark:text-zinc-400">
-                      Sipariş açıkken eğlenceli güçlendirme modalını gösterir
+                      Sipariş saatinden bağımsız olarak Foody Quest oyunlarını açar
                     </p>
                   </div>
                   <button

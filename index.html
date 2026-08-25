@@ -152,6 +152,21 @@
             animation: gameImpactFlash 0.46s ease-out forwards;
         }
 
+        @keyframes questAttentionShake {
+            0%, 7%, 100% { transform: translate3d(0, 0, 0) rotate(0); }
+            1% { transform: translate3d(-2px, 0, 0) rotate(-3deg); }
+            2% { transform: translate3d(3px, 0, 0) rotate(3deg); }
+            3% { transform: translate3d(-3px, 0, 0) rotate(-2deg); }
+            4% { transform: translate3d(2px, 0, 0) rotate(2deg); }
+            5% { transform: translate3d(-1px, 0, 0) rotate(-1deg); }
+            6% { transform: translate3d(1px, 0, 0) rotate(1deg); }
+        }
+
+        .animate-quest-attention {
+            animation: questAttentionShake 5.5s ease-in-out infinite;
+            transform-origin: center;
+        }
+
         @keyframes leaderboardSheetUp {
             from {
                 opacity: 0;
@@ -192,8 +207,10 @@
             .animate-scale-in,
             .animate-game-damage,
             .animate-game-block,
-            .animate-game-impact {
+            .animate-game-impact,
+            .animate-quest-attention {
                 animation-duration: 0.01ms;
+                animation-iteration-count: 1;
             }
 
             .animate-pulse {

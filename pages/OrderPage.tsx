@@ -21,6 +21,7 @@ import DotGrid from "../components/backgrounds/DotGrids";
 import {
   ChevronRight,
   CircleDollarSign,
+  Gamepad2,
   LogOut,
   MousePointer2,
   PackageCheck,
@@ -108,7 +109,8 @@ const OrderPage: React.FC = () => {
   const [orderingAllowed, setOrderingAllowed] = useState(false);
   const [orderingStatusLoaded, setOrderingStatusLoaded] = useState(false);
   const [orderingMessage, setOrderingMessage] = useState("");
-  const [bossBattleDismissed, setBossBattleDismissed] = useState(false);
+  const [bossBattleOpen, setBossBattleOpen] = useState(false);
+  const [bossBattleAutoHandled, setBossBattleAutoHandled] = useState(false);
 
   const ORDER_INFO_MESSAGES = [
     // "Lütfen herkes sadece kendi seçimini yapsın.",
@@ -432,11 +434,11 @@ const OrderPage: React.FC = () => {
   const toggleTheme = () => setIsDark(!isDark);
 
   const dismissBossBattle = useCallback(() => {
-    setBossBattleDismissed(true);
+    setBossBattleOpen(false);
   }, []);
 
   const startBossBattleMission = useCallback(() => {
-    setBossBattleDismissed(true);
+    setBossBattleOpen(false);
     window.setTimeout(() => {
       document
         .getElementById("order-form")
@@ -444,9 +446,30 @@ const OrderPage: React.FC = () => {
     }, 0);
   }, []);
 
+  const openBossBattle = useCallback(() => {
+    if (!state.settings?.bossBattleEnabled) return;
+    setBossBattleAutoHandled(true);
+    setBossBattleOpen(true);
+  }, [state.settings?.bossBattleEnabled]);
+
+  useEffect(() => {
+    const bossBattleEnabled = state.settings?.bossBattleEnabled;
+    if (bossBattleEnabled === undefined) return;
+
+    if (!bossBattleEnabled) {
+      setBossBattleOpen(false);
+      setBossBattleAutoHandled(false);
+      return;
+    }
+
+    if (!bossBattleAutoHandled) {
+      setBossBattleOpen(true);
+      setBossBattleAutoHandled(true);
+    }
+  }, [bossBattleAutoHandled, state.settings?.bossBattleEnabled]);
+
   const showBossBattle = Boolean(
-    !bossBattleDismissed &&
-      orderingStatusLoaded &&
+    bossBattleOpen &&
       state.settings?.bossBattleEnabled,
   );
 
@@ -543,11 +566,51 @@ const OrderPage: React.FC = () => {
               </div>
             )}
 
+            {state.settings?.bossBattleEnabled && (
+              <div
+                className={`group relative h-11 w-11 shrink-0 ${
+                  showBossBattle ? "" : "animate-quest-attention"
+                }`}
+              >
+                <span
+                  aria-hidden="true"
+                  className={`pointer-events-none absolute -inset-1 rounded-[1.1rem] bg-gradient-to-br from-emerald-300 via-cyan-400 to-blue-600 blur-md transition duration-300 motion-reduce:animate-none ${
+                    showBossBattle
+                      ? "scale-110 opacity-80"
+                      : "animate-pulse opacity-40 group-hover:scale-110 group-hover:opacity-70"
+                  }`}
+                />
+                <button
+                  type="button"
+                  onClick={openBossBattle}
+                  aria-label="Foody Quest oyunlarını aç"
+                  aria-expanded={showBossBattle}
+                  className={`relative flex h-11 w-11 items-center justify-center rounded-2xl border text-white shadow-lg transition duration-200 hover:-translate-y-1 hover:scale-105 focus:outline-none focus:ring-4 focus:ring-emerald-300 active:translate-y-0 active:scale-95 motion-reduce:transform-none dark:focus:ring-emerald-900 ${
+                    showBossBattle
+                      ? "border-emerald-100/80 bg-gradient-to-br from-emerald-400 via-cyan-500 to-blue-600 shadow-cyan-500/40"
+                      : "border-white/30 bg-gradient-to-br from-emerald-400 via-cyan-500 to-blue-600 shadow-emerald-500/40"
+                  }`}
+                  title="Foody Quest'i Aç"
+                >
+                  <Gamepad2
+                    className={`h-5 w-5 drop-shadow transition-transform duration-300 motion-reduce:transform-none ${
+                      showBossBattle
+                        ? "rotate-6 scale-110"
+                        : "group-hover:-rotate-6 group-hover:scale-110"
+                    }`}
+                  />
+                  <span className="absolute -right-3 -top-2 inline-flex min-w-8 items-center justify-center rounded-full border-2 border-white bg-emerald-300 px-1.5 py-0.5 text-[7px] font-black uppercase tracking-wider text-emerald-950 shadow-md dark:border-zinc-900">
+                    Oyna
+                  </span>
+                </button>
+              </div>
+            )}
+
             {/* Leaderboard Toggle */}
             <div className="group relative h-11 w-11 shrink-0">
               <span
                 aria-hidden="true"
-                className={`pointer-events-none absolute -inset-1 rounded-[1.1rem] bg-gradient-to-br from-amber-400 via-fuchsia-500 to-indigo-600 blur-md transition duration-300 motion-reduce:animate-none ${
+                className={`pointer-events-none absolute -inset-1 rounded-[1.1rem] bg-gradient-to-br from-amber-300 via-orange-500 to-rose-500 blur-md transition duration-300 motion-reduce:animate-none ${
                   showLeaderboard
                     ? "scale-110 opacity-80"
                     : "animate-pulse opacity-45 group-hover:scale-110 group-hover:opacity-75"
@@ -562,10 +625,10 @@ const OrderPage: React.FC = () => {
                     : "Liderlik tablosunu aç"
                 }
                 aria-expanded={showLeaderboard}
-                className={`relative flex h-11 w-11 items-center justify-center overflow-visible rounded-2xl border text-white shadow-lg transition duration-200 hover:-translate-y-1 hover:scale-105 focus:outline-none focus:ring-4 focus:ring-indigo-300 active:translate-y-0 active:scale-95 dark:focus:ring-indigo-900 ${
+                className={`relative flex h-11 w-11 items-center justify-center overflow-visible rounded-2xl border text-white shadow-lg transition duration-200 hover:-translate-y-1 hover:scale-105 focus:outline-none focus:ring-4 focus:ring-amber-300 active:translate-y-0 active:scale-95 dark:focus:ring-amber-900 ${
                   showLeaderboard
                     ? "border-amber-300/80 bg-gradient-to-br from-amber-400 via-orange-500 to-rose-500 shadow-orange-500/35"
-                    : "border-white/30 bg-gradient-to-br from-indigo-500 via-violet-600 to-fuchsia-600 shadow-indigo-500/35"
+                    : "border-white/30 bg-gradient-to-br from-amber-400 via-orange-500 to-rose-500 shadow-orange-500/35"
                 }`}
                 title="Foody Liglerini Aç"
               >

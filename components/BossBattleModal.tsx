@@ -454,18 +454,31 @@ const BossBattleModal: React.FC<BossBattleModalProps> = ({
                         ref={startButtonRef}
                         type="button"
                         onClick={() => setPhase("game-select")}
-                        className="group mt-4 flex w-full items-center justify-between rounded-2xl bg-white px-4 py-3.5 text-left text-slate-950 shadow-lg transition hover:bg-indigo-50 focus:outline-none focus:ring-4 focus:ring-indigo-400/50 sm:px-5"
+                        className="group relative mt-4 w-full overflow-hidden rounded-2xl border border-indigo-400/30 bg-gradient-to-r from-indigo-600 via-violet-600 to-fuchsia-600 p-[1px] text-left shadow-xl shadow-indigo-950/40 transition duration-300 hover:-translate-y-0.5 hover:shadow-indigo-500/25 focus:outline-none focus:ring-4 focus:ring-indigo-400/50 active:translate-y-0 motion-reduce:transform-none"
                       >
-                        <span>
-                          <span className="block text-[9px] font-black uppercase tracking-[0.18em] text-indigo-600">
-                            Hazırsan
+                        <span className="pointer-events-none absolute inset-0 -translate-x-full bg-gradient-to-r from-transparent via-white/20 to-transparent transition-transform duration-700 group-hover:translate-x-full motion-reduce:hidden" />
+                        <span className="relative flex items-center gap-3 rounded-[15px] bg-slate-950/35 px-3.5 py-3 backdrop-blur-sm sm:gap-4 sm:px-4">
+                          <span className="flex h-11 w-11 shrink-0 items-center justify-center rounded-xl border border-white/15 bg-white/10 text-white shadow-inner transition duration-300 group-hover:rotate-3 group-hover:scale-105 motion-reduce:transform-none">
+                            <Gamepad2 className="h-5 w-5" />
                           </span>
-                          <span className="mt-0.5 block text-sm font-black sm:text-base">
-                            Oyununu seç
+
+                          <span className="min-w-0 flex-1">
+                            <span className="flex flex-wrap items-center gap-2">
+                              <span className="text-[9px] font-black uppercase tracking-[0.2em] text-indigo-100">
+                                Sonraki adım
+                              </span>
+                              <span className="rounded-full border border-emerald-300/20 bg-emerald-300/10 px-2 py-0.5 text-[8px] font-black uppercase tracking-wider text-emerald-200">
+                                3 görev hazır
+                              </span>
+                            </span>
+                            <span className="mt-1 block truncate text-sm font-black text-white sm:text-base">
+                              Oyun arenasını seç
+                            </span>
                           </span>
-                        </span>
-                        <span className="flex h-10 w-10 items-center justify-center rounded-xl bg-indigo-600 text-white transition-transform group-hover:translate-x-1">
-                          <ArrowRight className="h-5 w-5" />
+
+                          <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-full bg-white text-indigo-700 shadow-lg shadow-indigo-950/20 transition duration-300 group-hover:translate-x-1 group-hover:scale-105 motion-reduce:transform-none">
+                            <ArrowRight className="h-5 w-5" />
+                          </span>
                         </span>
                       </button>
                     </div>
