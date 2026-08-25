@@ -6,6 +6,8 @@ import {
   ShieldCheck,
   SkipForward,
   Trophy,
+  Volume2,
+  VolumeX,
 } from "lucide-react";
 
 export type BossBoostId = "focus" | "doner" | "ayran";
@@ -22,6 +24,11 @@ interface GameTarget {
   label: string;
   x: number;
   y: number;
+}
+
+interface DamageEffect {
+  id: number;
+  blocked: boolean;
 }
 
 const FOODS = [
@@ -79,6 +86,8 @@ const HungerBossGame: React.FC<HungerBossGameProps> = ({
   const [shieldAvailable, setShieldAvailable] = useState(boostId === "doner");
   const [won, setWon] = useState(false);
   const [feedback, setFeedback] = useState("Yemekleri yakala, ofis engellerinden kaç!");
+  const [soundEnabled, setSoundEnabled] = useState(true);
+  const [damageEffect, setDamageEffect] = useState<DamageEffect | null>(null);
 
   const gameAreaRef = useRef<HTMLDivElement>(null);
   const deadlineRef = useRef(0);
@@ -90,6 +99,70 @@ const HungerBossGame: React.FC<HungerBossGameProps> = ({
   const bossHealthRef = useRef(100);
   const shieldAvailableRef = useRef(boostId === "doner");
   const spawnTargetRef = useRef<() => void>(() => undefined);
+  const audioContextRef = useRef<AudioContext | null>(null);
+  const damageEffectIdRef = useRef(0);
+  const damageEffectTimeoutRef = useRef<number | null>(null);
+
+  const playDamageSound = useCallback(
+    (blocked: boolean) => {
+      if (!soundEnabled) return;
+
+      const AudioContextConstructor =
+        window.AudioContext ??
+        (window as typeof window & {
+          webkitAudioContext?: typeof AudioContext;
+        }).webkitAudioContext;
+      if (!AudioContextConstructor) return;
+
+      const context =
+        audioContextRef.current ?? new AudioContextConstructor();
+      audioContextRef.current = context;
+      if (context.state === "suspended") void context.resume();
+
+      const oscillator = context.createOscillator();
+      const gain = context.createGain();
+      const now = context.currentTime;
+
+      oscillator.type = blocked ? "sine" : "square";
+      oscillator.frequency.setValueAtTime(blocked ? 420 : 170, now);
+      oscillator.frequency.exponentialRampToValueAtTime(
+        blocked ? 220 : 55,
+        now + (blocked ? 0.12 : 0.2),
+      );
+      gain.gain.setValueAtTime(blocked ? 0.08 : 0.11, now);
+      gain.gain.exponentialRampToValueAtTime(
+        0.001,
+        now + (blocked ? 0.12 : 0.2),
+      );
+
+      oscillator.connect(gain);
+      gain.connect(context.destination);
+      oscillator.start(now);
+      oscillator.stop(now + (blocked ? 0.12 : 0.2));
+    },
+    [soundEnabled],
+  );
+
+  const triggerDamageEffect = useCallback(
+    (blocked: boolean) => {
+      damageEffectIdRef.current += 1;
+      setDamageEffect({ id: damageEffectIdRef.current, blocked });
+      playDamageSound(blocked);
+
+      if (!blocked && "vibrate" in navigator) {
+        navigator.vibrate(70);
+      }
+
+      if (damageEffectTimeoutRef.current !== null) {
+        window.clearTimeout(damageEffectTimeoutRef.current);
+      }
+      damageEffectTimeoutRef.current = window.setTimeout(() => {
+        setDamageEffect(null);
+        damageEffectTimeoutRef.current = null;
+      }, 480);
+    },
+    [playDamageSound],
+  );
 
   const clearTimers = useCallback(() => {
     if (targetTimeoutRef.current !== null) {
@@ -161,6 +234,17 @@ const HungerBossGame: React.FC<HungerBossGameProps> = ({
   }, [spawnTarget]);
 
   useEffect(() => {
+    return () => {
+      if (damageEffectTimeoutRef.current !== null) {
+        window.clearTimeout(damageEffectTimeoutRef.current);
+      }
+      if (audioContextRef.current?.state !== "closed") {
+        void audioContextRef.current?.close();
+      }
+    };
+  }, []);
+
+  useEffect(() => {
     clearTimers();
     gameEndedRef.current = false;
     scoreRef.current = 0;
@@ -175,6 +259,11 @@ const HungerBossGame: React.FC<HungerBossGameProps> = ({
     setShieldAvailable(boostId === "doner");
     setWon(false);
     setFeedback("Yemekleri yakala, ofis engellerinden kaç!");
+    setDamageEffect(null);
+    if (damageEffectTimeoutRef.current !== null) {
+      window.clearTimeout(damageEffectTimeoutRef.current);
+      damageEffectTimeoutRef.current = null;
+    }
 
     deadlineRef.current = Date.now() + durationMs;
     spawnTargetRef.current();
@@ -219,11 +308,13 @@ const HungerBossGame: React.FC<HungerBossGameProps> = ({
       shieldAvailableRef.current = false;
       setShieldAvailable(false);
       setFeedback("🛡️ Döner Zırhı cezayı engelledi!");
+      triggerDamageEffect(true);
     } else {
       const nextScore = Math.max(0, scoreRef.current - 5);
       scoreRef.current = nextScore;
       setScore(nextScore);
       setFeedback(`${clickedTarget.emoji} Ofis engeli! 5 puan gitti.`);
+      triggerDamageEffect(false);
     }
 
     spawnTargetRef.current();
@@ -383,50 +474,107 @@ const HungerBossGame: React.FC<HungerBossGameProps> = ({
         }}
         className="relative h-[clamp(240px,38vh,330px)] overflow-hidden rounded-3xl border-2 border-indigo-200 bg-gradient-to-br from-indigo-50 via-white to-violet-100 outline-none ring-indigo-300 focus:ring-4 dark:border-indigo-900/60 dark:from-slate-950 dark:via-zinc-900 dark:to-indigo-950 dark:focus:ring-indigo-800"
       >
-        <div className="pointer-events-none absolute inset-0 opacity-40 [background-image:radial-gradient(circle_at_center,_#818cf8_1px,_transparent_1px)] [background-size:22px_22px] dark:opacity-20" />
-        <p className="sr-only" aria-live="assertive">
-          {target
-            ? target.type === "food"
-              ? `Yemek hedefi: ${target.label}. Yakalamak için Enter veya boşluk tuşuna basın.`
-              : `Ofis engeli: ${target.label}. Tuşa basmayın.`
-            : "Yeni hedef hazırlanıyor."}
-        </p>
-        <div className="pointer-events-none absolute inset-x-0 top-3 text-center">
-          <p aria-live="polite" className="px-4 text-[11px] font-bold text-slate-500 dark:text-zinc-400">
-            {feedback}
+        <button
+          type="button"
+          onClick={() => setSoundEnabled((current) => !current)}
+          aria-label={soundEnabled ? "Oyun sesini kapat" : "Oyun sesini aç"}
+          aria-pressed={soundEnabled}
+          title={soundEnabled ? "Ses açık" : "Ses kapalı"}
+          className="absolute right-3 top-3 z-40 flex h-8 w-8 items-center justify-center rounded-lg border border-slate-200/80 bg-white/90 text-slate-500 shadow-sm backdrop-blur-sm transition hover:text-indigo-600 focus:outline-none focus:ring-4 focus:ring-indigo-200 dark:border-white/10 dark:bg-zinc-800/90 dark:text-zinc-400 dark:hover:text-indigo-300 dark:focus:ring-indigo-900"
+        >
+          {soundEnabled ? (
+            <Volume2 className="h-4 w-4" />
+          ) : (
+            <VolumeX className="h-4 w-4" />
+          )}
+        </button>
+
+        <div
+          key={damageEffect?.id ?? "stable-arena"}
+          className={`absolute inset-0 ${
+            damageEffect
+              ? damageEffect.blocked
+                ? "animate-game-block"
+                : "animate-game-damage"
+              : ""
+          }`}
+        >
+          <div className="pointer-events-none absolute inset-0 opacity-40 [background-image:radial-gradient(circle_at_center,_#818cf8_1px,_transparent_1px)] [background-size:22px_22px] dark:opacity-20" />
+          <p className="sr-only" aria-live="assertive">
+            {target
+              ? target.type === "food"
+                ? `Yemek hedefi: ${target.label}. Yakalamak için Enter veya boşluk tuşuna basın.`
+                : `Ofis engeli: ${target.label}. Tuşa basmayın.`
+              : "Yeni hedef hazırlanıyor."}
           </p>
-          {boostId === "doner" && (
-            <p className={`mt-1 inline-flex items-center gap-1 rounded-full px-2 py-1 text-[9px] font-black uppercase tracking-wider ${
-              shieldAvailable
-                ? "bg-emerald-100 text-emerald-700 dark:bg-emerald-950/60 dark:text-emerald-300"
-                : "bg-slate-100 text-slate-400 dark:bg-zinc-800 dark:text-zinc-500"
-            }`}>
-              <ShieldCheck className="h-3 w-3" />
-              Zırh {shieldAvailable ? "Hazır" : "Kullanıldı"}
+          <div className="pointer-events-none absolute inset-x-0 top-3 px-12 text-center">
+            <p
+              aria-live="polite"
+              className="text-[11px] font-bold text-slate-500 dark:text-zinc-400"
+            >
+              {feedback}
             </p>
+            {boostId === "doner" && (
+              <p
+                className={`mt-1 inline-flex items-center gap-1 rounded-full px-2 py-1 text-[9px] font-black uppercase tracking-wider ${
+                  shieldAvailable
+                    ? "bg-emerald-100 text-emerald-700 dark:bg-emerald-950/60 dark:text-emerald-300"
+                    : "bg-slate-100 text-slate-400 dark:bg-zinc-800 dark:text-zinc-500"
+                }`}
+              >
+                <ShieldCheck className="h-3 w-3" />
+                Zırh {shieldAvailable ? "Hazır" : "Kullanıldı"}
+              </p>
+            )}
+          </div>
+
+          {target && (
+            <button
+              key={target.id}
+              type="button"
+              onClick={() => handleTargetClick(target)}
+              aria-label={
+                target.type === "food"
+                  ? `Yemeği yakala: ${target.label}`
+                  : `Ofis engeli, dokunma: ${target.label}`
+              }
+              style={{ left: `${target.x}%`, top: `${target.y}%` }}
+              className={`absolute flex h-14 w-14 -translate-x-1/2 -translate-y-1/2 items-center justify-center rounded-2xl border-2 text-3xl shadow-xl transition-transform hover:scale-110 focus:outline-none focus:ring-4 sm:h-16 sm:w-16 sm:text-4xl ${
+                target.type === "food"
+                  ? "border-emerald-300 bg-white shadow-emerald-200/60 focus:ring-emerald-300 dark:border-emerald-700 dark:bg-zinc-800 dark:shadow-none"
+                  : "border-rose-300 bg-rose-50 shadow-rose-200/60 focus:ring-rose-300 dark:border-rose-800 dark:bg-rose-950/70 dark:shadow-none"
+              } animate-scale-in`}
+            >
+              <span aria-hidden="true">{target.emoji}</span>
+            </button>
+          )}
+
+          {damageEffect && (
+            <div
+              className={`pointer-events-none absolute inset-0 z-30 flex items-center justify-center animate-game-impact ${
+                damageEffect.blocked
+                  ? "bg-cyan-400/15"
+                  : "bg-rose-600/25 [box-shadow:inset_0_0_80px_rgba(190,24,93,0.65)]"
+              }`}
+              aria-hidden="true"
+            >
+              <div
+                className={`rounded-2xl border px-5 py-3 text-center shadow-2xl backdrop-blur-sm ${
+                  damageEffect.blocked
+                    ? "border-cyan-300/50 bg-cyan-950/85 text-cyan-100"
+                    : "border-rose-300/50 bg-rose-950/90 text-rose-100"
+                }`}
+              >
+                <span className="block text-4xl">
+                  {damageEffect.blocked ? "🛡️" : "💥"}
+                </span>
+                <span className="mt-1 block text-sm font-black uppercase tracking-[0.18em]">
+                  {damageEffect.blocked ? "Bloklandı!" : "-5 Puan"}
+                </span>
+              </div>
+            </div>
           )}
         </div>
-
-        {target && (
-          <button
-            key={target.id}
-            type="button"
-            onClick={() => handleTargetClick(target)}
-            aria-label={
-              target.type === "food"
-                ? `Yemeği yakala: ${target.label}`
-                : `Ofis engeli, dokunma: ${target.label}`
-            }
-            style={{ left: `${target.x}%`, top: `${target.y}%` }}
-            className={`absolute flex h-14 w-14 -translate-x-1/2 -translate-y-1/2 items-center justify-center rounded-2xl border-2 text-3xl shadow-xl transition-transform hover:scale-110 focus:outline-none focus:ring-4 sm:h-16 sm:w-16 sm:text-4xl ${
-              target.type === "food"
-                ? "border-emerald-300 bg-white shadow-emerald-200/60 focus:ring-emerald-300 dark:border-emerald-700 dark:bg-zinc-800 dark:shadow-none"
-                : "border-rose-300 bg-rose-50 shadow-rose-200/60 focus:ring-rose-300 dark:border-rose-800 dark:bg-rose-950/70 dark:shadow-none"
-            } animate-scale-in`}
-          >
-            <span aria-hidden="true">{target.emoji}</span>
-          </button>
-        )}
       </div>
 
       <div className="mt-3 flex items-center justify-between gap-3">
