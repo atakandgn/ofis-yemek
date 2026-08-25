@@ -1,8 +1,19 @@
 import React, { useEffect, useRef, useState } from "react";
 import ReactDOM from "react-dom";
 import confetti from "canvas-confetti";
-import { ArrowRight, Check, Gamepad2, Sparkles, X } from "lucide-react";
-import HungerBossGame, { type BossBoostId } from "./HungerBossGame";
+import {
+  ArrowLeft,
+  ArrowRight,
+  Check,
+  Clock3,
+  Gamepad2,
+  Sparkles,
+  X,
+} from "lucide-react";
+import HungerBossGame from "./HungerBossGame";
+import DonerTowerGame from "./games/DonerTowerGame";
+import MemoryTrayGame from "./games/MemoryTrayGame";
+import type { BossBoostId, MiniGameId } from "./games/gameTypes";
 
 interface BossBattleModalProps {
   onDismiss: () => void;
@@ -19,13 +30,25 @@ interface Boost {
   selected: string;
 }
 
+interface GameOption {
+  id: MiniGameId;
+  name: string;
+  emoji: string;
+  type: string;
+  duration: string;
+  difficulty: string;
+  description: string;
+  accent: string;
+  glow: string;
+}
+
 const BOOSTS: Boost[] = [
   {
     id: "focus",
     name: "Odak İksiri",
     emoji: "☕",
     tagline: "Zihin sisini dağıtır",
-    result: "+40 konsantrasyon, -12 ‘bu iş bugün biter mi?’ düşüncesi",
+    result: "Oyun kolaylaşır ve pozitif puanlar %20 artar",
     accent: "from-amber-400 to-orange-500",
     selected:
       "border-amber-400 bg-amber-50 ring-4 ring-amber-200/60 dark:bg-amber-950/30 dark:ring-amber-900/40",
@@ -35,7 +58,7 @@ const BOOSTS: Boost[] = [
     name: "Döner Zırhı",
     emoji: "🥙",
     tagline: "Açlık hasarını emer",
-    result: "Açlık hasarına karşı güçlü savunma, morale +35",
+    result: "İlk hatayı emer; Döner Kulesi'nde +1 can verir",
     accent: "from-rose-500 to-orange-500",
     selected:
       "border-rose-400 bg-rose-50 ring-4 ring-rose-200/60 dark:bg-rose-950/30 dark:ring-rose-900/40",
@@ -45,10 +68,46 @@ const BOOSTS: Boost[] = [
     name: "Ayran Kalkanı",
     emoji: "🥛",
     tagline: "Sersemliği savuşturur",
-    result: "Toplantı sersemliğine direnç, sakinliğe +30",
+    result: "Her oyunun süresine 3 saniye ekler",
     accent: "from-cyan-400 to-indigo-500",
     selected:
       "border-cyan-400 bg-cyan-50 ring-4 ring-cyan-200/60 dark:bg-cyan-950/30 dark:ring-cyan-900/40",
+  },
+];
+
+const GAME_OPTIONS: GameOption[] = [
+  {
+    id: "hunger",
+    name: "Açlık Canavarı",
+    emoji: "👹",
+    type: "Refleks",
+    duration: "12–15 sn",
+    difficulty: "Orta",
+    description: "Yemekleri yakala, ofis tuzaklarından uzak dur.",
+    accent: "from-rose-500 to-orange-500",
+    glow: "hover:border-rose-300 hover:shadow-rose-200/50 dark:hover:border-rose-700",
+  },
+  {
+    id: "memory",
+    name: "Hafıza Tepsisi",
+    emoji: "🧠",
+    type: "Hafıza",
+    duration: "20–23 sn",
+    difficulty: "Orta",
+    description: "Kapalı kartlardaki dört yemek çiftini eşleştir.",
+    accent: "from-violet-500 to-indigo-500",
+    glow: "hover:border-violet-300 hover:shadow-violet-200/50 dark:hover:border-violet-700",
+  },
+  {
+    id: "tower",
+    name: "Döner Kulesi",
+    emoji: "🥙",
+    type: "Zamanlama",
+    duration: "18–21 sn",
+    difficulty: "Zor",
+    description: "Dokuz katlık kuleyi tamamla; Döner Zırhı +1 can verir.",
+    accent: "from-orange-500 to-amber-400",
+    glow: "hover:border-orange-300 hover:shadow-orange-200/50 dark:hover:border-orange-700",
   },
 ];
 
@@ -60,10 +119,15 @@ const BossBattleModal: React.FC<BossBattleModalProps> = ({
   onStart,
 }) => {
   const [selectedBoost, setSelectedBoost] = useState<Boost | null>(null);
-  const [phase, setPhase] = useState<"boost" | "game">("boost");
+  const [selectedGame, setSelectedGame] = useState<MiniGameId | null>(null);
+  const [phase, setPhase] = useState<"boost" | "game-select" | "game">(
+    "boost",
+  );
+  const [soundEnabled, setSoundEnabled] = useState(true);
   const dialogRef = useRef<HTMLDivElement>(null);
   const closeButtonRef = useRef<HTMLButtonElement>(null);
   const startButtonRef = useRef<HTMLButtonElement>(null);
+  const firstGameButtonRef = useRef<HTMLButtonElement>(null);
 
   useEffect(() => {
     const previousOverflow = document.body.style.overflow;
@@ -107,6 +171,8 @@ const BossBattleModal: React.FC<BossBattleModalProps> = ({
   useEffect(() => {
     if (selectedBoost && phase === "boost") {
       startButtonRef.current?.focus({ preventScroll: true });
+    } else if (phase === "game-select") {
+      firstGameButtonRef.current?.focus({ preventScroll: true });
     }
   }, [phase, selectedBoost]);
 
@@ -134,6 +200,41 @@ const BossBattleModal: React.FC<BossBattleModalProps> = ({
       disableForReducedMotion: true,
     });
   };
+
+  const selectGame = (gameId: MiniGameId) => {
+    setSelectedGame(gameId);
+    setPhase("game");
+  };
+
+  const chooseAnotherGame = () => {
+    setSelectedGame(null);
+    setPhase("game-select");
+  };
+
+  const activeGame = GAME_OPTIONS.find((game) => game.id === selectedGame);
+
+  const phaseContent = {
+    boost: {
+      eyebrow: "Bölüm 01 · Hazırlık",
+      title: "Mesaiye karşı ekipmanını seç.",
+      description:
+        "Üç güçlendirmeden birini kuşan; ardından oynayacağın görevi belirle.",
+      emoji: "⚔️",
+    },
+    "game-select": {
+      eyebrow: "Bölüm 02 · Görev Seçimi",
+      title: "Bugünkü mini görevini seç.",
+      description:
+        "Refleks, hafıza veya zamanlama: üç oyundan biriyle mesai modunu aç.",
+      emoji: "🎮",
+    },
+    game: {
+      eyebrow: "Bölüm 03 · Oyun Alanı",
+      title: activeGame?.name ?? "Görev başlıyor.",
+      description: `${selectedBoost?.emoji ?? "⚡"} ${selectedBoost?.name ?? "Güçlendirme"} aktif. ${activeGame?.description ?? "Hazır ol."}`,
+      emoji: activeGame?.emoji ?? "🎯",
+    },
+  }[phase];
 
   return ReactDOM.createPortal(
     <div
@@ -183,43 +284,54 @@ const BossBattleModal: React.FC<BossBattleModalProps> = ({
                       <span className="absolute inline-flex h-full w-full animate-ping rounded-full bg-emerald-300 opacity-70" />
                       <span className="relative inline-flex h-2 w-2 rounded-full bg-emerald-300" />
                     </span>
-                    {phase === "boost" ? "Bölüm 01 · Hazırlık" : "Bölüm 02 · Boss Arenası"}
+                    {phaseContent.eyebrow}
                   </p>
                   <h2
                     id="boss-battle-title"
                     className="text-2xl font-black tracking-tight sm:text-3xl"
                   >
-                    {phase === "boost"
-                      ? "Mesaiye karşı ekipmanını seç."
-                      : "Açlık Canavarı arenada."}
+                    {phaseContent.title}
                   </h2>
                   <p
                     id="boss-battle-description"
                     className="mt-1.5 max-w-xl text-xs font-medium leading-relaxed text-slate-400 sm:text-sm"
                   >
-                    {phase === "boost"
-                      ? "Üç güçlendirmeden birini kuşan; reflekslerini hazırla ve göreve gir."
-                      : `${selectedBoost?.emoji} ${selectedBoost?.name} aktif. Yemekleri yakala, ofis tuzaklarından uzak dur.`}
+                    {phaseContent.description}
                   </p>
                 </div>
 
                 <div className="hidden h-16 w-16 shrink-0 items-center justify-center rounded-2xl border border-white/10 bg-white/[0.07] text-3xl shadow-2xl shadow-indigo-950 backdrop-blur-sm sm:flex">
-                  {phase === "boost" ? "⚔️" : "👹"}
+                  {phaseContent.emoji}
                 </div>
               </div>
 
               <div
-                className="mt-5 grid grid-cols-3 gap-2"
+                className="mt-5 grid grid-cols-4 gap-1.5 sm:gap-2"
                 aria-label="Görev ilerlemesi"
               >
                 {[
-                  { label: "Buff seç", state: phase === "boost" ? "active" : "done" },
-                  { label: "Boss'u yen", state: phase === "game" ? "active" : "waiting" },
+                  {
+                    label: "Buff seç",
+                    state: phase === "boost" ? "active" : "done",
+                  },
+                  {
+                    label: "Oyun seç",
+                    state:
+                      phase === "game-select"
+                        ? "active"
+                        : phase === "game"
+                          ? "done"
+                          : "waiting",
+                  },
+                  {
+                    label: "Oyna",
+                    state: phase === "game" ? "active" : "waiting",
+                  },
                   { label: "Sipariş", state: "waiting" },
                 ].map((step, index) => (
                   <div
                     key={step.label}
-                    className={`flex items-center gap-2 rounded-lg border px-2.5 py-2 ${
+                    className={`flex items-center gap-1.5 rounded-lg border px-1.5 py-2 sm:gap-2 sm:px-2.5 ${
                       step.state === "active"
                         ? "border-indigo-400/35 bg-indigo-400/15 text-white"
                         : step.state === "done"
@@ -341,7 +453,7 @@ const BossBattleModal: React.FC<BossBattleModalProps> = ({
                       <button
                         ref={startButtonRef}
                         type="button"
-                        onClick={() => setPhase("game")}
+                        onClick={() => setPhase("game-select")}
                         className="group mt-4 flex w-full items-center justify-between rounded-2xl bg-white px-4 py-3.5 text-left text-slate-950 shadow-lg transition hover:bg-indigo-50 focus:outline-none focus:ring-4 focus:ring-indigo-400/50 sm:px-5"
                       >
                         <span>
@@ -349,7 +461,7 @@ const BossBattleModal: React.FC<BossBattleModalProps> = ({
                             Hazırsan
                           </span>
                           <span className="mt-0.5 block text-sm font-black sm:text-base">
-                            Boss arenasına gir
+                            Oyununu seç
                           </span>
                         </span>
                         <span className="flex h-10 w-10 items-center justify-center rounded-xl bg-indigo-600 text-white transition-transform group-hover:translate-x-1">
@@ -367,11 +479,79 @@ const BossBattleModal: React.FC<BossBattleModalProps> = ({
                 </p>
               )}
             </div>
-          ) : selectedBoost ? (
-            <HungerBossGame
-              boostId={selectedBoost.id}
-              onGoToOrder={onStart}
-            />
+          ) : phase === "game-select" && selectedBoost ? (
+            <div className="px-5 pb-6 pt-5 sm:px-8 sm:pb-8 sm:pt-6">
+              <div className="mb-4 flex items-center justify-between gap-3">
+                <button
+                  type="button"
+                  onClick={() => setPhase("boost")}
+                  className="inline-flex items-center gap-1.5 rounded-xl px-3 py-2 text-xs font-extrabold text-slate-500 transition hover:bg-slate-100 hover:text-indigo-600 focus:outline-none focus:ring-4 focus:ring-indigo-200 dark:text-zinc-400 dark:hover:bg-zinc-800 dark:hover:text-indigo-300"
+                >
+                  <ArrowLeft className="h-4 w-4" /> Buff'a Dön
+                </button>
+                <span className="rounded-full bg-indigo-50 px-3 py-1.5 text-[10px] font-black text-indigo-600 dark:bg-indigo-950/50 dark:text-indigo-300">
+                  {selectedBoost.emoji} {selectedBoost.name}
+                </span>
+              </div>
+
+              <div className="grid gap-3 sm:grid-cols-3">
+                {GAME_OPTIONS.map((game, index) => (
+                  <button
+                    key={game.id}
+                    ref={index === 0 ? firstGameButtonRef : undefined}
+                    type="button"
+                    onClick={() => selectGame(game.id)}
+                    className={`group overflow-hidden rounded-2xl border-2 border-slate-100 bg-white text-left shadow-sm transition hover:-translate-y-1 hover:shadow-xl focus:outline-none focus:ring-4 focus:ring-indigo-300/60 dark:border-zinc-700 dark:bg-zinc-800 ${game.glow}`}
+                  >
+                    <span className={`flex h-20 items-center justify-center bg-gradient-to-br ${game.accent} text-4xl`}>
+                      {game.emoji}
+                    </span>
+                    <span className="block p-4">
+                      <span className="block text-sm font-black text-slate-900 dark:text-white">
+                        {game.name}
+                      </span>
+                      <span className="mt-1.5 block min-h-10 text-[11px] font-semibold leading-relaxed text-slate-500 dark:text-zinc-400">
+                        {game.description}
+                      </span>
+                      <span className="mt-3 flex flex-wrap gap-1.5">
+                        {[game.type, game.duration, game.difficulty].map((detail) => (
+                          <span key={detail} className="inline-flex items-center gap-1 rounded-lg bg-slate-100 px-2 py-1 text-[8px] font-black uppercase tracking-wider text-slate-500 dark:bg-zinc-900 dark:text-zinc-400">
+                            {detail === game.duration && <Clock3 className="h-2.5 w-2.5" />}
+                            {detail}
+                          </span>
+                        ))}
+                      </span>
+                    </span>
+                  </button>
+                ))}
+              </div>
+            </div>
+          ) : phase === "game" && selectedBoost && selectedGame ? (
+            selectedGame === "hunger" ? (
+              <HungerBossGame
+                boostId={selectedBoost.id}
+                soundEnabled={soundEnabled}
+                onToggleSound={() => setSoundEnabled((enabled) => !enabled)}
+                onChooseGame={chooseAnotherGame}
+                onGoToOrder={onStart}
+              />
+            ) : selectedGame === "memory" ? (
+              <MemoryTrayGame
+                boostId={selectedBoost.id}
+                soundEnabled={soundEnabled}
+                onToggleSound={() => setSoundEnabled((enabled) => !enabled)}
+                onChooseGame={chooseAnotherGame}
+                onGoToOrder={onStart}
+              />
+            ) : (
+              <DonerTowerGame
+                boostId={selectedBoost.id}
+                soundEnabled={soundEnabled}
+                onToggleSound={() => setSoundEnabled((enabled) => !enabled)}
+                onChooseGame={chooseAnotherGame}
+                onGoToOrder={onStart}
+              />
+            )
           ) : null}
         </div>
       </div>

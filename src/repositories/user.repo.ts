@@ -67,6 +67,7 @@ export const userRepo = {
 
   delete(id: number): void {
     db.prepare("DELETE FROM favorite_orders WHERE user_id = ?").run(id);
+    db.prepare("DELETE FROM game_scores WHERE user_id = ?").run(id);
     db.prepare("DELETE FROM users WHERE id = ?").run(id);
   },
 

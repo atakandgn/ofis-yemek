@@ -62,6 +62,45 @@ export interface LeaderboardEntry {
   score: number;
 }
 
+export type MiniGameId = "hunger" | "memory" | "tower";
+export type BossBoostId = "focus" | "doner" | "ayran";
+
+export interface GameLeaderboardEntry {
+  rank: number;
+  username: string;
+  score: number;
+  rawScore: number;
+  boostId: BossBoostId;
+  attempts: number;
+}
+
+export interface OverallGameLeaderboardEntry {
+  rank: number;
+  username: string;
+  totalScore: number;
+  gamesCompleted: number;
+  bestScores: Record<MiniGameId, number>;
+}
+
+export interface GameLeaderboardResponse {
+  overall: OverallGameLeaderboardEntry[];
+  games: Record<MiniGameId, GameLeaderboardEntry[]>;
+  currentUser: {
+    overallRank: number | null;
+    gameRanks: Record<MiniGameId, number | null>;
+  };
+}
+
+export interface GameScoreSubmissionResponse {
+  rawScore: number;
+  leagueScore: number;
+  isPersonalBest: boolean;
+  personalBest: number;
+  overallRank: number | null;
+  gameRank: number | null;
+  topFive: GameLeaderboardEntry[];
+}
+
 export interface PersonalOrderHistoryEntry {
   id: number;
   date: string;

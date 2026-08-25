@@ -99,6 +99,22 @@ function createTables(): void {
       FOREIGN KEY (user_id) REFERENCES users(id) ON DELETE CASCADE
     );
 
+    CREATE TABLE IF NOT EXISTS game_scores (
+      user_id INTEGER NOT NULL,
+      game_id TEXT NOT NULL CHECK (game_id IN ('hunger', 'memory', 'tower')),
+      best_raw_score INTEGER NOT NULL DEFAULT 0,
+      best_league_score INTEGER NOT NULL DEFAULT 0,
+      boost_id TEXT NOT NULL CHECK (boost_id IN ('focus', 'doner', 'ayran')),
+      attempts INTEGER NOT NULL DEFAULT 1,
+      achieved_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,
+      last_played_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,
+      PRIMARY KEY (user_id, game_id),
+      FOREIGN KEY (user_id) REFERENCES users(id) ON DELETE CASCADE
+    );
+
+    CREATE INDEX IF NOT EXISTS idx_game_scores_game_league
+      ON game_scores (game_id, best_league_score DESC);
+
     CREATE TABLE IF NOT EXISTS settings (
       id INTEGER PRIMARY KEY CHECK (id = 1),
       order_start_time TEXT DEFAULT '09:00',
@@ -129,6 +145,28 @@ function createTables(): void {
 
 // ─── Migrations ───────────────────────────────────────────────────────────────
 function runMigrations(): void {
+  // Persistent Foody Quest scores
+  try {
+    db.exec(`
+      CREATE TABLE IF NOT EXISTS game_scores (
+        user_id INTEGER NOT NULL,
+        game_id TEXT NOT NULL CHECK (game_id IN ('hunger', 'memory', 'tower')),
+        best_raw_score INTEGER NOT NULL DEFAULT 0,
+        best_league_score INTEGER NOT NULL DEFAULT 0,
+        boost_id TEXT NOT NULL CHECK (boost_id IN ('focus', 'doner', 'ayran')),
+        attempts INTEGER NOT NULL DEFAULT 1,
+        achieved_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,
+        last_played_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,
+        PRIMARY KEY (user_id, game_id),
+        FOREIGN KEY (user_id) REFERENCES users(id) ON DELETE CASCADE
+      );
+      CREATE INDEX IF NOT EXISTS idx_game_scores_game_league
+        ON game_scores (game_id, best_league_score DESC);
+    `);
+  } catch (error) {
+    console.error("Oyun skor tablosu oluşturulurken hata:", error);
+  }
+
   // settings.boss_battle_enabled
   try {
     const settingsColumns = db

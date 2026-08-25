@@ -28,6 +28,7 @@ import {
   RefreshCw,
   Settings,
   ShoppingBag,
+  Trophy,
   User,
   UsersRound,
 } from "lucide-react";
@@ -97,6 +98,7 @@ const OrderPage: React.FC = () => {
   }, [state.orders]);
 
   const [showLeaderboard, setShowLeaderboard] = useState(false);
+  const [gameLeaderboardRefreshKey, setGameLeaderboardRefreshKey] = useState(0);
   const [historyRefreshKey, setHistoryRefreshKey] = useState(0);
   const [prefillOrder, setPrefillOrder] = useState<{
     requestId: number;
@@ -303,6 +305,8 @@ const OrderPage: React.FC = () => {
         } else if (data.type === "votesUpdated") {
           setSseVotes(data.votes);
           setSseSuggestions(data.suggestions);
+        } else if (data.type === "gameScoreUpdated") {
+          setGameLeaderboardRefreshKey((current) => current + 1);
         }
       } catch (error) {
         console.error("SSE mesaj işleme hatası:", error);
@@ -443,7 +447,6 @@ const OrderPage: React.FC = () => {
   const showBossBattle = Boolean(
     !bossBattleDismissed &&
       orderingStatusLoaded &&
-      orderingAllowed &&
       state.settings?.bossBattleEnabled,
   );
 
@@ -541,18 +544,41 @@ const OrderPage: React.FC = () => {
             )}
 
             {/* Leaderboard Toggle */}
-            <button
-              onClick={() => setShowLeaderboard(!showLeaderboard)}
-              aria-label="Liderlik tablosunu aç"
-              aria-expanded={showLeaderboard}
-              className={`p-3 rounded-2xl transition-all shadow-sm w-[44px] h-[44px] ${showLeaderboard
-                ? "bg-indigo-600 text-white"
-                : "bg-slate-100 dark:bg-zinc-700 text-slate-600 dark:text-zinc-200 hover:bg-indigo-600 hover:text-white dark:hover:bg-indigo-600"
+            <div className="group relative h-11 w-11 shrink-0">
+              <span
+                aria-hidden="true"
+                className={`pointer-events-none absolute -inset-1 rounded-[1.1rem] bg-gradient-to-br from-amber-400 via-fuchsia-500 to-indigo-600 blur-md transition duration-300 motion-reduce:animate-none ${
+                  showLeaderboard
+                    ? "scale-110 opacity-80"
+                    : "animate-pulse opacity-45 group-hover:scale-110 group-hover:opacity-75"
                 }`}
-              title="Liderlik Tablosu"
-            >
-              🏆
-            </button>
+              />
+              <button
+                type="button"
+                onClick={() => setShowLeaderboard(!showLeaderboard)}
+                aria-label={
+                  showLeaderboard
+                    ? "Liderlik tablosunu kapat"
+                    : "Liderlik tablosunu aç"
+                }
+                aria-expanded={showLeaderboard}
+                className={`relative flex h-11 w-11 items-center justify-center overflow-visible rounded-2xl border text-white shadow-lg transition duration-200 hover:-translate-y-1 hover:scale-105 focus:outline-none focus:ring-4 focus:ring-indigo-300 active:translate-y-0 active:scale-95 dark:focus:ring-indigo-900 ${
+                  showLeaderboard
+                    ? "border-amber-300/80 bg-gradient-to-br from-amber-400 via-orange-500 to-rose-500 shadow-orange-500/35"
+                    : "border-white/30 bg-gradient-to-br from-indigo-500 via-violet-600 to-fuchsia-600 shadow-indigo-500/35"
+                }`}
+                title="Foody Liglerini Aç"
+              >
+                <Trophy
+                  className={`h-5 w-5 drop-shadow transition-transform duration-300 ${
+                    showLeaderboard ? "rotate-6 scale-110" : "group-hover:-rotate-6"
+                  }`}
+                />
+                <span className="absolute -right-2.5 -top-2 inline-flex min-w-7 items-center justify-center rounded-full border-2 border-white bg-amber-400 px-1.5 py-0.5 text-[7px] font-black uppercase tracking-wider text-amber-950 shadow-md dark:border-zinc-900">
+                  Lig
+                </span>
+              </button>
+            </div>
 
             {/* Color Picker */}
             <ColorPicker />
@@ -1136,7 +1162,10 @@ const OrderPage: React.FC = () => {
             className="absolute inset-0 h-full w-full cursor-default bg-slate-950/45 backdrop-blur-sm animate-backdrop-fade"
           />
           <div className="leaderboard-drawer absolute inset-x-0 bottom-0 h-[92dvh] overflow-hidden rounded-t-[2rem] border border-white/10 bg-slate-50 shadow-2xl dark:bg-zinc-950 sm:left-auto sm:right-0 sm:top-0 sm:h-full sm:w-[540px] sm:max-w-[92vw] sm:rounded-none sm:rounded-l-[2rem]">
-            <Leaderboard onClose={() => setShowLeaderboard(false)} />
+            <Leaderboard
+              onClose={() => setShowLeaderboard(false)}
+              gameRefreshKey={gameLeaderboardRefreshKey}
+            />
           </div>
         </div>
       )}
