@@ -13,43 +13,49 @@ const DEFAULT_DOCUMENT_TITLE = "ETE Foody Office";
 
 const TYPE_STYLES: Record<
   NotificationType,
-  { emoji: string; icon: string; unread: string }
+  { emoji: string; icon: string; unread: string; newBadge: string }
 > = {
   info: {
     emoji: "💡",
     icon: "bg-sky-100 text-sky-700 dark:bg-sky-950 dark:text-sky-300",
     unread:
       "border-sky-200 bg-sky-50/70 dark:border-sky-900 dark:bg-sky-950/30",
+    newBadge: "bg-sky-600 text-white",
   },
   success: {
     emoji: "✅",
     icon: "bg-emerald-100 text-emerald-700 dark:bg-emerald-950 dark:text-emerald-300",
     unread:
       "border-emerald-200 bg-emerald-50/70 dark:border-emerald-900 dark:bg-emerald-950/30",
+    newBadge: "bg-emerald-600 text-white",
   },
   warning: {
     emoji: "⏰",
     icon: "bg-amber-100 text-amber-700 dark:bg-amber-950 dark:text-amber-300",
     unread:
       "border-amber-200 bg-amber-50/70 dark:border-amber-900 dark:bg-amber-950/30",
+    newBadge: "bg-amber-500 text-amber-950",
   },
   order: {
     emoji: "🍽️",
     icon: "bg-violet-100 text-violet-700 dark:bg-violet-950 dark:text-violet-300",
     unread:
       "border-violet-200 bg-violet-50/70 dark:border-violet-900 dark:bg-violet-950/30",
+    newBadge: "bg-violet-600 text-white",
   },
   payment: {
     emoji: "💳",
-    icon: "bg-rose-100 text-rose-700 dark:bg-rose-950 dark:text-rose-300",
+    icon: "bg-cyan-100 text-cyan-700 dark:bg-cyan-950 dark:text-cyan-300",
     unread:
-      "border-rose-200 bg-rose-50/70 dark:border-rose-900 dark:bg-rose-950/30",
+      "border-cyan-200 bg-cyan-50/70 dark:border-cyan-900 dark:bg-cyan-950/30",
+    newBadge: "bg-cyan-600 text-white",
   },
   result: {
     emoji: "🏆",
     icon: "bg-orange-100 text-orange-700 dark:bg-orange-950 dark:text-orange-300",
     unread:
       "border-orange-200 bg-orange-50/70 dark:border-orange-900 dark:bg-orange-950/30",
+    newBadge: "bg-orange-500 text-white",
   },
 };
 
@@ -88,7 +94,7 @@ const NotificationCard: React.FC<{
               <Check className="h-3 w-3" /> Okundu
             </span>
           ) : (
-            <span className="mt-0.5 shrink-0 rounded-full bg-violet-600 px-2 py-0.5 text-[9px] font-black uppercase tracking-wide text-white">
+            <span className={`mt-0.5 shrink-0 rounded-full px-2 py-0.5 text-[9px] font-black uppercase tracking-wide ${style.newBadge}`}>
               Yeni
             </span>
           )}
@@ -316,7 +322,7 @@ const NotificationCenter: React.FC<NotificationCenterProps> = ({
                     <span
                       className={`flex min-w-5 items-center justify-center rounded-full px-1.5 py-0.5 text-[9px] ${
                         unreadCount > 0
-                          ? "bg-rose-500 text-white"
+                          ? "bg-indigo-600 text-white"
                           : "bg-slate-200 text-slate-500 dark:bg-zinc-600 dark:text-zinc-300"
                       }`}
                     >
@@ -479,7 +485,7 @@ const NotificationCenter: React.FC<NotificationCenterProps> = ({
             }`}
           />
           {unreadCount > 0 && (
-            <span className="absolute -right-2 -top-2 flex h-5 min-w-5 items-center justify-center rounded-full border-2 border-white bg-rose-500 px-1 text-[10px] font-black text-white shadow dark:border-zinc-900">
+            <span className="absolute -right-2 -top-2 flex h-5 min-w-5 items-center justify-center rounded-full border-2 border-white bg-indigo-600 px-1 text-[10px] font-black text-white shadow dark:border-zinc-900">
               {unreadCount > 99 ? "99+" : unreadCount}
             </span>
           )}

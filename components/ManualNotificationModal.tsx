@@ -17,6 +17,7 @@ interface NotificationTemplate {
   title: string;
   message: string;
   type: NotificationType;
+  tone: "cyan" | "violet" | "amber" | "emerald" | "sky";
 }
 
 const TEMPLATES: NotificationTemplate[] = [
@@ -27,6 +28,7 @@ const TEMPLATES: NotificationTemplate[] = [
     message:
       "Sipariş ödemen henüz bekliyor. Uygun olduğunda ödeme panelini kullanabilirsin.",
     type: "payment",
+    tone: "cyan",
   },
   {
     id: "order",
@@ -34,20 +36,23 @@ const TEMPLATES: NotificationTemplate[] = [
     title: "Siparişini kontrol et 🍽️",
     message: "Sipariş detaylarını ve seçtiğin ürünleri kontrol etmeyi unutma.",
     type: "order",
+    tone: "violet",
   },
   {
     id: "vote",
     label: "🗳️ Restoran oyu hatırlatması",
     title: "Restoran seçimine katıl 🗳️",
     message: "Bugünün restoranı için oyunu kullanmayı unutma!",
-    type: "result",
+    type: "warning",
+    tone: "amber",
   },
   {
     id: "game",
     label: "🎮 Oyun ve lig daveti",
     title: "Foody Quest seni bekliyor 🎮",
     message: "Lig skorunu bırak, sıralamaya katıl ve biraz eğlen!",
-    type: "result",
+    type: "success",
+    tone: "emerald",
   },
   {
     id: "custom",
@@ -55,8 +60,32 @@ const TEMPLATES: NotificationTemplate[] = [
     title: "Bilgilendirme",
     message: "",
     type: "info",
+    tone: "sky",
   },
 ];
+
+const TEMPLATE_TONES: Record<NotificationTemplate["tone"], { selected: string; idle: string }> = {
+  cyan: {
+    selected: "border-cyan-400 bg-cyan-50 text-cyan-800 ring-2 ring-cyan-100 dark:bg-cyan-950/40 dark:text-cyan-200 dark:ring-cyan-900",
+    idle: "border-cyan-100 bg-cyan-50/40 text-cyan-700 hover:border-cyan-300 dark:border-cyan-950 dark:bg-cyan-950/20 dark:text-cyan-300",
+  },
+  violet: {
+    selected: "border-violet-400 bg-violet-50 text-violet-800 ring-2 ring-violet-100 dark:bg-violet-950/40 dark:text-violet-200 dark:ring-violet-900",
+    idle: "border-violet-100 bg-violet-50/40 text-violet-700 hover:border-violet-300 dark:border-violet-950 dark:bg-violet-950/20 dark:text-violet-300",
+  },
+  amber: {
+    selected: "border-amber-400 bg-amber-50 text-amber-800 ring-2 ring-amber-100 dark:bg-amber-950/40 dark:text-amber-200 dark:ring-amber-900",
+    idle: "border-amber-100 bg-amber-50/40 text-amber-700 hover:border-amber-300 dark:border-amber-950 dark:bg-amber-950/20 dark:text-amber-300",
+  },
+  emerald: {
+    selected: "border-emerald-400 bg-emerald-50 text-emerald-800 ring-2 ring-emerald-100 dark:bg-emerald-950/40 dark:text-emerald-200 dark:ring-emerald-900",
+    idle: "border-emerald-100 bg-emerald-50/40 text-emerald-700 hover:border-emerald-300 dark:border-emerald-950 dark:bg-emerald-950/20 dark:text-emerald-300",
+  },
+  sky: {
+    selected: "border-sky-400 bg-sky-50 text-sky-800 ring-2 ring-sky-100 dark:bg-sky-950/40 dark:text-sky-200 dark:ring-sky-900",
+    idle: "border-sky-100 bg-sky-50/40 text-sky-700 hover:border-sky-300 dark:border-sky-950 dark:bg-sky-950/20 dark:text-sky-300",
+  },
+};
 
 const ManualNotificationModal: React.FC<ManualNotificationModalProps> = ({
   order,
@@ -93,6 +122,8 @@ const ManualNotificationModal: React.FC<ManualNotificationModalProps> = ({
   };
 
   const valid = title.trim().length >= 2 && message.trim().length >= 2;
+  const selectedTemplate =
+    TEMPLATES.find((template) => template.id === templateId) ?? TEMPLATES[0];
 
   const sendNotification = async () => {
     if (!valid || sending) return;
@@ -157,22 +188,24 @@ const ManualNotificationModal: React.FC<ManualNotificationModalProps> = ({
 
         {!confirming ? (
           <div className="space-y-4 p-5">
-            <label className="block">
+            <div>
               <span className="mb-2 block text-xs font-bold text-slate-600 dark:text-zinc-300">
                 Ne göndermek istiyorsun?
               </span>
-              <select
-                value={templateId}
-                onChange={(event) => selectTemplate(event.target.value)}
-                className="w-full rounded-xl border border-slate-200 bg-slate-50 px-4 py-3 text-sm font-semibold text-slate-800 outline-none focus:border-indigo-500 focus:ring-2 focus:ring-indigo-100 dark:border-zinc-700 dark:bg-zinc-800 dark:text-white dark:focus:ring-indigo-900"
-              >
+              <div className="grid grid-cols-2 gap-2">
                 {TEMPLATES.map((template) => (
-                  <option key={template.id} value={template.id}>
+                  <button
+                    key={template.id}
+                    type="button"
+                    onClick={() => selectTemplate(template.id)}
+                    aria-pressed={templateId === template.id}
+                    className={`rounded-xl border px-3 py-3 text-left text-xs font-black transition ${template.id === "custom" ? "col-span-2" : ""} ${templateId === template.id ? TEMPLATE_TONES[template.tone].selected : TEMPLATE_TONES[template.tone].idle}`}
+                  >
                     {template.label}
-                  </option>
+                  </button>
                 ))}
-              </select>
-            </label>
+              </div>
+            </div>
 
             <label className="block">
               <span className="mb-2 block text-xs font-bold text-slate-600 dark:text-zinc-300">
@@ -241,7 +274,7 @@ const ManualNotificationModal: React.FC<ManualNotificationModalProps> = ({
               </p>
             </div>
 
-            <div className="rounded-2xl border border-slate-200 p-4 dark:border-zinc-700">
+            <div className={`rounded-2xl border p-4 ${TEMPLATE_TONES[selectedTemplate.tone].selected}`}>
               <p className="font-black text-slate-800 dark:text-white">{title}</p>
               <p className="mt-2 text-sm leading-relaxed text-slate-600 dark:text-zinc-300">
                 {message}
