@@ -18,12 +18,21 @@ import AdminReports from "../components/admin/AdminReports";
 import AdminNotifications from "../components/admin/AdminNotifications";
 import {
   ArrowLeft,
+  CheckCircle2,
+  Clock3,
   DeleteIcon,
+  Eye,
+  EyeOff,
+  LockKeyhole,
   LogOut,
+  Save,
   Settings,
+  ShieldCheck,
   ShoppingBag,
   Send,
   Trash,
+  UserRound,
+  X,
 } from "lucide-react";
 
 const API_URL = API_BASE_URL;
@@ -185,6 +194,7 @@ const AdminPage: React.FC = () => {
     newPassword: string;
     showPassword: boolean;
   } | null>(null);
+  const [userUpdateSaving, setUserUpdateSaving] = useState(false);
   const [loading, setLoading] = useState(false);
   const [notificationSending, setNotificationSending] = useState(false);
   const [notificationDraft, setNotificationDraft] = useState<{
@@ -376,12 +386,22 @@ const AdminPage: React.FC = () => {
 
   const updateUser = async () => {
     if (!editingUser) return;
+    const normalizedUsername = editingUser.username.trim();
+    if (normalizedUsername.length < 2) {
+      toast.error("Kullanıcı adı en az 2 karakter olmalıdır");
+      return;
+    }
+    if (editingUser.newPassword && editingUser.newPassword.trim().length < 4) {
+      toast.error("Yeni şifre en az 4 karakter olmalıdır");
+      return;
+    }
+    setUserUpdateSaving(true);
     try {
       const res = await fetch(`${API_URL}/admin/user/${editingUser.id}`, {
         method: "PUT",
         headers: authHeaders,
         body: JSON.stringify({
-          username: editingUser.username,
+          username: normalizedUsername,
           approved: editingUser.approved,
           role: editingUser.role,
         }),
@@ -410,6 +430,8 @@ const AdminPage: React.FC = () => {
       loadData();
     } catch {
       toast.error("Güncelleme hatası");
+    } finally {
+      setUserUpdateSaving(false);
     }
   };
 
@@ -2127,19 +2149,174 @@ const AdminPage: React.FC = () => {
         )}
 
         {editingUser && (
-          <div className="fixed inset-0 z-[120] flex items-center justify-center p-4">
-            <button type="button" aria-label="Kullanıcı düzenlemeyi kapat" onClick={() => setEditingUser(null)} className="absolute inset-0 bg-slate-950/55 backdrop-blur-sm" />
-            <section role="dialog" aria-modal="true" aria-labelledby="edit-user-title" className="relative z-10 w-full max-w-lg overflow-hidden rounded-3xl border border-slate-200 bg-white shadow-2xl dark:border-zinc-700 dark:bg-zinc-900">
-              <div className="border-b border-slate-100 p-5 dark:border-zinc-800"><p className="text-[10px] font-black uppercase tracking-[0.2em] text-indigo-500">Kullanıcı yönetimi</p><h2 id="edit-user-title" className="mt-1 text-lg font-black">Kullanıcıyı düzenle</h2></div>
-              <div className="space-y-4 p-5">
-                <label className="block"><span className="mb-1.5 block text-[10px] font-black uppercase tracking-wider text-slate-400">Kullanıcı adı</span><input autoFocus value={editingUser.username} maxLength={30} onChange={(event) => setEditingUser({ ...editingUser, username: event.target.value })} className="w-full rounded-xl border border-slate-200 bg-slate-50 px-3 py-3 text-sm font-bold outline-none focus:border-indigo-400 dark:border-zinc-700 dark:bg-zinc-800" /></label>
-                <div className="grid grid-cols-2 gap-3">
-                  <label><span className="mb-1.5 block text-[10px] font-black uppercase tracking-wider text-slate-400">Rol</span><select value={editingUser.role} onChange={(event) => setEditingUser({ ...editingUser, role: event.target.value })} className="w-full rounded-xl border border-slate-200 bg-slate-50 px-3 py-3 text-sm font-bold outline-none dark:border-zinc-700 dark:bg-zinc-800"><option value="user">Kullanıcı</option><option value="admin">Admin</option></select></label>
-                  <label><span className="mb-1.5 block text-[10px] font-black uppercase tracking-wider text-slate-400">Durum</span><select value={editingUser.approved ? "approved" : "pending"} onChange={(event) => setEditingUser({ ...editingUser, approved: event.target.value === "approved" })} className="w-full rounded-xl border border-slate-200 bg-slate-50 px-3 py-3 text-sm font-bold outline-none dark:border-zinc-700 dark:bg-zinc-800"><option value="approved">Aktif</option><option value="pending">Onay bekliyor</option></select></label>
+          <div className="fixed inset-0 z-[120] flex items-end justify-center p-0 sm:items-center sm:p-4">
+            <button
+              type="button"
+              aria-label="Kullanıcı düzenlemeyi kapat"
+              onClick={() => setEditingUser(null)}
+              disabled={userUpdateSaving}
+              className="absolute inset-0 bg-slate-950/60 backdrop-blur-sm disabled:cursor-wait"
+            />
+            <section
+              role="dialog"
+              aria-modal="true"
+              aria-labelledby="edit-user-title"
+              className="relative z-10 flex max-h-[92vh] w-full max-w-xl flex-col overflow-hidden rounded-t-[2rem] border border-slate-200 bg-white shadow-2xl dark:border-zinc-700 dark:bg-zinc-900 sm:rounded-[2rem]"
+            >
+              <header className="relative shrink-0 overflow-hidden border-b border-slate-100 px-5 py-5 dark:border-zinc-800 sm:px-6">
+                <div className="pointer-events-none absolute -right-12 -top-16 h-40 w-40 rounded-full bg-indigo-100/70 blur-3xl dark:bg-indigo-500/10" />
+                <div className="relative flex items-center gap-4">
+                  <span className="flex h-12 w-12 shrink-0 items-center justify-center rounded-2xl bg-indigo-600 text-sm font-black text-white shadow-lg shadow-indigo-600/20">
+                    {editingUser.username.slice(0, 2).toLocaleUpperCase("tr-TR") || "?"}
+                  </span>
+                  <div className="min-w-0 flex-1">
+                    <p className="text-[10px] font-black uppercase tracking-[0.2em] text-indigo-500">
+                      Kullanıcı yönetimi
+                    </p>
+                    <h2 id="edit-user-title" className="mt-1 truncate text-xl font-black tracking-tight text-slate-950 dark:text-white">
+                      Kullanıcıyı düzenle
+                    </h2>
+                    <p className="mt-0.5 text-[11px] font-semibold text-slate-400">
+                      Kullanıcı #{editingUser.id}
+                    </p>
+                  </div>
+                  <button
+                    type="button"
+                    onClick={() => setEditingUser(null)}
+                    disabled={userUpdateSaving}
+                    className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl border border-slate-200 bg-white text-slate-400 transition hover:border-slate-300 hover:bg-slate-50 hover:text-slate-700 focus:outline-none focus-visible:ring-2 focus-visible:ring-indigo-500 disabled:cursor-wait disabled:opacity-50 dark:border-zinc-700 dark:bg-zinc-800 dark:hover:bg-zinc-700 dark:hover:text-white"
+                    aria-label="Kapat"
+                  >
+                    <X className="h-5 w-5" />
+                  </button>
                 </div>
-                <label className="block"><span className="mb-1.5 block text-[10px] font-black uppercase tracking-wider text-slate-400">Yeni şifre <span className="normal-case tracking-normal">(opsiyonel)</span></span><input type={editingUser.showPassword ? "text" : "password"} value={editingUser.newPassword} onChange={(event) => setEditingUser({ ...editingUser, newPassword: event.target.value })} placeholder="Değiştirmek istemiyorsanız boş bırakın" className="w-full rounded-xl border border-slate-200 bg-slate-50 px-3 py-3 text-sm outline-none focus:border-indigo-400 dark:border-zinc-700 dark:bg-zinc-800" /></label>
-                <div className="flex gap-3 pt-2"><button type="button" onClick={() => setEditingUser(null)} className="flex-1 rounded-xl bg-slate-100 py-3 text-sm font-black text-slate-600 hover:bg-slate-200 dark:bg-zinc-800 dark:text-zinc-300">Vazgeç</button><button type="button" onClick={updateUser} className="flex-[1.5] rounded-xl bg-indigo-600 py-3 text-sm font-black text-white hover:bg-indigo-700">Değişiklikleri kaydet</button></div>
+              </header>
+
+              <div className="space-y-6 overflow-y-auto px-5 py-5 sm:px-6">
+                <div>
+                  <div className="mb-2 flex items-center justify-between gap-3">
+                    <label htmlFor="edit-username" className="text-xs font-black text-slate-700 dark:text-zinc-200">
+                      Kullanıcı adı
+                    </label>
+                    <span className={`text-[10px] font-bold tabular-nums ${editingUser.username.length >= 23 ? "text-amber-500" : "text-slate-400"}`}>
+                      {editingUser.username.length}/25
+                    </span>
+                  </div>
+                  <div className="relative">
+                    <UserRound className="pointer-events-none absolute left-3.5 top-1/2 h-4 w-4 -translate-y-1/2 text-slate-400" />
+                    <input
+                      id="edit-username"
+                      autoFocus
+                      value={editingUser.username}
+                      maxLength={25}
+                      onChange={(event) => setEditingUser({ ...editingUser, username: event.target.value })}
+                      className="w-full rounded-2xl border border-slate-200 bg-slate-50 py-3.5 pl-10 pr-4 text-sm font-bold text-slate-900 outline-none transition placeholder:text-slate-400 hover:border-slate-300 focus:border-indigo-400 focus:bg-white focus:ring-4 focus:ring-indigo-500/10 dark:border-zinc-700 dark:bg-zinc-800 dark:text-white dark:hover:border-zinc-600 dark:focus:border-indigo-500 dark:focus:bg-zinc-900"
+                    />
+                  </div>
+                  <p className="mt-1.5 text-[10px] font-medium text-slate-400">Siparişlerde ve listelerde görünecek ad.</p>
+                </div>
+
+                <fieldset>
+                  <legend className="text-xs font-black text-slate-700 dark:text-zinc-200">Yetki rolü</legend>
+                  <div className="mt-2 grid gap-2 sm:grid-cols-2">
+                    {[
+                      { value: "user", label: "Kullanıcı", detail: "Sipariş ve oyun erişimi", Icon: UserRound },
+                      { value: "admin", label: "Yönetici", detail: "Tüm yönetim yetkileri", Icon: ShieldCheck },
+                    ].map(({ value, label, detail, Icon }) => {
+                      const selected = editingUser.role === value;
+                      return (
+                        <button
+                          key={value}
+                          type="button"
+                          aria-pressed={selected}
+                          onClick={() => setEditingUser({ ...editingUser, role: value })}
+                          className={`flex items-center gap-3 rounded-2xl border p-3.5 text-left transition focus:outline-none focus-visible:ring-2 focus-visible:ring-indigo-500 ${
+                            selected
+                              ? "border-indigo-300 bg-indigo-50 text-indigo-700 ring-1 ring-indigo-200 dark:border-indigo-700 dark:bg-indigo-500/10 dark:text-indigo-300 dark:ring-indigo-800"
+                              : "border-slate-200 bg-white text-slate-600 hover:border-slate-300 hover:bg-slate-50 dark:border-zinc-700 dark:bg-zinc-900 dark:text-zinc-300 dark:hover:bg-zinc-800"
+                          }`}
+                        >
+                          <span className={`flex h-9 w-9 shrink-0 items-center justify-center rounded-xl ${selected ? "bg-indigo-600 text-white" : "bg-slate-100 text-slate-500 dark:bg-zinc-800 dark:text-zinc-400"}`}>
+                            <Icon className="h-4 w-4" />
+                          </span>
+                          <span><span className="block text-xs font-black">{label}</span><span className="mt-0.5 block text-[10px] font-medium opacity-70">{detail}</span></span>
+                        </button>
+                      );
+                    })}
+                  </div>
+                </fieldset>
+
+                <fieldset>
+                  <legend className="text-xs font-black text-slate-700 dark:text-zinc-200">Hesap durumu</legend>
+                  <div className="mt-2 grid grid-cols-2 gap-2">
+                    <button
+                      type="button"
+                      aria-pressed={editingUser.approved}
+                      onClick={() => setEditingUser({ ...editingUser, approved: true })}
+                      className={`flex items-center justify-center gap-2 rounded-2xl border px-3 py-3 text-xs font-black transition focus:outline-none focus-visible:ring-2 focus-visible:ring-emerald-500 ${editingUser.approved ? "border-emerald-300 bg-emerald-50 text-emerald-700 dark:border-emerald-800 dark:bg-emerald-500/10 dark:text-emerald-300" : "border-slate-200 text-slate-500 hover:bg-slate-50 dark:border-zinc-700 dark:text-zinc-400 dark:hover:bg-zinc-800"}`}
+                    >
+                      <CheckCircle2 className="h-4 w-4" /> Aktif
+                    </button>
+                    <button
+                      type="button"
+                      aria-pressed={!editingUser.approved}
+                      onClick={() => setEditingUser({ ...editingUser, approved: false })}
+                      className={`flex items-center justify-center gap-2 rounded-2xl border px-3 py-3 text-xs font-black transition focus:outline-none focus-visible:ring-2 focus-visible:ring-amber-500 ${!editingUser.approved ? "border-amber-300 bg-amber-50 text-amber-700 dark:border-amber-800 dark:bg-amber-500/10 dark:text-amber-300" : "border-slate-200 text-slate-500 hover:bg-slate-50 dark:border-zinc-700 dark:text-zinc-400 dark:hover:bg-zinc-800"}`}
+                    >
+                      <Clock3 className="h-4 w-4" /> Onay bekliyor
+                    </button>
+                  </div>
+                </fieldset>
+
+                <div className="rounded-2xl border border-slate-200 bg-slate-50/70 p-4 dark:border-zinc-700 dark:bg-zinc-800/60">
+                  <div className="flex items-center gap-2">
+                    <LockKeyhole className="h-4 w-4 text-slate-400" />
+                    <label htmlFor="edit-user-password" className="text-xs font-black text-slate-700 dark:text-zinc-200">Yeni şifre</label>
+                    <span className="text-[10px] font-semibold text-slate-400">Opsiyonel</span>
+                  </div>
+                  <div className="relative mt-2.5">
+                    <input
+                      id="edit-user-password"
+                      type={editingUser.showPassword ? "text" : "password"}
+                      value={editingUser.newPassword}
+                      onChange={(event) => setEditingUser({ ...editingUser, newPassword: event.target.value })}
+                      placeholder="Değiştirmeyecekseniz boş bırakın"
+                      className="w-full rounded-2xl border border-slate-200 bg-white py-3.5 pl-4 pr-12 text-sm outline-none transition placeholder:text-slate-400 focus:border-indigo-400 focus:ring-4 focus:ring-indigo-500/10 dark:border-zinc-700 dark:bg-zinc-900 dark:text-white"
+                    />
+                    <button
+                      type="button"
+                      onClick={() => setEditingUser({ ...editingUser, showPassword: !editingUser.showPassword })}
+                      className="absolute right-2 top-1/2 flex h-9 w-9 -translate-y-1/2 items-center justify-center rounded-xl text-slate-400 transition hover:bg-slate-100 hover:text-slate-700 focus:outline-none focus-visible:ring-2 focus-visible:ring-indigo-500 dark:hover:bg-zinc-800 dark:hover:text-white"
+                      aria-label={editingUser.showPassword ? "Şifreyi gizle" : "Şifreyi göster"}
+                    >
+                      {editingUser.showPassword ? <EyeOff className="h-4 w-4" /> : <Eye className="h-4 w-4" />}
+                    </button>
+                  </div>
+                  <p className={`mt-1.5 text-[10px] font-medium ${editingUser.newPassword && editingUser.newPassword.trim().length < 4 ? "text-rose-500" : "text-slate-400"}`}>
+                    {editingUser.newPassword && editingUser.newPassword.trim().length < 4 ? "Şifre en az 4 karakter olmalıdır." : "Boş bırakıldığında mevcut şifre korunur."}
+                  </p>
+                </div>
               </div>
+
+              <footer className="flex shrink-0 gap-3 border-t border-slate-100 bg-slate-50/80 px-5 py-4 dark:border-zinc-800 dark:bg-zinc-950/40 sm:px-6">
+                <button
+                  type="button"
+                  onClick={() => setEditingUser(null)}
+                  disabled={userUpdateSaving}
+                  className="flex-1 rounded-xl border border-slate-200 bg-white px-4 py-3 text-sm font-black text-slate-600 transition hover:border-slate-300 hover:bg-slate-50 focus:outline-none focus-visible:ring-2 focus-visible:ring-slate-400 disabled:cursor-not-allowed disabled:opacity-50 dark:border-zinc-700 dark:bg-zinc-800 dark:text-zinc-300 dark:hover:bg-zinc-700"
+                >
+                  Vazgeç
+                </button>
+                <button
+                  type="button"
+                  onClick={() => void updateUser()}
+                  disabled={userUpdateSaving || editingUser.username.trim().length < 2 || Boolean(editingUser.newPassword && editingUser.newPassword.trim().length < 4)}
+                  className="flex flex-[1.5] items-center justify-center gap-2 rounded-xl bg-indigo-600 px-4 py-3 text-sm font-black text-white shadow-lg shadow-indigo-600/20 transition hover:bg-indigo-700 hover:shadow-indigo-600/30 focus:outline-none focus-visible:ring-2 focus-visible:ring-indigo-500 focus-visible:ring-offset-2 disabled:cursor-not-allowed disabled:opacity-50 dark:focus-visible:ring-offset-zinc-900"
+                >
+                  <Save className={`h-4 w-4 ${userUpdateSaving ? "animate-pulse" : ""}`} />
+                  {userUpdateSaving ? "Kaydediliyor…" : "Değişiklikleri Kaydet"}
+                </button>
+              </footer>
             </section>
           </div>
         )}

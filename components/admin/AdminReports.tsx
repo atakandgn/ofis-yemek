@@ -1,9 +1,9 @@
 import React, { useEffect, useState } from "react";
-import { CalendarDays, Download, FileText, Printer, RefreshCw } from "lucide-react";
+import { AreaChart, BarChart3, CalendarDays, Download, FileText, LineChart, Printer, RefreshCw } from "lucide-react";
 import { toast } from "react-toastify";
 import type { AdminDashboardData } from "../../types";
 import { adminDashboardService } from "../../services/adminDashboardService";
-import { ChangeBadge, DailyTrendChart, RankingBars, money } from "./AdminAnalytics";
+import { ChangeBadge, DailyTrendChart, RankingBars, money, type TrendChartType } from "./AdminAnalytics";
 
 function preset(days: number) {
   const to = new Intl.DateTimeFormat("en-CA", {
@@ -25,6 +25,7 @@ const AdminReports: React.FC<{ refreshKey?: number }> = ({ refreshKey = 0 }) => 
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
   const [exporting, setExporting] = useState(false);
+  const [trendChartType, setTrendChartType] = useState<TrendChartType>("line");
 
   const load = async (nextFrom = from, nextTo = to) => {
     setLoading(true);
@@ -93,7 +94,34 @@ const AdminReports: React.FC<{ refreshKey?: number }> = ({ refreshKey = 0 }) => 
             ].map(([label, value, delta]) => <article key={String(label)} className="rounded-3xl border border-slate-200 bg-white p-5 shadow-sm dark:border-zinc-800 dark:bg-zinc-900 print:break-inside-avoid"><div className="flex items-start justify-between gap-2"><p className="text-[9px] font-black uppercase tracking-wider text-slate-400">{label}</p><ChangeBadge value={delta as number | null} /></div><p className="mt-3 text-xl font-black">{value}</p></article>)}
           </div>
 
-          <section data-tour="reports-analytics" className="mt-6 rounded-3xl border border-slate-200 bg-white p-5 shadow-sm dark:border-zinc-800 dark:bg-zinc-900 print:break-inside-avoid"><div className="flex items-center gap-2"><CalendarDays className="h-5 w-5 text-indigo-500" /><div><h3 className="text-sm font-black">Günlük ciro trendi</h3><p className="text-[10px] font-semibold text-slate-400">{data.range.days} günlük dönem</p></div></div><DailyTrendChart daily={data.daily} /></section>
+          <section data-tour="reports-analytics" className="mt-6 rounded-3xl border border-slate-200 bg-white p-5 shadow-sm dark:border-zinc-800 dark:bg-zinc-900 print:break-inside-avoid">
+            <div className="flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
+              <div className="flex items-center gap-2">
+                <CalendarDays className="h-5 w-5 text-indigo-500" />
+                <div><h3 className="text-sm font-black">Günlük ciro trendi</h3><p className="text-[10px] font-semibold text-slate-400">{data.range.days} günlük dönem</p></div>
+              </div>
+              <div className="flex w-fit items-center gap-1 rounded-xl border border-slate-200 bg-slate-50 p-1 dark:border-zinc-700 dark:bg-zinc-800 print:hidden" role="group" aria-label="Grafik görünümü">
+                {([
+                  { id: "line", label: "Çizgi", Icon: LineChart },
+                  { id: "bar", label: "Sütun", Icon: BarChart3 },
+                  { id: "area", label: "Alan", Icon: AreaChart },
+                ] as const).map(({ id, label, Icon }) => (
+                  <button
+                    key={id}
+                    type="button"
+                    onClick={() => setTrendChartType(id)}
+                    aria-pressed={trendChartType === id}
+                    title={`${label} grafiği`}
+                    className={`flex items-center gap-1.5 rounded-lg px-2.5 py-2 text-[10px] font-black transition focus:outline-none focus-visible:ring-2 focus-visible:ring-indigo-500 ${trendChartType === id ? "bg-white text-indigo-600 shadow-sm dark:bg-zinc-700 dark:text-indigo-300" : "text-slate-400 hover:text-slate-700 dark:hover:text-zinc-200"}`}
+                  >
+                    <Icon className="h-3.5 w-3.5" />
+                    <span className="hidden sm:inline">{label}</span>
+                  </button>
+                ))}
+              </div>
+            </div>
+            <DailyTrendChart daily={data.daily} chartType={trendChartType} />
+          </section>
 
           <div className="mt-6 grid gap-6 xl:grid-cols-3">
             <RankingBars title="Popüler ürünler" emptyText="Ürün verisi yok" items={data.topProducts.map((item) => ({ label: item.name, value: item.quantity, detail: `${item.quantity} adet` }))} />

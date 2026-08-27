@@ -17,28 +17,54 @@ export const ChangeBadge: React.FC<{ value: number | null }> = ({ value }) => {
   );
 };
 
+export type TrendChartType = "line" | "bar" | "area";
+
 export const DailyTrendChart: React.FC<{
   daily: AdminDashboardData["daily"];
   metric?: "revenue" | "orders";
-}> = ({ daily, metric = "revenue" }) => {
+  chartType?: TrendChartType;
+}> = ({ daily, metric = "revenue", chartType = "line" }) => {
   const values = daily.map((item) => item[metric]);
   const max = Math.max(1, ...values);
-  const points = values
-    .map((value, index) => {
-      const x = values.length <= 1 ? 0 : (index / (values.length - 1)) * 100;
-      const y = 38 - (value / max) * 34;
-      return `${x},${y}`;
-    })
-    .join(" ");
+  const coordinates = values.map((value, index) => ({
+    x: values.length <= 1 ? 50 : 2 + (index / (values.length - 1)) * 96,
+    y: 38 - (value / max) * 34,
+    value,
+  }));
+  const points = coordinates.map(({ x, y }) => `${x},${y}`).join(" ");
+  const barSlot = 100 / Math.max(1, values.length);
+  const barWidth = Math.min(5, Math.max(0.65, barSlot * 0.62));
+  const chartLabel = `${metric === "revenue" ? "Günlük ciro" : "Günlük sipariş"} ${
+    chartType === "line" ? "çizgi" : chartType === "bar" ? "sütun" : "alan"
+  } grafiği`;
+
   return (
     <div className="mt-4">
-      <svg viewBox="0 0 100 42" role="img" aria-label={metric === "revenue" ? "Günlük ciro grafiği" : "Günlük sipariş grafiği"} className="h-48 w-full overflow-visible">
+      <svg viewBox="0 0 100 42" role="img" aria-label={chartLabel} className="h-48 w-full overflow-visible">
         {[4, 15, 26, 38].map((y) => <line key={y} x1="0" y1={y} x2="100" y2={y} className="stroke-slate-200 dark:stroke-zinc-800" strokeWidth="0.35" />)}
-        {points && <polyline points={points} fill="none" className="stroke-indigo-500" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" />}
-        {values.map((value, index) => {
+
+        {chartType === "area" && points && (
+          <>
+            <polygon points={`2,38 ${points} 98,38`} className="fill-indigo-500/15 dark:fill-indigo-400/10" />
+            <polyline points={points} fill="none" className="stroke-indigo-500" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round" />
+          </>
+        )}
+
+        {chartType === "line" && points && (
+          <polyline points={points} fill="none" className="stroke-indigo-500" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" />
+        )}
+
+        {chartType === "bar" && coordinates.map(({ y, value }, index) => {
+          const x = index * barSlot + barSlot / 2;
+          return (
+            <rect key={`${daily[index].date}-${metric}-bar`} x={x - barWidth / 2} y={y} width={barWidth} height={Math.max(0.35, 38 - y)} rx="0.7" className="fill-indigo-500 transition-opacity hover:opacity-75">
+              <title>{daily[index].date}: {metric === "revenue" ? money(value) : `${value} sipariş`}</title>
+            </rect>
+          );
+        })}
+
+        {chartType !== "bar" && coordinates.map(({ x, y, value }, index) => {
           if (values.length > 45 && index % Math.ceil(values.length / 30) !== 0 && index !== values.length - 1) return null;
-          const x = values.length <= 1 ? 0 : (index / (values.length - 1)) * 100;
-          const y = 38 - (value / max) * 34;
           return <circle key={`${daily[index].date}-${metric}`} cx={x} cy={y} r="1" className="fill-white stroke-indigo-500 dark:fill-zinc-900" strokeWidth="0.7"><title>{daily[index].date}: {metric === "revenue" ? money(value) : `${value} sipariş`}</title></circle>;
         })}
       </svg>
