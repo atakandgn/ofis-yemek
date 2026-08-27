@@ -3,6 +3,7 @@ import { orderRepo } from "../repositories/order.repo.js";
 import { hashPassword, comparePassword } from "../utils/password.js";
 import { signToken } from "../utils/jwt.js";
 import { publish } from "../realtime/sseHub.js";
+import { gameBadgeService } from "./game-badge.service.js";
 
 export interface RegisterInput {
   username: string;
@@ -63,6 +64,7 @@ export const authService = {
         username: user.username,
         role: user.role,
         stats: { totalOrders: user.total_orders, totalSpent: user.total_spent },
+        equippedBadge: gameBadgeService.getEquipped(user.id),
       },
     };
   },
@@ -75,6 +77,7 @@ export const authService = {
       username: user.username,
       role: user.role,
       stats: { totalOrders: user.total_orders, totalSpent: user.total_spent },
+      equippedBadge: gameBadgeService.getEquipped(user.id),
     };
   },
 
@@ -124,6 +127,7 @@ export const authService = {
           totalOrders: updated.total_orders,
           totalSpent: updated.total_spent,
         },
+        equippedBadge: gameBadgeService.getEquipped(updated.id),
       },
     };
   },

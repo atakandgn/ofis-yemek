@@ -13,6 +13,24 @@ export interface Order {
   updatedAt: string;
   isPaid?: number;
   note?: string | null;
+  equippedBadge: EquippedBadge | null;
+}
+
+export interface EquippedBadge {
+  id: number;
+  code: string;
+  name: string;
+  emoji: string;
+  tone: string;
+  seasonKey: string;
+  seasonLabel: string;
+}
+
+export interface GameBadge extends EquippedBadge {
+  source: "podium" | "achievement";
+  rank: number | null;
+  awardedAt: string;
+  isEquipped: boolean;
 }
 
 export interface User {
@@ -23,6 +41,7 @@ export interface User {
     totalOrders: number;
     totalSpent: number;
   };
+  equippedBadge: EquippedBadge | null;
 }
 
 export interface MenuItem {
@@ -89,12 +108,15 @@ export type MiniGameId = "hunger" | "memory" | "tower";
 export type BossBoostId = "focus" | "doner" | "ayran";
 
 export interface GameLeaderboardEntry {
+  userId: number;
   rank: number;
   username: string;
   score: number;
   rawScore: number;
   boostId: BossBoostId;
   attempts: number;
+  activeDays: number;
+  equippedBadge: EquippedBadge | null;
 }
 
 export interface OverallGameLeaderboardEntry {
@@ -102,14 +124,31 @@ export interface OverallGameLeaderboardEntry {
   username: string;
   totalScore: number;
   gamesCompleted: number;
+  activeDays: number;
   bestScores: Record<MiniGameId, number>;
+  equippedBadge: EquippedBadge | null;
+}
+
+export interface GameSeasonSummary {
+  key: string;
+  label: string;
+  startDate: string;
+  endDate: string;
+  status: "open" | "closed";
+  daysRemaining: number;
 }
 
 export interface GameLeaderboardResponse {
+  season: GameSeasonSummary;
   overall: OverallGameLeaderboardEntry[];
   games: Record<MiniGameId, GameLeaderboardEntry[]>;
   currentUser: {
     overallRank: number | null;
+    seasonScore: number;
+    todayScore: number;
+    activeDays: number;
+    currentStreak: number;
+    todayBestScores: Record<MiniGameId, number>;
     gameRanks: Record<MiniGameId, number | null>;
   };
 }
@@ -117,6 +156,11 @@ export interface GameLeaderboardResponse {
 export interface GameScoreSubmissionResponse {
   rawScore: number;
   leagueScore: number;
+  isDailyBest: boolean;
+  dailyBest: number;
+  dailyTotal: number;
+  seasonScore: number;
+  currentStreak: number;
   isPersonalBest: boolean;
   personalBest: number;
   overallRank: number | null;

@@ -1,4 +1,5 @@
 import { db } from "../db/index.js";
+import { formatBadge } from "../utils/gameBadges.js";
 
 export interface OrderRow {
   id: number;
@@ -10,6 +11,9 @@ export interface OrderRow {
   updated_at: string;
   is_paid: number;
   note: string | null;
+  badge_id?: number | null;
+  badge_code?: string | null;
+  badge_season_key?: string | null;
 }
 
 export interface OrderItem {
@@ -27,6 +31,7 @@ export interface Order {
   updatedAt: string;
   isPaid: number;
   note?: string | null;
+  equippedBadge: ReturnType<typeof formatBadge> | null;
 }
 
 function formatOrder(o: OrderRow): Order {
@@ -39,13 +44,32 @@ function formatOrder(o: OrderRow): Order {
     updatedAt: o.updated_at,
     isPaid: o.is_paid ?? 0,
     note: o.note ?? null,
+    equippedBadge:
+      o.badge_id && o.badge_code && o.badge_season_key
+        ? formatBadge({
+            id: o.badge_id,
+            badge_code: o.badge_code,
+            season_key: o.badge_season_key,
+          })
+        : null,
   };
 }
 
 export const orderRepo = {
   getAll(): Order[] {
     const rows = db
-      .prepare("SELECT * FROM orders ORDER BY username COLLATE NOCASE")
+      .prepare(
+        `SELECT orders.*,
+                badges.id AS badge_id,
+                badges.badge_code,
+                seasons.season_key AS badge_season_key
+         FROM orders
+         LEFT JOIN user_badge_equipment equipment
+           ON equipment.user_id = orders.user_id
+         LEFT JOIN game_badges badges ON badges.id = equipment.badge_id
+         LEFT JOIN game_seasons seasons ON seasons.id = badges.season_id
+         ORDER BY orders.username COLLATE NOCASE`,
+      )
       .all() as OrderRow[];
     return rows.map(formatOrder);
   },

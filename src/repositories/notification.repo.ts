@@ -51,7 +51,7 @@ export const notificationRepo = {
     title: string;
     message: string;
     type: NotificationType;
-    targetUserId: number;
+    targetUserId: number | null;
     automationKey: string;
   }): NotificationRow | null {
     const result = db

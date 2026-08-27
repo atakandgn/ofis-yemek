@@ -12,6 +12,8 @@ import {
 } from "lucide-react";
 import type {
   GameLeaderboardResponse,
+  GameSeasonSummary,
+  EquippedBadge,
   LeaderboardEntry,
   MiniGameId,
 } from "../types";
@@ -32,6 +34,7 @@ interface DisplayEntry {
   score: number;
   subtitle: string;
   detail?: string;
+  equippedBadge?: EquippedBadge | null;
 }
 
 const podiumStyles = [
@@ -72,6 +75,8 @@ const Leaderboard: React.FC<LeaderboardProps> = ({
   const [gameFilter, setGameFilter] = useState<GameFilter>("overall");
   const [orders, setOrders] = useState<LeaderboardEntry[]>([]);
   const [games, setGames] = useState<GameLeaderboardResponse | null>(null);
+  const [seasons, setSeasons] = useState<GameSeasonSummary[]>([]);
+  const [selectedSeason, setSelectedSeason] = useState<string>("");
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState(false);
 
@@ -79,22 +84,25 @@ const Leaderboard: React.FC<LeaderboardProps> = ({
     setLoading(true);
     setError(false);
     try {
-      const [orderResponse, gameResponse] = await Promise.all([
+      const [orderResponse, gameResponse, seasonResponse] = await Promise.all([
         fetch(`${API_BASE_URL}/leaderboard`, { headers: authHeaders() }),
-        gameScoreService.getLeaderboard(),
+        gameScoreService.getLeaderboard(selectedSeason || undefined),
+        gameScoreService.getSeasons(),
       ]);
       if (!orderResponse.ok) {
         throw new Error(`Leaderboard API hatası: ${orderResponse.status}`);
       }
       setOrders(await orderResponse.json());
       setGames(gameResponse);
+      setSeasons(seasonResponse);
+      if (!selectedSeason) setSelectedSeason(gameResponse.season.key);
     } catch (loadError) {
       console.error("Leaderboard yükleme hatası:", loadError);
       setError(true);
     } finally {
       setLoading(false);
     }
-  }, []);
+  }, [selectedSeason]);
 
   useEffect(() => {
     void loadLeaderboards();
@@ -125,8 +133,9 @@ const Leaderboard: React.FC<LeaderboardProps> = ({
         rank: entry.rank,
         username: entry.username,
         score: entry.totalScore,
-        subtitle: `${entry.gamesCompleted}/3 oyun`,
+        subtitle: `${entry.activeDays} aktif gün`,
         detail: `👹 ${entry.bestScores.hunger}  🧠 ${entry.bestScores.memory}  🥙 ${entry.bestScores.tower}`,
+        equippedBadge: entry.equippedBadge,
       }));
     }
     return games.games[gameFilter].map((entry) => ({
@@ -135,6 +144,7 @@ const Leaderboard: React.FC<LeaderboardProps> = ({
       score: entry.score,
       subtitle: `${entry.attempts} deneme`,
       detail: `Ham puan: ${entry.rawScore}`,
+      equippedBadge: entry.equippedBadge,
     }));
   }, [gameFilter, games, orders, tab]);
 
@@ -180,7 +190,7 @@ const Leaderboard: React.FC<LeaderboardProps> = ({
             <p className="mt-1.5 text-sm font-medium text-slate-400">
               {tab === "orders"
                 ? "Siparişlerin puana dönüştüğü dostça rekabet."
-                : "Her oyundaki en iyi puanınla 300'e ulaş."}
+                : "Her oyunun günlük rekorunu geliştir, sezon boyunca zirveye çık."}
             </p>
           </div>
           {onClose && (
@@ -216,6 +226,30 @@ const Leaderboard: React.FC<LeaderboardProps> = ({
 
       {tab === "games" && (
         <div className="shrink-0 border-b border-slate-200 bg-white px-4 py-3 dark:border-zinc-800 dark:bg-zinc-900 sm:px-6">
+          <div className="mb-3 flex items-center justify-between gap-3">
+            <div className="min-w-0">
+              <p className="truncate text-xs font-black text-slate-800 dark:text-white">{games?.season.label ?? "Oyun sezonu"}</p>
+              <p className="text-[10px] font-semibold text-slate-400">{games?.season.status === "closed" ? "Sezon tamamlandı" : `${games?.season.daysRemaining ?? 0} gün kaldı`}</p>
+            </div>
+            <select
+              aria-label="Sezon seç"
+              value={selectedSeason}
+              onChange={(event) => setSelectedSeason(event.target.value)}
+              className="rounded-xl border border-slate-200 bg-slate-50 px-3 py-2 text-xs font-bold text-slate-700 outline-none focus:border-indigo-400 dark:border-zinc-700 dark:bg-zinc-800 dark:text-zinc-200"
+            >
+              {seasons.map((season) => <option key={season.key} value={season.key}>{season.label}</option>)}
+            </select>
+          </div>
+          {games && (
+            <div className="mb-3 grid grid-cols-4 gap-1.5">
+              {[
+                [games.currentUser.todayScore, "Bugün"],
+                [games.currentUser.seasonScore, "Sezon"],
+                [games.currentUser.activeDays, "Aktif gün"],
+                [`${games.currentUser.currentStreak} 🔥`, "Seri"],
+              ].map(([value, label]) => <div key={label} className="rounded-xl bg-slate-50 p-2 text-center dark:bg-zinc-800"><p className="text-sm font-black text-indigo-600 dark:text-indigo-300">{value}</p><p className="text-[8px] font-bold uppercase text-slate-400">{label}</p></div>)}
+            </div>
+          )}
           <div className="grid grid-cols-4 gap-1 rounded-xl bg-slate-100 p-1 dark:bg-zinc-800">
             {GAME_FILTERS.map((filter) => (
               <button key={filter.id} type="button" onClick={() => setGameFilter(filter.id)} className={`rounded-lg px-1 py-2 text-[9px] font-black transition sm:text-[10px] ${gameFilter === filter.id ? "bg-white text-indigo-600 shadow-sm dark:bg-zinc-700 dark:text-indigo-300" : "text-slate-500 dark:text-zinc-400"}`}>
@@ -253,7 +287,7 @@ const Leaderboard: React.FC<LeaderboardProps> = ({
                 return (
                   <article key={entry.username} className={`relative flex min-h-[170px] flex-col items-center rounded-2xl border px-2 pb-3 pt-5 text-center shadow-sm ${style.card}`}>
                     <span className={`absolute -top-3 flex h-7 min-w-7 items-center justify-center rounded-full px-2 text-xs font-black shadow-sm ${style.badge}`}>{entry.rank === 1 ? <Crown className="h-4 w-4" /> : `#${entry.rank}`}</span>
-                    <div className={`flex h-12 w-12 items-center justify-center rounded-full bg-gradient-to-br font-black text-white shadow-lg ${style.avatar}`}>{entry.username.charAt(0).toLocaleUpperCase("tr-TR")}</div>
+                    <div className={`flex h-12 w-12 items-center justify-center rounded-full bg-gradient-to-br font-black text-white shadow-lg ${style.avatar}`}>{entry.equippedBadge?.emoji ?? entry.username.charAt(0).toLocaleUpperCase("tr-TR")}</div>
                     <h3 className="mt-2 w-full truncate text-xs font-extrabold text-slate-800 dark:text-white" title={entry.username}>{entry.username}</h3>
                     <div className="mt-auto pt-2"><span className="text-xl font-black text-indigo-600 dark:text-indigo-400">{entry.score}</span><span className="ml-1 text-[9px] font-bold uppercase text-slate-400">puan</span></div>
                     <p className="mt-0.5 text-[9px] font-semibold text-slate-400">{entry.subtitle}</p>
@@ -266,7 +300,7 @@ const Leaderboard: React.FC<LeaderboardProps> = ({
               <div className="mt-7 space-y-2">
                 {displayEntries.slice(3).map((entry) => (
                   <article key={entry.username} className="flex items-center gap-3 rounded-2xl border border-slate-200/80 bg-white p-3 dark:border-zinc-800 dark:bg-zinc-900">
-                    <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-slate-100 text-xs font-black text-slate-500 dark:bg-zinc-800 dark:text-zinc-400">#{entry.rank}</div>
+                    <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-slate-100 text-xs font-black text-slate-500 dark:bg-zinc-800 dark:text-zinc-400">{entry.equippedBadge?.emoji ?? `#${entry.rank}`}</div>
                     <div className="min-w-0 flex-1"><h4 className="truncate text-sm font-extrabold text-slate-800 dark:text-zinc-100">{entry.username}</h4><p className="mt-0.5 truncate text-[10px] font-medium text-slate-400">{entry.detail}</p></div>
                     <div className="text-right"><div className="text-base font-black text-indigo-600 dark:text-indigo-400">{entry.score}</div><div className="text-[10px] font-bold text-slate-400">{entry.subtitle}</div></div>
                   </article>

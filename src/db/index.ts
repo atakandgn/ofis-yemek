@@ -45,7 +45,7 @@ if (fs.existsSync(DB_PATH)) {
 }
 
 // ─── Database instance ───────────────────────────────────────────────────────
-export const db = new Database(DB_PATH);
+export const db: Database.Database = new Database(DB_PATH);
 
 // ─── Schema ──────────────────────────────────────────────────────────────────
 function createTables(): void {
@@ -158,6 +158,61 @@ function createTables(): void {
 
     CREATE INDEX IF NOT EXISTS idx_game_scores_game_league
       ON game_scores (game_id, best_league_score DESC);
+
+    CREATE TABLE IF NOT EXISTS game_seasons (
+      id INTEGER PRIMARY KEY AUTOINCREMENT,
+      season_key TEXT NOT NULL UNIQUE,
+      start_date TEXT NOT NULL,
+      end_date TEXT NOT NULL,
+      status TEXT NOT NULL DEFAULT 'open' CHECK (status IN ('open', 'closed')),
+      finalized_at TEXT DEFAULT NULL,
+      announced_at TEXT DEFAULT NULL,
+      created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP
+    );
+
+    CREATE TABLE IF NOT EXISTS game_daily_scores (
+      id INTEGER PRIMARY KEY AUTOINCREMENT,
+      user_id INTEGER NOT NULL,
+      season_id INTEGER NOT NULL,
+      score_date TEXT NOT NULL,
+      game_id TEXT NOT NULL CHECK (game_id IN ('hunger', 'memory', 'tower')),
+      best_raw_score INTEGER NOT NULL DEFAULT 0,
+      best_league_score INTEGER NOT NULL DEFAULT 0,
+      boost_id TEXT NOT NULL CHECK (boost_id IN ('focus', 'doner', 'ayran')),
+      attempts INTEGER NOT NULL DEFAULT 1,
+      achieved_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,
+      last_played_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,
+      UNIQUE(user_id, season_id, score_date, game_id),
+      FOREIGN KEY (user_id) REFERENCES users(id) ON DELETE CASCADE,
+      FOREIGN KEY (season_id) REFERENCES game_seasons(id) ON DELETE CASCADE
+    );
+
+    CREATE INDEX IF NOT EXISTS idx_daily_scores_season_user
+      ON game_daily_scores (season_id, user_id, score_date);
+
+    CREATE TABLE IF NOT EXISTS game_badges (
+      id INTEGER PRIMARY KEY AUTOINCREMENT,
+      user_id INTEGER NOT NULL,
+      season_id INTEGER NOT NULL,
+      badge_code TEXT NOT NULL,
+      source TEXT NOT NULL CHECK (source IN ('podium', 'achievement')),
+      rank INTEGER DEFAULT NULL,
+      award_key TEXT NOT NULL UNIQUE,
+      awarded_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,
+      FOREIGN KEY (user_id) REFERENCES users(id) ON DELETE CASCADE,
+      FOREIGN KEY (season_id) REFERENCES game_seasons(id) ON DELETE CASCADE
+    );
+
+    CREATE INDEX IF NOT EXISTS idx_game_badges_user
+      ON game_badges (user_id, awarded_at DESC);
+
+    CREATE TABLE IF NOT EXISTS user_badge_equipment (
+      user_id INTEGER PRIMARY KEY,
+      badge_id INTEGER NOT NULL,
+      equipped_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,
+      FOREIGN KEY (user_id) REFERENCES users(id) ON DELETE CASCADE,
+      FOREIGN KEY (badge_id) REFERENCES game_badges(id) ON DELETE CASCADE
+    );
 
     CREATE TABLE IF NOT EXISTS settings (
       id INTEGER PRIMARY KEY CHECK (id = 1),
@@ -301,7 +356,105 @@ function runMigrations(): void {
       );
       CREATE INDEX IF NOT EXISTS idx_game_scores_game_league
         ON game_scores (game_id, best_league_score DESC);
+
+      CREATE TABLE IF NOT EXISTS game_seasons (
+        id INTEGER PRIMARY KEY AUTOINCREMENT,
+        season_key TEXT NOT NULL UNIQUE,
+        start_date TEXT NOT NULL,
+        end_date TEXT NOT NULL,
+        status TEXT NOT NULL DEFAULT 'open' CHECK (status IN ('open', 'closed')),
+        finalized_at TEXT DEFAULT NULL,
+        announced_at TEXT DEFAULT NULL,
+        created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP
+      );
+
+      CREATE TABLE IF NOT EXISTS game_daily_scores (
+        id INTEGER PRIMARY KEY AUTOINCREMENT,
+        user_id INTEGER NOT NULL,
+        season_id INTEGER NOT NULL,
+        score_date TEXT NOT NULL,
+        game_id TEXT NOT NULL CHECK (game_id IN ('hunger', 'memory', 'tower')),
+        best_raw_score INTEGER NOT NULL DEFAULT 0,
+        best_league_score INTEGER NOT NULL DEFAULT 0,
+        boost_id TEXT NOT NULL CHECK (boost_id IN ('focus', 'doner', 'ayran')),
+        attempts INTEGER NOT NULL DEFAULT 1,
+        achieved_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,
+        last_played_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,
+        UNIQUE(user_id, season_id, score_date, game_id),
+        FOREIGN KEY (user_id) REFERENCES users(id) ON DELETE CASCADE,
+        FOREIGN KEY (season_id) REFERENCES game_seasons(id) ON DELETE CASCADE
+      );
+      CREATE INDEX IF NOT EXISTS idx_daily_scores_season_user
+        ON game_daily_scores (season_id, user_id, score_date);
+
+      CREATE TABLE IF NOT EXISTS game_badges (
+        id INTEGER PRIMARY KEY AUTOINCREMENT,
+        user_id INTEGER NOT NULL,
+        season_id INTEGER NOT NULL,
+        badge_code TEXT NOT NULL,
+        source TEXT NOT NULL CHECK (source IN ('podium', 'achievement')),
+        rank INTEGER DEFAULT NULL,
+        award_key TEXT NOT NULL UNIQUE,
+        awarded_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,
+        FOREIGN KEY (user_id) REFERENCES users(id) ON DELETE CASCADE,
+        FOREIGN KEY (season_id) REFERENCES game_seasons(id) ON DELETE CASCADE
+      );
+      CREATE INDEX IF NOT EXISTS idx_game_badges_user
+        ON game_badges (user_id, awarded_at DESC);
+
+      CREATE TABLE IF NOT EXISTS user_badge_equipment (
+        user_id INTEGER PRIMARY KEY,
+        badge_id INTEGER NOT NULL,
+        equipped_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,
+        FOREIGN KEY (user_id) REFERENCES users(id) ON DELETE CASCADE,
+        FOREIGN KEY (badge_id) REFERENCES game_badges(id) ON DELETE CASCADE
+      );
     `);
+
+    const seasonMigration = db
+      .prepare(
+        "SELECT name FROM app_migrations WHERE name = 'game_seasons_2026_08'",
+      )
+      .get();
+    if (!seasonMigration) {
+      const migrateSeasonScores = db.transaction(() => {
+        db.exec(`
+          INSERT OR IGNORE INTO game_seasons
+            (season_key, start_date, end_date, status)
+          SELECT DISTINCT
+            substr(date(achieved_at, '+3 hours'), 1, 7),
+            substr(date(achieved_at, '+3 hours'), 1, 7) || '-01',
+            date(substr(date(achieved_at, '+3 hours'), 1, 7) || '-01', '+1 month', '-1 day'),
+            CASE
+              WHEN substr(date(achieved_at, '+3 hours'), 1, 7) < strftime('%Y-%m', 'now', '+3 hours')
+                THEN 'closed'
+              ELSE 'open'
+            END
+          FROM game_scores;
+
+          INSERT OR IGNORE INTO game_daily_scores
+            (user_id, season_id, score_date, game_id, best_raw_score,
+             best_league_score, boost_id, attempts, achieved_at, last_played_at)
+          SELECT
+            gs.user_id,
+            season.id,
+            date(gs.achieved_at, '+3 hours'),
+            gs.game_id,
+            gs.best_raw_score,
+            gs.best_league_score,
+            gs.boost_id,
+            1,
+            gs.achieved_at,
+            gs.last_played_at
+          FROM game_scores gs
+          JOIN game_seasons season
+            ON season.season_key = substr(date(gs.achieved_at, '+3 hours'), 1, 7);
+
+          INSERT INTO app_migrations (name) VALUES ('game_seasons_2026_08');
+        `);
+      });
+      migrateSeasonScores();
+    }
   } catch (error) {
     console.error("Oyun skor tablosu oluşturulurken hata:", error);
   }

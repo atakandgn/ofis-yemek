@@ -75,15 +75,17 @@ const MiniGameResult: React.FC<MiniGameResultProps> = ({
                 </p>
                 <p className="mt-1 text-sm font-black text-slate-800 dark:text-white">
                   {submission.data.leagueScore} lig puanı
-                  {submission.data.isPersonalBest && (
+                  {submission.data.isDailyBest && (
                     <span className="ml-2 text-emerald-600 dark:text-emerald-300">
-                      Yeni rekor!
+                      Günlük rekor!
                     </span>
                   )}
                 </p>
               </div>
               <div className="text-right text-[10px] font-bold text-slate-500 dark:text-zinc-400">
-                <p>Kişisel rekor: {submission.data.personalBest}</p>
+                <p>Bugünkü en iyi: {submission.data.dailyBest}</p>
+                <p>Bugün / sezon: {submission.data.dailyTotal} / {submission.data.seasonScore}</p>
+                <p>Seri: {submission.data.currentStreak} gün 🔥</p>
                 <p>Oyun sırası: #{submission.data.gameRank ?? "–"}</p>
                 <p>Genel sıra: #{submission.data.overallRank ?? "–"}</p>
               </div>

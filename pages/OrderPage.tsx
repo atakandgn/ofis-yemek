@@ -314,6 +314,16 @@ const OrderPage: React.FC = () => {
           setSseSuggestions(data.suggestions);
         } else if (data.type === "gameScoreUpdated") {
           setGameLeaderboardRefreshKey((current) => current + 1);
+        } else if (data.type === "userBadgeUpdated") {
+          setState((prev) => ({
+            ...prev,
+            orders: prev.orders.map((order) =>
+              order.userId === data.userId
+                ? { ...order, equippedBadge: data.equippedBadge ?? null }
+                : order,
+            ),
+          }));
+          setGameLeaderboardRefreshKey((current) => current + 1);
         } else if (data.type === "notificationCreated") {
           setNotificationRefreshKey((current) => current + 1);
           if (data.notification) {

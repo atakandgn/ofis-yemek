@@ -8,6 +8,7 @@ import {
 } from "./notification-automation.js";
 import { notificationService } from "./notification.service.js";
 import { notificationSettingsService } from "./notification-settings.service.js";
+import { gameSeasonService } from "./game-season.service.js";
 
 const TICK_MS = 60_000;
 
@@ -28,6 +29,7 @@ export function runNotificationAutomation(now = new Date()): void {
 export function startNotificationScheduler(): NodeJS.Timeout {
   const tick = () => {
     try {
+      gameSeasonService.ensureCurrent();
       runNotificationAutomation();
     } catch (error) {
       console.error("Otomatik bildirim kontrolü başarısız:", error);

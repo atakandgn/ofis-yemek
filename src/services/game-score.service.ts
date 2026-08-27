@@ -1,10 +1,14 @@
+import { APP_TIMEZONE } from "../config/env.js";
 import {
   gameScoreRepo,
   type BoostId,
   type GameId,
-  type GameScoreRow,
 } from "../repositories/game-score.repo.js";
+import { gameSeasonRepo } from "../repositories/game-season.repo.js";
+import { zonedDateKey } from "../utils/notificationSchedule.js";
+import { formatBadge } from "../utils/gameBadges.js";
 import { publish } from "../realtime/sseHub.js";
+import { gameSeasonService } from "./game-season.service.js";
 
 const GAME_IDS: GameId[] = ["hunger", "memory", "tower"];
 const BOOST_IDS: BoostId[] = ["focus", "doner", "ayran"];
@@ -19,136 +23,109 @@ const RAW_MAX_SCORE: Record<GameId, Record<BoostId, number>> = {
   tower: { focus: 216, doner: 180, ayran: 180 },
 };
 
-export interface GameLeaderboardEntry {
-  rank: number;
-  username: string;
-  score: number;
-  rawScore: number;
-  boostId: BoostId;
-  attempts: number;
-}
-
-export interface OverallGameLeaderboardEntry {
-  rank: number;
-  username: string;
-  totalScore: number;
-  gamesCompleted: number;
-  bestScores: Record<GameId, number>;
-}
-
-interface GameLeaderboardResponse {
-  overall: OverallGameLeaderboardEntry[];
-  games: Record<GameId, GameLeaderboardEntry[]>;
-  currentUser: {
-    overallRank: number | null;
-    gameRanks: Record<GameId, number | null>;
-  };
-}
-
-function assignGameRanks(rows: GameScoreRow[], gameId: GameId): GameLeaderboardEntry[] {
-  const sorted = rows
-    .filter((row) => row.game_id === gameId)
-    .sort(
-      (a, b) =>
-        b.best_league_score - a.best_league_score ||
-        a.username.localeCompare(b.username, "tr"),
-    );
-  let rank = 0;
-  let previousScore: number | null = null;
-  return sorted.map((row, index) => {
-    if (previousScore !== row.best_league_score) rank = index + 1;
-    previousScore = row.best_league_score;
-    return {
-      rank,
-      username: row.username,
-      score: row.best_league_score,
-      rawScore: row.best_raw_score,
-      boostId: row.boost_id,
-      attempts: row.attempts,
-    };
-  });
-}
-
-function buildLeaderboard(userId: number): GameLeaderboardResponse {
-  const rows = gameScoreRepo.getAllApproved();
+function buildGameRanking(
+  seasonId: number,
+  gameId: GameId,
+) {
+  const rows = gameSeasonRepo
+    .getScores(seasonId)
+    .filter((row) => row.game_id === gameId);
   const users = new Map<
     number,
-    { username: string; bestScores: Record<GameId, number> }
+    {
+      username: string;
+      score: number;
+      rawScore: number;
+      boostId: BoostId;
+      attempts: number;
+      dates: Set<string>;
+      lastScoreAt: string;
+    }
   >();
-
-  for (const row of rows) {
+  rows.forEach((row) => {
     const current = users.get(row.user_id) ?? {
       username: row.username,
-      bestScores: { hunger: 0, memory: 0, tower: 0 },
+      score: 0,
+      rawScore: 0,
+      boostId: row.boost_id,
+      attempts: 0,
+      dates: new Set<string>(),
+      lastScoreAt: row.achieved_at,
     };
-    current.bestScores[row.game_id] = row.best_league_score;
+    current.score += row.best_league_score;
+    current.attempts += row.attempts;
+    current.dates.add(row.score_date);
+    if (row.best_raw_score > current.rawScore) {
+      current.rawScore = row.best_raw_score;
+      current.boostId = row.boost_id;
+    }
+    if (row.achieved_at > current.lastScoreAt) current.lastScoreAt = row.achieved_at;
     users.set(row.user_id, current);
-  }
-
-  const sortedOverall = Array.from(users.entries())
-    .map(([id, user]) => ({
-      id,
-      username: user.username,
-      bestScores: user.bestScores,
-      totalScore: GAME_IDS.reduce(
-        (total, gameId) => total + user.bestScores[gameId],
-        0,
-      ),
-      gamesCompleted: rows.filter((row) => row.user_id === id).length,
+  });
+  return Array.from(users.entries())
+    .map(([userId, entry]) => ({
+      userId,
+      rank: 0,
+      username: entry.username,
+      score: entry.score,
+      rawScore: entry.rawScore,
+      boostId: entry.boostId,
+      attempts: entry.attempts,
+      activeDays: entry.dates.size,
+      lastScoreAt: entry.lastScoreAt,
     }))
     .sort(
       (a, b) =>
-        b.totalScore - a.totalScore ||
-        b.gamesCompleted - a.gamesCompleted ||
+        b.score - a.score ||
+        b.activeDays - a.activeDays ||
+        a.lastScoreAt.localeCompare(b.lastScoreAt) ||
         a.username.localeCompare(b.username, "tr"),
-    );
+    )
+    .map((entry, index) => {
+      const badge = gameSeasonRepo.getEquippedBadge(entry.userId);
+      return {
+        ...entry,
+        rank: index + 1,
+        equippedBadge: badge ? formatBadge(badge) : null,
+      };
+    });
+}
 
-  let overallRank = 0;
-  let previousOverallKey = "";
-  const overall = sortedOverall.map((entry, index) => {
-    const key = `${entry.totalScore}:${entry.gamesCompleted}`;
-    if (key !== previousOverallKey) overallRank = index + 1;
-    previousOverallKey = key;
-    return {
-      rank: overallRank,
-      username: entry.username,
-      totalScore: entry.totalScore,
-      gamesCompleted: entry.gamesCompleted,
-      bestScores: entry.bestScores,
-    };
-  });
-
+function buildLeaderboard(userId: number, requestedSeason?: unknown) {
+  const season = gameSeasonService.getSeason(requestedSeason);
+  const overall = gameSeasonService.getRankings(season).map((entry) => ({
+    rank: entry.rank,
+    username: entry.username,
+    totalScore: entry.totalScore,
+    gamesCompleted: entry.playedGameDays,
+    activeDays: entry.activeDays,
+    bestScores: entry.bestScores,
+    equippedBadge: entry.equippedBadge,
+  }));
   const games = {
-    hunger: assignGameRanks(rows, "hunger"),
-    memory: assignGameRanks(rows, "memory"),
-    tower: assignGameRanks(rows, "tower"),
+    hunger: buildGameRanking(season.id, "hunger"),
+    memory: buildGameRanking(season.id, "memory"),
+    tower: buildGameRanking(season.id, "tower"),
   };
-  const currentUsername = rows.find((row) => row.user_id === userId)?.username;
-
+  const stats = gameSeasonService.getUserStats(userId, season);
   return {
+    season: gameSeasonService.toDto(season),
     overall,
     games,
     currentUser: {
-      overallRank:
-        overall.find((entry) => entry.username === currentUsername)?.rank ?? null,
+      ...stats,
       gameRanks: {
-        hunger:
-          games.hunger.find((entry) => entry.username === currentUsername)?.rank ??
-          null,
-        memory:
-          games.memory.find((entry) => entry.username === currentUsername)?.rank ??
-          null,
-        tower:
-          games.tower.find((entry) => entry.username === currentUsername)?.rank ??
-          null,
+        hunger: games.hunger.find((entry) => entry.userId === userId)?.rank ?? null,
+        memory: games.memory.find((entry) => entry.userId === userId)?.rank ?? null,
+        tower: games.tower.find((entry) => entry.userId === userId)?.rank ?? null,
       },
     },
   };
 }
 
 export const gameScoreService = {
-  getLeaderboard(userId: number): GameLeaderboardResponse {
-    return buildLeaderboard(userId);
+  getLeaderboard(userId: number, requestedSeason?: unknown) {
+    return buildLeaderboard(userId, requestedSeason);
   },
 
   submitScore(
@@ -177,24 +154,44 @@ export const gameScoreService = {
       100,
       Math.round((validRawScore / BASE_MAX_SCORE[validGameId]) * 100),
     );
-    const recorded = gameScoreRepo.recordAttempt(
+    const season = gameSeasonService.ensureCurrent();
+    const scoreDate = zonedDateKey(new Date(), APP_TIMEZONE);
+    const daily = gameSeasonRepo.recordDailyAttempt({
+      userId,
+      seasonId: season.id,
+      scoreDate,
+      gameId: validGameId,
+      boostId: validBoostId,
+      rawScore: validRawScore,
+      leagueScore,
+    });
+    const allTime = gameScoreRepo.recordAttempt(
       userId,
       validGameId,
       validBoostId,
       validRawScore,
       leagueScore,
     );
-    const leaderboard = buildLeaderboard(userId);
+    gameSeasonService.evaluateAchievements(userId, season);
+    const leaderboard = buildLeaderboard(userId, season.season_key);
 
-    if (recorded.isPersonalBest) {
-      publish("gameScoreUpdated", { gameId: validGameId });
+    if (daily.isDailyBest) {
+      publish("gameScoreUpdated", {
+        gameId: validGameId,
+        seasonKey: season.season_key,
+      });
     }
 
     return {
       rawScore: validRawScore,
       leagueScore,
-      isPersonalBest: recorded.isPersonalBest,
-      personalBest: recorded.score.best_league_score,
+      isDailyBest: daily.isDailyBest,
+      dailyBest: daily.row.best_league_score,
+      dailyTotal: leaderboard.currentUser.todayScore,
+      seasonScore: leaderboard.currentUser.seasonScore,
+      currentStreak: leaderboard.currentUser.currentStreak,
+      isPersonalBest: allTime.isPersonalBest,
+      personalBest: allTime.score.best_league_score,
       overallRank: leaderboard.currentUser.overallRank,
       gameRank: leaderboard.currentUser.gameRanks[validGameId],
       topFive: leaderboard.games[validGameId].slice(0, 5),

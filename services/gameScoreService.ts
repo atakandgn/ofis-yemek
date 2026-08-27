@@ -4,6 +4,9 @@ import type {
   GameLeaderboardResponse,
   GameScoreSubmissionResponse,
   MiniGameId,
+  GameSeasonSummary,
+  GameBadge,
+  EquippedBadge,
 } from "../types";
 
 const authHeaders = (): Record<string, string> => {
@@ -38,9 +41,36 @@ export const gameScoreService = {
     return response.json();
   },
 
-  async getLeaderboard(): Promise<GameLeaderboardResponse> {
-    const response = await fetch(`${API_BASE_URL}/games/leaderboard`, {
+  async getLeaderboard(season?: string): Promise<GameLeaderboardResponse> {
+    const query = season ? `?season=${encodeURIComponent(season)}` : "";
+    const response = await fetch(`${API_BASE_URL}/games/leaderboard${query}`, {
       headers: authHeaders(),
+    });
+    if (!response.ok) throw new Error(await errorMessage(response));
+    return response.json();
+  },
+
+  async getSeasons(): Promise<GameSeasonSummary[]> {
+    const response = await fetch(`${API_BASE_URL}/games/seasons`, {
+      headers: authHeaders(),
+    });
+    if (!response.ok) throw new Error(await errorMessage(response));
+    return response.json();
+  },
+
+  async getBadges(): Promise<{ badges: GameBadge[]; equippedBadge: EquippedBadge | null }> {
+    const response = await fetch(`${API_BASE_URL}/games/badges/me`, {
+      headers: authHeaders(),
+    });
+    if (!response.ok) throw new Error(await errorMessage(response));
+    return response.json();
+  },
+
+  async equipBadge(badgeId: number | null): Promise<{ equippedBadge: EquippedBadge | null }> {
+    const response = await fetch(`${API_BASE_URL}/games/badges/equipped`, {
+      method: "PATCH",
+      headers: authHeaders(),
+      body: JSON.stringify({ badgeId }),
     });
     if (!response.ok) throw new Error(await errorMessage(response));
     return response.json();

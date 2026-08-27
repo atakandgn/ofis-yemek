@@ -9,7 +9,8 @@
     "server:old": "node server.js",
     "client": "vite",
     "build": "vite build",
-    "test:notifications": "tsx src/services/notification-scheduler.test.ts",
+    "test:notifications": "node --import tsx src/services/notification-scheduler.test.ts",
+    "test:seasons": "node --import tsx src/services/game-season.test.ts",
     "preview": "vite preview",
     "start": "npm run dev"
   },

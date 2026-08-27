@@ -119,6 +119,16 @@ const getInitials = (name: string) =>
     .join("")
     .toLocaleUpperCase("tr-TR");
 
+const badgeRingClass = (tone?: string) =>
+  ({
+    gold: "ring-2 ring-amber-400 dark:ring-amber-500",
+    silver: "ring-2 ring-slate-400 dark:ring-slate-300",
+    bronze: "ring-2 ring-orange-500 dark:ring-orange-400",
+    violet: "ring-2 ring-violet-400 dark:ring-violet-500",
+    rose: "ring-2 ring-rose-400 dark:ring-rose-500",
+    amber: "ring-2 ring-yellow-400 dark:ring-yellow-500",
+  })[tone ?? ""] ?? "ring-2 ring-indigo-400 dark:ring-indigo-500";
+
 const UserAvatar: React.FC<{
   order: Order;
   isCurrentUser: boolean;
@@ -134,20 +144,31 @@ const UserAvatar: React.FC<{
     ? "bg-indigo-600 text-white shadow-md shadow-indigo-200 dark:shadow-none"
     : "bg-slate-100 text-slate-600 dark:bg-zinc-800 dark:text-zinc-300";
   const className = `flex shrink-0 items-center justify-center font-black ${sizeClass} ${colorClass}`;
+  const content = order.equippedBadge ? (
+    <span
+      className={size === "mobile" ? "text-xl" : "text-lg"}
+      title={`${order.equippedBadge.name} · ${order.equippedBadge.seasonLabel}`}
+      aria-label={order.equippedBadge.name}
+    >
+      {order.equippedBadge.emoji}
+    </span>
+  ) : (
+    getInitials(order.name)
+  );
 
   if (!isAdmin || !onNotifyUser) {
-    return <div className={className}>{getInitials(order.name)}</div>;
+    return <div className={`${className} ${order.equippedBadge ? badgeRingClass(order.equippedBadge.tone) : ""}`}>{content}</div>;
   }
 
   return (
     <button
       type="button"
       onClick={() => onNotifyUser(order)}
-      className={`${className} cursor-pointer transition hover:-translate-y-0.5 hover:ring-4 hover:ring-violet-200 focus:outline-none focus:ring-4 focus:ring-violet-300 dark:hover:ring-violet-900/50 dark:focus:ring-violet-900`}
-      title={`${order.name} kullanıcısına bildirim gönder`}
+      className={`${className} ${order.equippedBadge ? badgeRingClass(order.equippedBadge.tone) : ""} cursor-pointer transition hover:-translate-y-0.5 hover:ring-4 hover:ring-violet-200 focus:outline-none focus:ring-4 focus:ring-violet-300 dark:hover:ring-violet-900/50 dark:focus:ring-violet-900`}
+      title={`${order.name} kullanıcısına bildirim gönder${order.equippedBadge ? ` · ${order.equippedBadge.name}` : ""}`}
       aria-label={`${order.name} kullanıcısına bildirim gönder`}
     >
-      {getInitials(order.name)}
+      {content}
     </button>
   );
 };

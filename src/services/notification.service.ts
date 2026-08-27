@@ -130,14 +130,18 @@ export const notificationService = {
     title: string;
     message: string;
     type: NotificationType;
-    targetUserId: number;
+    targetUserId: number | null;
     automationKey: string;
   }) {
     const row = notificationRepo.createAutomated(input);
     if (!row) return null;
 
     const notification = formatNotification(row);
-    publishToUser(input.targetUserId, "notificationCreated", { notification });
+    if (input.targetUserId === null) {
+      publish("notificationCreated", { notification });
+    } else {
+      publishToUser(input.targetUserId, "notificationCreated", { notification });
+    }
     return notification;
   },
 };

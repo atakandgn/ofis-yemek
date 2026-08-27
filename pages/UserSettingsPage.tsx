@@ -1,8 +1,10 @@
-import React, { useState } from "react";
+import React, { useEffect, useState } from "react";
 import { useNavigate } from "react-router-dom";
 import { toast } from "react-toastify";
 import { useAuth } from "../context/AuthContext";
 import { API_BASE_URL } from "../constants";
+import { gameScoreService } from "../services/gameScoreService";
+import type { GameBadge } from "../types";
 
 const API_URL = API_BASE_URL;
 
@@ -26,6 +28,34 @@ const UserSettingsPage: React.FC = () => {
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [showCurrentPassword, setShowCurrentPassword] = useState(false);
   const [showNewPassword, setShowNewPassword] = useState(false);
+  const [badges, setBadges] = useState<GameBadge[]>([]);
+  const [badgesLoading, setBadgesLoading] = useState(true);
+  const [equippingBadgeId, setEquippingBadgeId] = useState<number | null | "none">("none");
+
+  useEffect(() => {
+    gameScoreService
+      .getBadges()
+      .then((result) => setBadges(result.badges))
+      .catch(() => toast.error("Rozet koleksiyonu yüklenemedi"))
+      .finally(() => setBadgesLoading(false));
+  }, []);
+
+  const handleEquipBadge = async (badgeId: number | null) => {
+    if (!user || !token) return;
+    setEquippingBadgeId(badgeId);
+    try {
+      const result = await gameScoreService.equipBadge(badgeId);
+      setBadges((current) =>
+        current.map((badge) => ({ ...badge, isEquipped: badge.id === badgeId })),
+      );
+      updateProfile(token, { ...user, equippedBadge: result.equippedBadge });
+      toast.success(result.equippedBadge ? `${result.equippedBadge.name} takıldı` : "Baş harflerin kullanılacak");
+    } catch (error) {
+      toast.error(error instanceof Error ? error.message : "Rozet değiştirilemedi");
+    } finally {
+      setEquippingBadgeId("none");
+    }
+  };
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -146,7 +176,7 @@ const UserSettingsPage: React.FC = () => {
               <div className="absolute bottom-0 left-0 -ml-6 -mb-6 w-24 h-24 bg-white/5 rounded-full blur-2xl" />
               <div className="relative flex items-center gap-4">
                 <div className="w-16 h-16 rounded-2xl bg-white/20 backdrop-blur-sm flex items-center justify-center text-white text-2xl font-extrabold uppercase">
-                  {user?.username?.charAt(0) || "?"}
+                  {user?.equippedBadge?.emoji ?? user?.username?.charAt(0) ?? "?"}
                 </div>
                 <div>
                   <h2 className="text-xl font-extrabold text-white">
@@ -282,6 +312,44 @@ const UserSettingsPage: React.FC = () => {
               )}
             </div>
           </div>
+
+          <section className="rounded-3xl border border-slate-100 bg-white p-6 shadow-xl shadow-slate-200/50 dark:border-zinc-700 dark:bg-zinc-800 dark:shadow-none">
+            <div className="flex items-start justify-between gap-4">
+              <div>
+                <p className="text-[10px] font-black uppercase tracking-[0.2em] text-violet-500">Foody koleksiyonu</p>
+                <h2 className="mt-1 text-lg font-extrabold text-slate-900 dark:text-white">Rozetini seç</h2>
+                <p className="mt-1 text-xs font-medium text-slate-500 dark:text-zinc-400">Taktığın rozet sipariş avatarında baş harflerinin yerini alır.</p>
+              </div>
+              <span className="text-3xl">{user?.equippedBadge?.emoji ?? "🏅"}</span>
+            </div>
+
+            {badgesLoading ? (
+              <p className="mt-5 text-sm font-semibold text-slate-400">Rozetler yükleniyor…</p>
+            ) : (
+              <div className="mt-5 grid gap-3 sm:grid-cols-2">
+                <button
+                  type="button"
+                  onClick={() => void handleEquipBadge(null)}
+                  disabled={equippingBadgeId !== "none"}
+                  className={`rounded-2xl border p-4 text-left transition ${!user?.equippedBadge ? "border-indigo-500 bg-indigo-50 ring-2 ring-indigo-100 dark:bg-indigo-950/30 dark:ring-indigo-900" : "border-slate-200 hover:border-indigo-300 dark:border-zinc-700"}`}
+                >
+                  <div className="flex items-center gap-3"><span className="flex h-11 w-11 items-center justify-center rounded-xl bg-slate-100 font-black text-slate-600 dark:bg-zinc-700 dark:text-zinc-200">{user?.username.slice(0, 2).toLocaleUpperCase("tr-TR")}</span><div><p className="text-sm font-black text-slate-800 dark:text-white">Baş harflerimi kullan</p><p className="text-[10px] font-semibold text-slate-400">Rozeti kaldır</p></div></div>
+                </button>
+                {badges.map((badge) => (
+                  <button
+                    key={badge.id}
+                    type="button"
+                    onClick={() => void handleEquipBadge(badge.id)}
+                    disabled={equippingBadgeId !== "none"}
+                    className={`rounded-2xl border p-4 text-left transition hover:-translate-y-0.5 ${badge.isEquipped ? "border-amber-400 bg-amber-50 ring-2 ring-amber-100 dark:bg-amber-950/20 dark:ring-amber-900" : "border-slate-200 hover:border-amber-300 dark:border-zinc-700"}`}
+                  >
+                    <div className="flex items-center gap-3"><span className="flex h-11 w-11 items-center justify-center rounded-xl bg-gradient-to-br from-amber-100 to-violet-100 text-2xl dark:from-amber-900/40 dark:to-violet-900/40">{badge.emoji}</span><div className="min-w-0"><p className="truncate text-sm font-black text-slate-800 dark:text-white">{badge.name}</p><p className="truncate text-[10px] font-semibold text-slate-400">{badge.seasonLabel}{badge.rank ? ` · ${badge.rank}. sıra` : ""}</p></div></div>
+                  </button>
+                ))}
+                {badges.length === 0 && <p className="sm:col-span-2 rounded-2xl bg-slate-50 p-4 text-center text-xs font-semibold text-slate-500 dark:bg-zinc-900 dark:text-zinc-400">Henüz rozetin yok. Günlük oyun hedeflerini tamamlayarak ilk rozetini kazanabilirsin.</p>}
+              </div>
+            )}
+          </section>
 
           {/* Submit Buttons */}
           <div className="flex gap-3">
