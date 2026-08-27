@@ -269,51 +269,73 @@ const NotificationCenter: React.FC<NotificationCenterProps> = ({
               role="dialog"
               aria-modal="true"
               aria-labelledby="notification-center-title"
-              className="absolute inset-y-0 right-0 flex w-full max-w-md flex-col overflow-hidden border-l border-slate-200 bg-slate-50 shadow-2xl dark:border-zinc-700 dark:bg-zinc-950 sm:bottom-4 sm:right-4 sm:top-4 sm:rounded-3xl sm:border"
+              className="absolute inset-y-0 right-0 flex w-full max-w-md flex-col overflow-hidden border-l border-slate-200 bg-slate-50 shadow-[0_24px_80px_-24px_rgba(15,23,42,0.45)] dark:border-zinc-800 dark:bg-zinc-950 sm:bottom-4 sm:right-4 sm:top-4 sm:rounded-[2rem] sm:border"
             >
-              <header className="relative shrink-0 overflow-hidden bg-gradient-to-br from-violet-600 via-indigo-700 to-slate-900 p-5 text-white sm:rounded-t-3xl">
-                <span className="pointer-events-none absolute -right-12 -top-14 h-40 w-40 rounded-full bg-fuchsia-400/20 blur-2xl" />
-                <span className="pointer-events-none absolute -bottom-16 left-10 h-32 w-32 rounded-full bg-sky-400/15 blur-2xl" />
-                <div className="relative flex items-start justify-between gap-3">
-                  <div>
-                    <p className="text-[10px] font-black uppercase tracking-[0.22em] text-violet-200">
-                      Foody Office
-                    </p>
-                    <h2
-                      id="notification-center-title"
-                      className="mt-1 text-xl font-black"
-                    >
-                      Bildirim Merkezi
-                    </h2>
-                    <p className="mt-1 text-xs text-violet-100">
-                      {unreadCount > 0
-                        ? `${unreadCount} bildirimin ilgini bekliyor`
-                        : "Tüm bildirimleri yakaladın"}
-                    </p>
+              <header className="shrink-0 border-b border-slate-200/80 bg-white/95 px-5 pb-4 pt-5 backdrop-blur-xl dark:border-zinc-800 dark:bg-zinc-900/95 sm:rounded-t-[2rem]">
+                <div className="flex items-center justify-between gap-3">
+                  <div className="flex min-w-0 items-center gap-3">
+                    <span className="relative flex h-11 w-11 shrink-0 items-center justify-center rounded-2xl border border-indigo-100 bg-indigo-50 text-indigo-600 shadow-sm dark:border-indigo-900/60 dark:bg-indigo-950/50 dark:text-indigo-300">
+                      <Bell className="h-5 w-5" />
+                      {unreadCount > 0 && (
+                        <span className="absolute -right-0.5 -top-0.5 h-2.5 w-2.5 rounded-full bg-indigo-500 ring-[3px] ring-white dark:ring-zinc-900" />
+                      )}
+                    </span>
+                    <div className="min-w-0">
+                      <p className="text-[9px] font-black uppercase tracking-[0.2em] text-indigo-500 dark:text-indigo-300">
+                        Gelen kutusu
+                      </p>
+                      <h2
+                        id="notification-center-title"
+                        className="truncate text-lg font-black tracking-tight text-slate-900 dark:text-white"
+                      >
+                        Bildirimler
+                      </h2>
+                    </div>
                   </div>
                   <button
                     type="button"
                     onClick={() => setOpen(false)}
                     aria-label="Kapat"
-                    className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-white/15 transition hover:bg-white/25 focus:outline-none focus:ring-2 focus:ring-white"
+                    className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl border border-slate-200 bg-slate-50 text-slate-500 transition hover:border-slate-300 hover:bg-slate-100 hover:text-slate-800 focus:outline-none focus:ring-4 focus:ring-indigo-100 dark:border-zinc-700 dark:bg-zinc-800 dark:text-zinc-400 dark:hover:bg-zinc-700 dark:hover:text-white dark:focus:ring-indigo-950"
                   >
                     <X className="h-5 w-5" />
                   </button>
+                </div>
+
+                <div className={`mt-4 flex items-center justify-between gap-4 rounded-2xl border px-4 py-3 ${unreadCount > 0 ? "border-indigo-100 bg-indigo-50/70 dark:border-indigo-900/50 dark:bg-indigo-950/25" : "border-emerald-100 bg-emerald-50/60 dark:border-emerald-900/50 dark:bg-emerald-950/20"}`}>
+                  <div className="flex min-w-0 items-center gap-3">
+                    <span className={`text-2xl font-black tabular-nums ${unreadCount > 0 ? "text-indigo-600 dark:text-indigo-300" : "text-emerald-600 dark:text-emerald-300"}`}>
+                      {unreadCount}
+                    </span>
+                    <span className="text-xs font-bold leading-snug text-slate-600 dark:text-zinc-300">
+                      {unreadCount > 0 ? "okunmamış bildirimin var" : "Her şey güncel"}
+                    </span>
+                  </div>
+                  {unreadCount > 0 && (
+                    <button
+                      type="button"
+                      onClick={markAllRead}
+                      className="flex shrink-0 items-center gap-1.5 rounded-xl bg-white px-3 py-2 text-[10px] font-black text-indigo-600 shadow-sm ring-1 ring-indigo-100 transition hover:-translate-y-0.5 hover:shadow dark:bg-zinc-900 dark:text-indigo-300 dark:ring-indigo-900/70"
+                    >
+                      <CheckCheck className="h-3.5 w-3.5" />
+                      Tümünü oku
+                    </button>
+                  )}
                 </div>
               </header>
 
               <nav
                 aria-label="Bildirim bölümleri"
-                className="shrink-0 border-b border-slate-200 bg-white p-3 dark:border-zinc-800 dark:bg-zinc-900"
+                className="shrink-0 border-b border-slate-200/80 bg-white px-5 py-3 dark:border-zinc-800 dark:bg-zinc-900"
               >
-                <div className="grid grid-cols-2 gap-2 rounded-2xl bg-slate-100 p-1.5 dark:bg-zinc-800">
+                <div className="grid grid-cols-2 gap-1 rounded-xl bg-slate-100 p-1 dark:bg-zinc-800">
                   <button
                     type="button"
                     onClick={() => setActiveView("unread")}
                     aria-pressed={activeView === "unread"}
-                    className={`flex items-center justify-center gap-2 rounded-xl px-3 py-2.5 text-xs font-black transition ${
+                    className={`flex items-center justify-center gap-2 rounded-lg px-3 py-2.5 text-xs font-black transition ${
                       activeView === "unread"
-                        ? "bg-white text-violet-700 shadow-sm dark:bg-zinc-700 dark:text-violet-300"
+                        ? "bg-white text-indigo-700 shadow-sm ring-1 ring-slate-200/70 dark:bg-zinc-700 dark:text-indigo-300 dark:ring-zinc-600"
                         : "text-slate-500 hover:text-slate-700 dark:text-zinc-400 dark:hover:text-zinc-200"
                     }`}
                   >
@@ -334,9 +356,9 @@ const NotificationCenter: React.FC<NotificationCenterProps> = ({
                     type="button"
                     onClick={() => setActiveView("history")}
                     aria-pressed={activeView === "history"}
-                    className={`flex items-center justify-center gap-2 rounded-xl px-3 py-2.5 text-xs font-black transition ${
+                    className={`flex items-center justify-center gap-2 rounded-lg px-3 py-2.5 text-xs font-black transition ${
                       activeView === "history"
-                        ? "bg-white text-violet-700 shadow-sm dark:bg-zinc-700 dark:text-violet-300"
+                        ? "bg-white text-indigo-700 shadow-sm ring-1 ring-slate-200/70 dark:bg-zinc-700 dark:text-indigo-300 dark:ring-zinc-600"
                         : "text-slate-500 hover:text-slate-700 dark:text-zinc-400 dark:hover:text-zinc-200"
                     }`}
                   >
@@ -361,7 +383,7 @@ const NotificationCenter: React.FC<NotificationCenterProps> = ({
                   </div>
                 ) : activeView === "unread" ? (
                   <div className="p-4">
-                    <div className="mb-3 flex items-center justify-between gap-3 px-1">
+                    <div className="mb-3 px-1">
                       <div>
                         <h3 className="text-sm font-black text-slate-800 dark:text-white">
                           Okunmamış Bildirimler
@@ -370,16 +392,6 @@ const NotificationCenter: React.FC<NotificationCenterProps> = ({
                           Görüntülemek için bildirime dokun
                         </p>
                       </div>
-                      {unreadCount > 0 && (
-                        <button
-                          type="button"
-                          onClick={markAllRead}
-                          className="flex items-center gap-1.5 rounded-xl bg-violet-100 px-3 py-2 text-[10px] font-black text-violet-700 transition hover:bg-violet-200 dark:bg-violet-900/30 dark:text-violet-300 dark:hover:bg-violet-900/50"
-                        >
-                          <CheckCheck className="h-3.5 w-3.5" />
-                          Tümünü okundu yap
-                        </button>
-                      )}
                     </div>
 
                     {unreadNotifications.length > 0 ? (
