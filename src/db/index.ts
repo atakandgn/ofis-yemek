@@ -70,6 +70,7 @@ function createTables(): void {
         CHECK (type IN ('info', 'success', 'warning', 'order', 'payment', 'result')),
       target_user_id INTEGER DEFAULT NULL,
       created_by_user_id INTEGER DEFAULT NULL,
+      automation_key TEXT DEFAULT NULL,
       created_at TEXT DEFAULT CURRENT_TIMESTAMP,
       FOREIGN KEY (target_user_id) REFERENCES users(id) ON DELETE CASCADE,
       FOREIGN KEY (created_by_user_id) REFERENCES users(id) ON DELETE SET NULL
@@ -89,6 +90,21 @@ function createTables(): void {
 
     CREATE INDEX IF NOT EXISTS idx_notification_reads_user
       ON notification_reads (user_id, notification_id);
+
+    CREATE TABLE IF NOT EXISTS notification_settings (
+      id INTEGER PRIMARY KEY CHECK (id = 1),
+      payment_reminder_enabled INTEGER NOT NULL DEFAULT 1,
+      payment_reminder_interval_minutes INTEGER NOT NULL DEFAULT 15,
+      game_reminder_enabled INTEGER NOT NULL DEFAULT 1,
+      game_reminder_time TEXT NOT NULL DEFAULT '10:00',
+      restaurant_change_enabled INTEGER NOT NULL DEFAULT 1,
+      order_cutoff_enabled INTEGER NOT NULL DEFAULT 1,
+      order_cutoff_minutes INTEGER NOT NULL DEFAULT 15,
+      vote_reminder_enabled INTEGER NOT NULL DEFAULT 1,
+      vote_reminder_minutes INTEGER NOT NULL DEFAULT 90,
+      payment_confirmation_enabled INTEGER NOT NULL DEFAULT 1,
+      updated_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP
+    );
 
     CREATE TABLE IF NOT EXISTS menu (
       id INTEGER PRIMARY KEY AUTOINCREMENT,
@@ -205,6 +221,65 @@ function runMigrations(): void {
       CREATE INDEX IF NOT EXISTS idx_notification_reads_user
         ON notification_reads (user_id, notification_id);
     `);
+
+    const notificationColumns = db
+      .prepare("PRAGMA table_info(notifications)")
+      .all() as Array<{ name: string }>;
+    if (!notificationColumns.some((column) => column.name === "automation_key")) {
+      db.exec("ALTER TABLE notifications ADD COLUMN automation_key TEXT DEFAULT NULL");
+    }
+    db.exec(`
+      CREATE UNIQUE INDEX IF NOT EXISTS idx_notifications_automation_key
+        ON notifications (automation_key)
+        WHERE automation_key IS NOT NULL;
+
+      CREATE TABLE IF NOT EXISTS notification_settings (
+        id INTEGER PRIMARY KEY CHECK (id = 1),
+        payment_reminder_enabled INTEGER NOT NULL DEFAULT 1,
+        payment_reminder_interval_minutes INTEGER NOT NULL DEFAULT 15,
+        game_reminder_enabled INTEGER NOT NULL DEFAULT 1,
+        game_reminder_time TEXT NOT NULL DEFAULT '10:00',
+        restaurant_change_enabled INTEGER NOT NULL DEFAULT 1,
+        order_cutoff_enabled INTEGER NOT NULL DEFAULT 1,
+        order_cutoff_minutes INTEGER NOT NULL DEFAULT 15,
+        vote_reminder_enabled INTEGER NOT NULL DEFAULT 1,
+        vote_reminder_minutes INTEGER NOT NULL DEFAULT 90,
+        payment_confirmation_enabled INTEGER NOT NULL DEFAULT 1,
+        updated_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP
+      );
+      INSERT OR IGNORE INTO notification_settings (id) VALUES (1);
+
+      CREATE TABLE IF NOT EXISTS app_migrations (
+        name TEXT PRIMARY KEY,
+        applied_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP
+      );
+    `);
+
+    const defaultsMigration = db
+      .prepare(
+        "SELECT name FROM app_migrations WHERE name = 'notification_defaults_2026_08'",
+      )
+      .get();
+    if (!defaultsMigration) {
+      const migrateDefaults = db.transaction(() => {
+        db.prepare(
+          `UPDATE notification_settings
+           SET game_reminder_time = CASE
+                 WHEN game_reminder_time = '15:00' THEN '10:00'
+                 ELSE game_reminder_time
+               END,
+               vote_reminder_minutes = CASE
+                 WHEN vote_reminder_minutes = 30 THEN 90
+                 ELSE vote_reminder_minutes
+               END
+           WHERE id = 1`,
+        ).run();
+        db.prepare(
+          "INSERT INTO app_migrations (name) VALUES ('notification_defaults_2026_08')",
+        ).run();
+      });
+      migrateDefaults();
+    }
   } catch (error) {
     console.error("Bildirim tabloları oluşturulurken hata:", error);
   }

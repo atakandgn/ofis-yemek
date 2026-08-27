@@ -2,7 +2,7 @@ import React, { useState, useEffect, useCallback, useMemo } from "react";
 import { useNavigate } from "react-router-dom";
 import confetti from "canvas-confetti";
 import { toast } from "react-toastify";
-import { OrderState, OrderItem } from "../types";
+import { Order, OrderState, OrderItem } from "../types";
 import { orderService } from "../services/orderService";
 import { useAuth } from "../context/AuthContext";
 import OrderForm from "../components/OrderForm";
@@ -18,6 +18,7 @@ import RestaurantVote from "../components/RestaurantVote";
 import PersonalOrderHistory from "../components/PersonalOrderHistory";
 import BossBattleModal from "../components/BossBattleModal";
 import NotificationCenter from "../components/NotificationCenter";
+import ManualNotificationModal from "../components/ManualNotificationModal";
 import DotGrid from "../components/backgrounds/DotGrids";
 import {
   ChevronRight,
@@ -102,6 +103,8 @@ const OrderPage: React.FC = () => {
   const [showLeaderboard, setShowLeaderboard] = useState(false);
   const [gameLeaderboardRefreshKey, setGameLeaderboardRefreshKey] = useState(0);
   const [notificationRefreshKey, setNotificationRefreshKey] = useState(0);
+  const [manualNotificationOrder, setManualNotificationOrder] =
+    useState<Order | null>(null);
   const [historyRefreshKey, setHistoryRefreshKey] = useState(0);
   const [prefillOrder, setPrefillOrder] = useState<{
     requestId: number;
@@ -522,8 +525,8 @@ const OrderPage: React.FC = () => {
         dark:shadow-[0_8px_40px_rgba(79,70,229,0.04)]"
       >
         <div className="max-w-7xl mx-auto flex items-center justify-between">
-          <div className="flex flex-col md:flex-row md:items-center gap-2 md:gap-4">
-            <div className="flex items-end justify-end gap-3">
+          <div className="flex flex-col md:flex-row md:items-center gap-2">
+            <div className="flex items-end justify-end gap-2">
               <img
                 src={
                   !isDark
@@ -531,10 +534,10 @@ const OrderPage: React.FC = () => {
                     : "/bg-remove-removebg-preview.png"
                 }
                 alt="Logo"
-                className="rounded-md object-contain h-20 w-32"
+                className="rounded-md object-contain h-20 w-28"
               />
               <div className="flex flex-col">
-                <h1 className="text-2xl font-extrabold text-slate-900 dark:text-white tracking-tight leading-none">
+                <h1 className="text-xl font-extrabold text-slate-900 dark:text-white tracking-tight leading-none">
                   <span className="text-indigo-600">Foody </span>Office
                 </h1>
                 <p className="text-xs font-semibold text-slate-400 mt-1.5 uppercase tracking-wider">
@@ -553,7 +556,7 @@ const OrderPage: React.FC = () => {
             )}
 
             {orderingAllowed && (
-              <div className="flex items-center gap-2 text-sm font-medium text-amber-700 dark:text-amber-400 bg-amber-50 dark:bg-amber-900/20 border border-amber-100 dark:border-amber-900/30 px-4 py-1.5 rounded-full max-w-[350px] overflow-hidden">
+              <div className="flex items-center gap-2 text-sm font-medium text-amber-700 dark:text-amber-400 bg-amber-50 dark:bg-amber-900/20 border border-amber-100 dark:border-amber-900/30 px-4 py-1.5 rounded-full max-[300px] overflow-hidden">
                 <span className="relative flex h-2 w-2 shrink-0">
                   <span className="animate-ping absolute inline-flex h-full w-full rounded-full bg-amber-400 opacity-75"></span>
                   <span className="relative inline-flex rounded-full h-2 w-2 bg-amber-500"></span>
@@ -1210,6 +1213,9 @@ const OrderPage: React.FC = () => {
               currentUser={user?.username}
               isAdmin={user?.role === "admin"}
               orderingAllowed={orderingAllowed}
+              onNotifyUser={
+                user?.role === "admin" ? setManualNotificationOrder : undefined
+              }
             />
           </div>
         </div>
@@ -1249,6 +1255,14 @@ const OrderPage: React.FC = () => {
         <BossBattleModal
           onDismiss={dismissBossBattle}
           onStart={startBossBattleMission}
+        />
+      )}
+
+      {user?.role === "admin" && token && manualNotificationOrder && (
+        <ManualNotificationModal
+          order={manualNotificationOrder}
+          token={token}
+          onClose={() => setManualNotificationOrder(null)}
         />
       )}
 

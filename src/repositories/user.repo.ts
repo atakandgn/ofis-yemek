@@ -166,4 +166,48 @@ export const userRepo = {
   getAllUsers(): UserRow[] {
     return db.prepare("SELECT * FROM users").all() as UserRow[];
   },
+
+  getApprovedWithoutOrder(): Array<{ id: number; username: string }> {
+    return db
+      .prepare(
+        `SELECT u.id, u.username
+         FROM users u
+         LEFT JOIN orders o ON o.user_id = u.id
+         WHERE u.approved = 1 AND o.user_id IS NULL`,
+      )
+      .all() as Array<{ id: number; username: string }>;
+  },
+
+  getApprovedWithoutVote(): Array<{ id: number; username: string }> {
+    return db
+      .prepare(
+        `SELECT u.id, u.username
+         FROM users u
+         LEFT JOIN restaurant_votes rv ON rv.user_id = u.id
+         WHERE u.approved = 1 AND rv.user_id IS NULL`,
+      )
+      .all() as Array<{ id: number; username: string }>;
+  },
+
+  getApprovedUsersWithLastPlay(): Array<{
+    id: number;
+    username: string;
+    lastPlayedAt: string | null;
+  }> {
+    return db
+      .prepare(
+        `SELECT u.id,
+                u.username,
+                MAX(gs.last_played_at) AS lastPlayedAt
+         FROM users u
+         LEFT JOIN game_scores gs ON gs.user_id = u.id
+         WHERE u.approved = 1
+         GROUP BY u.id, u.username`,
+      )
+      .all() as Array<{
+      id: number;
+      username: string;
+      lastPlayedAt: string | null;
+    }>;
+  },
 };

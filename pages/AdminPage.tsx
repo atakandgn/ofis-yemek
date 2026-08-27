@@ -14,7 +14,6 @@ import { Input, Select } from "../components/ui/FormElements";
 import { API_BASE_URL } from "../constants";
 import {
   ArrowLeft,
-  BellRing,
   DeleteIcon,
   LogOut,
   Settings,
@@ -55,6 +54,32 @@ interface NotificationTemplate {
   message: string;
   type: NotificationType;
 }
+
+interface NotificationAutomationSettings {
+  paymentReminderEnabled: boolean;
+  paymentReminderIntervalMinutes: number;
+  gameReminderEnabled: boolean;
+  gameReminderTime: string;
+  restaurantChangeEnabled: boolean;
+  orderCutoffEnabled: boolean;
+  orderCutoffMinutes: number;
+  voteReminderEnabled: boolean;
+  voteReminderMinutes: number;
+  paymentConfirmationEnabled: boolean;
+}
+
+const DEFAULT_NOTIFICATION_SETTINGS: NotificationAutomationSettings = {
+  paymentReminderEnabled: true,
+  paymentReminderIntervalMinutes: 15,
+  gameReminderEnabled: true,
+  gameReminderTime: "10:00",
+  restaurantChangeEnabled: true,
+  orderCutoffEnabled: true,
+  orderCutoffMinutes: 15,
+  voteReminderEnabled: true,
+  voteReminderMinutes: 90,
+  paymentConfirmationEnabled: true,
+};
 
 const NOTIFICATION_TEMPLATES: NotificationTemplate[] = [
   {
@@ -118,7 +143,10 @@ const AdminPage: React.FC = () => {
     orderDayMode: "always",
     bossBattleEnabled: true,
   });
-
+  const [notificationSettings, setNotificationSettings] =
+    useState<NotificationAutomationSettings>(DEFAULT_NOTIFICATION_SETTINGS);
+  const [notificationSettingsSaving, setNotificationSettingsSaving] =
+    useState(false);
   const [newMenuItem, setNewMenuItem] = useState<{
     name: string;
     price: string;
@@ -219,6 +247,7 @@ const AdminPage: React.FC = () => {
         settingsRes,
         historyRes,
         restaurantsRes,
+        notificationSettingsRes,
       ] = await Promise.all([
         fetch(`${API_URL}/admin/pending-users`, { headers: authHeaders }),
         fetch(`${API_URL}/admin/users`, { headers: authHeaders }),
@@ -226,6 +255,9 @@ const AdminPage: React.FC = () => {
         fetch(`${API_URL}/settings`, { headers: authHeaders }),
         fetch(`${API_URL}/admin/order-history`, { headers: authHeaders }),
         fetch(`${API_URL}/admin/restaurants`, { headers: authHeaders }),
+        fetch(`${API_URL}/admin/notification-settings`, {
+          headers: authHeaders,
+        }),
       ]);
 
       if (pendingRes.ok) setPendingUsers(await pendingRes.json());
@@ -245,6 +277,9 @@ const AdminPage: React.FC = () => {
       if (restaurantsRes.ok) {
         const data = await restaurantsRes.json();
         setRestaurants(data.restaurants ?? []);
+      }
+      if (notificationSettingsRes.ok) {
+        setNotificationSettings(await notificationSettingsRes.json());
       }
 
       // Load all menu items unfiltered for restaurant assignment panel
@@ -512,6 +547,28 @@ const AdminPage: React.FC = () => {
       toast.error("Kaydetme hatası");
     }
     setLoading(false);
+  };
+
+  const saveNotificationSettings = async () => {
+    setNotificationSettingsSaving(true);
+    try {
+      const res = await fetch(`${API_URL}/admin/notification-settings`, {
+        method: "PUT",
+        headers: authHeaders,
+        body: JSON.stringify(notificationSettings),
+      });
+      const data = await res.json();
+      if (!res.ok) {
+        toast.error(data.error || data.message || "Bildirim ayarları kaydedilemedi");
+        return;
+      }
+      setNotificationSettings(data);
+      toast.success("Otomatik bildirim ayarları kaydedildi");
+    } catch {
+      toast.error("Bildirim ayarları kaydedilemedi");
+    } finally {
+      setNotificationSettingsSaving(false);
+    }
   };
 
   const archiveOrders = async () => {
@@ -933,7 +990,7 @@ const AdminPage: React.FC = () => {
                               ₺{u.stats?.totalSpent || 0}
                             </td>
                             <td className="text-center py-3 px-4">
-                              <div className="flex items-center justify-center gap-2">
+                              <div className="flex flex-wrap items-center justify-center gap-2">
                                 <button
                                   onClick={() =>
                                     setEditingUser({
@@ -1686,6 +1743,161 @@ const AdminPage: React.FC = () => {
                   {loading ? "Kaydediliyor..." : "Ayarları Kaydet"}
                 </button>
               </div>
+            </div>
+
+            {/* Automated notifications */}
+            <div className="bg-white dark:bg-zinc-800 rounded-2xl p-6 border border-slate-200 dark:border-zinc-700">
+              <div className="mb-6">
+                <h2 className="text-lg font-bold text-slate-800 dark:text-white">
+                  🔔 Otomatik Bildirimler
+                </h2>
+                <p className="mt-1 text-sm text-slate-500 dark:text-zinc-400">
+                  Zamanlamalar Europe/Istanbul saat dilimine göre çalışır.
+                </p>
+              </div>
+
+              <div className="grid gap-3 md:grid-cols-2">
+                {(
+                  [
+                    {
+                      key: "paymentReminderEnabled",
+                      title: "Ödeme hatırlatmaları",
+                      description: "Ödenmemiş aktif siparişlere düzenli uyarı gönderir.",
+                    },
+                    {
+                      key: "gameReminderEnabled",
+                      title: "Günlük lig daveti",
+                      description: "O gün oynamayan kullanıcıları Foody Quest'e çağırır.",
+                    },
+                    {
+                      key: "restaurantChangeEnabled",
+                      title: "Restoran değişikliği",
+                      description: "Aktif restoran gerçekten değiştiğinde herkese duyurur.",
+                    },
+                    {
+                      key: "orderCutoffEnabled",
+                      title: "Sipariş kapanış uyarısı",
+                      description: "Siparişi olmayanlara kapanış öncesi hatırlatma yapar.",
+                    },
+                    {
+                      key: "voteReminderEnabled",
+                      title: "Restoran oyu uyarısı",
+                      description: "Oy vermeyenleri kapanıştan önce bilgilendirir.",
+                    },
+                    {
+                      key: "paymentConfirmationEnabled",
+                      title: "Ödeme teşekkür bildirimi",
+                      description: "Ödenmedi durumundan ödendi durumuna geçince gönderir.",
+                    },
+                  ] as const
+                ).map((item) => {
+                  const enabled = notificationSettings[item.key];
+                  return (
+                    <div
+                      key={item.key}
+                      className="flex items-center justify-between gap-4 rounded-xl bg-slate-50 p-4 dark:bg-zinc-700/50"
+                    >
+                      <div>
+                        <p className="font-bold text-slate-800 dark:text-white">
+                          {item.title}
+                        </p>
+                        <p className="mt-1 text-xs text-slate-500 dark:text-zinc-400">
+                          {item.description}
+                        </p>
+                      </div>
+                      <button
+                        type="button"
+                        aria-pressed={enabled}
+                        onClick={() =>
+                          setNotificationSettings((current) => ({
+                            ...current,
+                            [item.key]: !current[item.key],
+                          }))
+                        }
+                        className={`shrink-0 rounded-xl px-4 py-2 text-sm font-bold transition-colors ${
+                          enabled
+                            ? "bg-indigo-600 text-white"
+                            : "bg-slate-300 text-slate-600 dark:bg-zinc-600 dark:text-zinc-300"
+                        }`}
+                      >
+                        {enabled ? "Açık" : "Kapalı"}
+                      </button>
+                    </div>
+                  );
+                })}
+              </div>
+
+              <div className="mt-6 grid gap-4 md:grid-cols-3">
+                <Input
+                  label="Ödeme aralığı (dakika)"
+                  type="number"
+                  min={1}
+                  max={1440}
+                  disabled={!notificationSettings.paymentReminderEnabled}
+                  value={notificationSettings.paymentReminderIntervalMinutes}
+                  onChange={(event) =>
+                    setNotificationSettings((current) => ({
+                      ...current,
+                      paymentReminderIntervalMinutes: Number(event.target.value),
+                    }))
+                  }
+                  hint="Varsayılan: 15 dakika, günün tamamında"
+                />
+                <Input
+                  label="Günlük oyun bildirimi"
+                  type="time"
+                  disabled={!notificationSettings.gameReminderEnabled}
+                  value={notificationSettings.gameReminderTime}
+                  onChange={(event) =>
+                    setNotificationSettings((current) => ({
+                      ...current,
+                      gameReminderTime: event.target.value,
+                    }))
+                  }
+                  hint="O gün henüz oyun oynamayanlara"
+                />
+                <Input
+                  label="Sipariş uyarısı (dakika önce)"
+                  type="number"
+                  min={1}
+                  max={240}
+                  disabled={!notificationSettings.orderCutoffEnabled}
+                  value={notificationSettings.orderCutoffMinutes}
+                  onChange={(event) =>
+                    setNotificationSettings((current) => ({
+                      ...current,
+                      orderCutoffMinutes: Number(event.target.value),
+                    }))
+                  }
+                  hint="Varsayılan: kapanıştan 15 dakika önce"
+                />
+                <Input
+                  label="Oy uyarısı (dakika önce)"
+                  type="number"
+                  min={1}
+                  max={240}
+                  disabled={!notificationSettings.voteReminderEnabled}
+                  value={notificationSettings.voteReminderMinutes}
+                  onChange={(event) =>
+                    setNotificationSettings((current) => ({
+                      ...current,
+                      voteReminderMinutes: Number(event.target.value),
+                    }))
+                  }
+                  hint="Varsayılan: kapanıştan 1 saat 30 dakika önce"
+                />
+              </div>
+
+              <button
+                type="button"
+                onClick={saveNotificationSettings}
+                disabled={notificationSettingsSaving}
+                className="mt-6 w-full rounded-xl bg-violet-600 py-4 font-bold text-white transition-colors hover:bg-violet-700 disabled:opacity-50"
+              >
+                {notificationSettingsSaving
+                  ? "Kaydediliyor..."
+                  : "Bildirim Ayarlarını Kaydet"}
+              </button>
             </div>
 
             {/* Archive */}

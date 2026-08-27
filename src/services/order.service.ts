@@ -11,6 +11,7 @@ import { settingsRepo } from "../repositories/settings.repo.js";
 import { isOrderingAllowed } from "../utils/orderingRules.js";
 import { publish } from "../realtime/sseHub.js";
 import { notificationService } from "./notification.service.js";
+import { notificationSettingsService } from "./notification-settings.service.js";
 
 function favoriteFingerprint(choices: OrderItem[]): string {
   const grouped = new Map<string, number>();
@@ -207,16 +208,32 @@ export const orderService = {
     if (requesterRole !== "admin" && requesterId !== targetUserId) {
       throw { status: 403, message: "Bu ödeme durumunu güncelleyemezsiniz" };
     }
+    const existingOrder = orderRepo.findByUserId(targetUserId);
+    if (!existingOrder) {
+      throw { status: 404, message: "Sipariş bulunamadı" };
+    }
+    const wasPaid = existingOrder.is_paid === 1;
     orderRepo.updatePaymentStatus(targetUserId, isPaid ? 1 : 0);
     const orders = orderRepo.getAll();
-    const targetOrder = orders.find((o) => o.userId === targetUserId);
     publish("paymentStatusUpdated", { orders, updatedUserId: targetUserId, isPaid });
-    if (requesterRole === "admin") {
+
+    const notificationSettings = notificationSettingsService.get();
+    if (!wasPaid && isPaid && notificationSettings.paymentConfirmationEnabled) {
       notificationService.createSystem({
-        title: isPaid ? "Ödemen alındı ✅" : "Ödeme hatırlatması 💳",
-        message: isPaid
-          ? "Sipariş ödemen admin tarafından tamamlandı olarak işaretlendi. Teşekkürler!"
-          : "Sipariş ödemen henüz bekliyor. Uygun olduğunda ödeme panelini kullanabilirsin.",
+        title: "Ödemen alındı ✅",
+        message: "Sipariş ödemen tamamlandı olarak işaretlendi. Teşekkürler!",
+        type: "payment",
+        targetUserId,
+      });
+    } else if (
+      wasPaid &&
+      !isPaid &&
+      requesterRole === "admin" &&
+      notificationSettings.paymentReminderEnabled
+    ) {
+      notificationService.createSystem({
+        title: "Ödeme hatırlatması 💳",
+        message: "Sipariş ödemen henüz bekliyor. Uygun olduğunda ödeme panelini kullanabilirsin.",
         type: "payment",
         targetUserId,
       });

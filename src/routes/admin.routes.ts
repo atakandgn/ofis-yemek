@@ -6,6 +6,7 @@ import { settingsController } from "../controllers/settings.controller.js";
 import { authMiddleware } from "../middlewares/auth.js";
 import { requireRole } from "../middlewares/requireRole.js";
 import { notificationController } from "../controllers/notification.controller.js";
+import { notificationSettingsController } from "../controllers/notification-settings.controller.js";
 
 const router = Router();
 
@@ -32,6 +33,16 @@ router.put(
 
 // Settings
 router.put("/settings", ...adminOnly, settingsController.updateSettings);
+router.get(
+  "/notification-settings",
+  ...adminOnly,
+  notificationSettingsController.get,
+);
+router.put(
+  "/notification-settings",
+  ...adminOnly,
+  notificationSettingsController.update,
+);
 
 // Orders
 router.post("/archive-orders", ...adminOnly, ordersController.archiveOrders);

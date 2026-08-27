@@ -1,5 +1,7 @@
 import { API_BASE_URL } from "../constants";
 import type {
+  AppNotification,
+  NotificationType,
   NotificationListResponse,
 } from "../types";
 
@@ -20,7 +22,7 @@ async function parseResponse<T>(response: Response): Promise<T> {
 
 export const notificationService = {
   async getMine(token: string): Promise<NotificationListResponse> {
-    const response = await fetch(`${API_BASE_URL}/notifications?limit=50`, {
+    const response = await fetch(`${API_BASE_URL}/notifications?limit=100`, {
       headers: authHeaders(token),
     });
     return parseResponse<NotificationListResponse>(response);
@@ -43,5 +45,22 @@ export const notificationService = {
       headers: authHeaders(token),
     });
     return parseResponse<{ unreadCount: number }>(response);
+  },
+
+  async sendAsAdmin(
+    token: string,
+    input: {
+      title: string;
+      message: string;
+      type: NotificationType;
+      targetUserId: number;
+    },
+  ): Promise<{ notification: AppNotification }> {
+    const response = await fetch(`${API_BASE_URL}/admin/notifications`, {
+      method: "POST",
+      headers: authHeaders(token),
+      body: JSON.stringify(input),
+    });
+    return parseResponse<{ notification: AppNotification }>(response);
   },
 };

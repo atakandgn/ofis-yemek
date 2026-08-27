@@ -1,6 +1,6 @@
-import React, { useCallback, useEffect, useState } from "react";
+import React, { useCallback, useEffect, useMemo, useState } from "react";
 import { createPortal } from "react-dom";
-import { Bell, CheckCheck, X } from "lucide-react";
+import { Bell, Check, CheckCheck, History, Inbox, X } from "lucide-react";
 import { useAuth } from "../context/AuthContext";
 import { notificationService } from "../services/notificationService";
 import type { AppNotification, NotificationType } from "../types";
@@ -9,13 +9,11 @@ interface NotificationCenterProps {
   refreshKey: number;
 }
 
+const DEFAULT_DOCUMENT_TITLE = "ETE Foody Office";
+
 const TYPE_STYLES: Record<
   NotificationType,
-  {
-    emoji: string;
-    icon: string;
-    unread: string;
-  }
+  { emoji: string; icon: string; unread: string }
 > = {
   info: {
     emoji: "💡",
@@ -23,35 +21,30 @@ const TYPE_STYLES: Record<
     unread:
       "border-sky-200 bg-sky-50/70 dark:border-sky-900 dark:bg-sky-950/30",
   },
-
   success: {
     emoji: "✅",
     icon: "bg-emerald-100 text-emerald-700 dark:bg-emerald-950 dark:text-emerald-300",
     unread:
       "border-emerald-200 bg-emerald-50/70 dark:border-emerald-900 dark:bg-emerald-950/30",
   },
-
   warning: {
     emoji: "⏰",
     icon: "bg-amber-100 text-amber-700 dark:bg-amber-950 dark:text-amber-300",
     unread:
       "border-amber-200 bg-amber-50/70 dark:border-amber-900 dark:bg-amber-950/30",
   },
-
   order: {
     emoji: "🍽️",
     icon: "bg-violet-100 text-violet-700 dark:bg-violet-950 dark:text-violet-300",
     unread:
       "border-violet-200 bg-violet-50/70 dark:border-violet-900 dark:bg-violet-950/30",
   },
-
   payment: {
     emoji: "💳",
     icon: "bg-rose-100 text-rose-700 dark:bg-rose-950 dark:text-rose-300",
     unread:
       "border-rose-200 bg-rose-50/70 dark:border-rose-900 dark:bg-rose-950/30",
   },
-
   result: {
     emoji: "🏆",
     icon: "bg-orange-100 text-orange-700 dark:bg-orange-950 dark:text-orange-300",
@@ -62,11 +55,7 @@ const TYPE_STYLES: Record<
 
 function formatDate(value: string): string {
   const date = new Date(value.endsWith("Z") ? value : `${value}Z`);
-
-  if (Number.isNaN(date.getTime())) {
-    return value;
-  }
-
+  if (Number.isNaN(date.getTime())) return value;
   return new Intl.DateTimeFormat("tr-TR", {
     day: "2-digit",
     month: "short",
@@ -75,32 +64,100 @@ function formatDate(value: string): string {
   }).format(date);
 }
 
+const NotificationCard: React.FC<{
+  notification: AppNotification;
+  onRead: (notification: AppNotification) => void;
+}> = ({ notification, onRead }) => {
+  const style = TYPE_STYLES[notification.type];
+  const content = (
+    <div className="flex items-start gap-3.5">
+      <span
+        className={`flex h-11 w-11 shrink-0 items-center justify-center rounded-2xl text-lg ${style.icon}`}
+        aria-hidden="true"
+      >
+        {style.emoji}
+      </span>
+
+      <span className="min-w-0 flex-1">
+        <span className="flex items-start justify-between gap-2">
+          <span className="text-sm font-black leading-snug text-slate-800 dark:text-white">
+            {notification.title}
+          </span>
+          {notification.isRead ? (
+            <span className="flex shrink-0 items-center gap-1 text-[9px] font-bold uppercase tracking-wide text-slate-400 dark:text-zinc-500">
+              <Check className="h-3 w-3" /> Okundu
+            </span>
+          ) : (
+            <span className="mt-0.5 shrink-0 rounded-full bg-violet-600 px-2 py-0.5 text-[9px] font-black uppercase tracking-wide text-white">
+              Yeni
+            </span>
+          )}
+        </span>
+
+        <span className="mt-1.5 block text-sm leading-relaxed text-slate-600 dark:text-zinc-300">
+          {notification.message}
+        </span>
+
+        <span className="mt-3 flex items-center justify-between gap-2">
+          <span className="text-[10px] font-bold uppercase tracking-wider text-slate-400 dark:text-zinc-500">
+            {formatDate(notification.createdAt)}
+          </span>
+          {!notification.isRead && (
+            <span className="flex items-center gap-1 text-[10px] font-black text-violet-600 dark:text-violet-400">
+              <Check className="h-3 w-3" /> Okundu işaretle
+            </span>
+          )}
+        </span>
+      </span>
+    </div>
+  );
+
+  if (notification.isRead) {
+    return (
+      <article className="rounded-2xl border border-slate-200/80 bg-white p-4 opacity-75 transition hover:opacity-100 dark:border-zinc-700/80 dark:bg-zinc-800/50">
+        {content}
+      </article>
+    );
+  }
+
+  return (
+    <button
+      type="button"
+      onClick={() => onRead(notification)}
+      aria-label={`${notification.title} bildirimini okundu işaretle`}
+      className={`w-full rounded-2xl border p-4 text-left shadow-sm transition hover:-translate-y-0.5 hover:shadow-md focus:outline-none focus:ring-4 focus:ring-violet-200 motion-reduce:transform-none dark:focus:ring-violet-900 ${style.unread}`}
+    >
+      {content}
+    </button>
+  );
+};
+
 const NotificationCenter: React.FC<NotificationCenterProps> = ({
   refreshKey,
 }) => {
   const { token } = useAuth();
-
   const [open, setOpen] = useState(false);
-
   const [notifications, setNotifications] = useState<AppNotification[]>([]);
-
   const [unreadCount, setUnreadCount] = useState(0);
-
   const [loading, setLoading] = useState(true);
+  const [activeView, setActiveView] = useState<"unread" | "history">(
+    "unread",
+  );
 
-  /**
-   * Kullanıcının bildirimlerini yükler.
-   */
+  const unreadNotifications = useMemo(
+    () => notifications.filter((notification) => !notification.isRead),
+    [notifications],
+  );
+  const historyNotifications = useMemo(
+    () => notifications.filter((notification) => notification.isRead),
+    [notifications],
+  );
+
   const loadNotifications = useCallback(async () => {
-    if (!token) {
-      return;
-    }
-
+    if (!token) return;
     try {
       const data = await notificationService.getMine(token);
-
       setNotifications(data.notifications);
-
       setUnreadCount(data.unreadCount);
     } catch (error) {
       console.error("Bildirimler yüklenemedi:", error);
@@ -109,399 +166,284 @@ const NotificationCenter: React.FC<NotificationCenterProps> = ({
     }
   }, [token]);
 
-  /**
-   * İlk açılışta veya refreshKey değiştiğinde
-   * bildirimleri tekrar yükle.
-   */
   useEffect(() => {
     loadNotifications();
   }, [loadNotifications, refreshKey]);
 
-  /**
-   * Bildirim merkezi açıkken Escape'e basılırsa kapat.
-   */
   useEffect(() => {
-    if (!open) {
+    if (unreadCount === 0) {
+      document.title = DEFAULT_DOCUMENT_TITLE;
       return;
     }
-
-    const closeOnEscape = (event: KeyboardEvent) => {
-      if (event.key === "Escape") {
-        setOpen(false);
-      }
-    };
-
-    window.addEventListener("keydown", closeOnEscape);
-
+    const titles = [
+      `🔔 ${unreadCount} yeni bildirimin var!`,
+      "🧾 BORÇ VAR BORÇ!",
+      `📬 ${unreadCount} yeni bildirimin var!`,
+      "🙈 GÖRMEZDEN GELME!",
+      "⏳ HESAP SENİ BEKLİYOR!",
+      "👉 EVET SEN! BİLDİRİMİN VAR!",
+    ];
+    let titleIndex = 0;
+    document.title = titles[titleIndex];
+    const interval = window.setInterval(() => {
+      titleIndex = (titleIndex + 1) % titles.length;
+      document.title = titles[titleIndex];
+    }, 1200);
     return () => {
+      window.clearInterval(interval);
+      document.title = DEFAULT_DOCUMENT_TITLE;
+    };
+  }, [unreadCount]);
+
+  useEffect(() => {
+    if (!open) return;
+    const previousOverflow = document.body.style.overflow;
+    const closeOnEscape = (event: KeyboardEvent) => {
+      if (event.key === "Escape") setOpen(false);
+    };
+    document.body.style.overflow = "hidden";
+    window.addEventListener("keydown", closeOnEscape);
+    return () => {
+      document.body.style.overflow = previousOverflow;
       window.removeEventListener("keydown", closeOnEscape);
     };
   }, [open]);
 
-  /**
-   * Bildirim merkezi açıkken body'nin scroll olmasını engeller.
-   */
-  useEffect(() => {
-    if (!open) {
-      return;
-    }
-
-    const previousOverflow = document.body.style.overflow;
-
-    document.body.style.overflow = "hidden";
-
-    return () => {
-      document.body.style.overflow = previousOverflow;
-    };
-  }, [open]);
-
-  /**
-   * Tek bir bildirimi okundu olarak işaretler.
-   */
   const markRead = async (notification: AppNotification) => {
-    if (!token || notification.isRead) {
-      return;
-    }
-
-    /*
-     * API isteğini beklemeden UI üzerinde
-     * bildirimi okundu olarak göster.
-     */
+    if (!token || notification.isRead) return;
     setNotifications((current) =>
       current.map((item) =>
-        item.id === notification.id
-          ? {
-              ...item,
-              isRead: true,
-            }
-          : item,
+        item.id === notification.id ? { ...item, isRead: true } : item,
       ),
     );
-
     setUnreadCount((current) => Math.max(0, current - 1));
-
     try {
-      const data = await notificationService.markRead(
-        token,
-        notification.id,
-      );
-
+      const data = await notificationService.markRead(token, notification.id);
       setUnreadCount(data.unreadCount);
     } catch {
-      /*
-       * API isteği başarısız olursa
-       * server'daki gerçek veriyi tekrar yükle.
-       */
       loadNotifications();
     }
   };
 
-  /**
-   * Bütün bildirimleri okundu olarak işaretler.
-   */
   const markAllRead = async () => {
-    if (!token || unreadCount === 0) {
-      return;
-    }
-
-    /*
-     * Önce UI'ı optimistic olarak güncelle.
-     */
+    if (!token || unreadCount === 0) return;
     setNotifications((current) =>
-      current.map((notification) => ({
-        ...notification,
-        isRead: true,
-      })),
+      current.map((notification) => ({ ...notification, isRead: true })),
     );
-
     setUnreadCount(0);
-
+    setActiveView("history");
     try {
       await notificationService.markAllRead(token);
     } catch {
-      /*
-       * İşlem başarısızsa server verisini
-       * tekrar getir.
-       */
       loadNotifications();
     }
   };
 
-  /**
-   * Notification paneli.
-   *
-   * createPortal sayesinde bu element
-   * NotificationCenter'ın bulunduğu parent içerisinde değil,
-   * doğrudan document.body altında oluşturulur.
-   *
-   * Böylece:
-   *
-   * overflow-hidden
-   * transform
-   * filter
-   * backdrop-filter
-   * z-index
-   *
-   * gibi parent kaynaklı kırpılma problemlerinden etkilenmez.
-   */
+  const togglePanel = () => {
+    if (open) {
+      setOpen(false);
+      return;
+    }
+    setActiveView(unreadCount > 0 ? "unread" : "history");
+    setOpen(true);
+  };
+
   const notificationPanel =
     open && typeof document !== "undefined"
       ? createPortal(
           <div className="fixed inset-0 z-[99999]">
-            {/* BACKDROP */}
             <button
               type="button"
               aria-label="Bildirim merkezini kapat"
               onClick={() => setOpen(false)}
-              className="absolute inset-0 bg-slate-950/35 backdrop-blur-[2px]"
+              className="absolute inset-0 bg-slate-950/45 backdrop-blur-[3px]"
             />
 
-            {/* NOTIFICATION PANEL */}
             <section
               role="dialog"
               aria-modal="true"
               aria-labelledby="notification-center-title"
-              className="
-                absolute
-                bottom-0
-                right-0
-                top-0
-
-                flex
-                w-full
-                max-w-md
-                flex-col
-
-                overflow-hidden
-
-                border-l
-                border-slate-200
-                bg-white
-
-                shadow-2xl
-
-                dark:border-zinc-700
-                dark:bg-zinc-900
-
-                sm:bottom-4
-                sm:right-4
-                sm:top-4
-                sm:rounded-3xl
-                sm:border
-              "
+              className="absolute inset-y-0 right-0 flex w-full max-w-md flex-col overflow-hidden border-l border-slate-200 bg-slate-50 shadow-2xl dark:border-zinc-700 dark:bg-zinc-950 sm:bottom-4 sm:right-4 sm:top-4 sm:rounded-3xl sm:border"
             >
-              {/* HEADER */}
-              <div
-                className="
-                  shrink-0
-                  border-b
-                  border-slate-200
-                  bg-gradient-to-r
-                  from-violet-600
-                  to-indigo-700
-                  p-5
-                  text-white
-                  dark:border-zinc-700
-                  sm:rounded-t-3xl
-                "
-              >
-                <div className="flex items-start justify-between gap-3">
+              <header className="relative shrink-0 overflow-hidden bg-gradient-to-br from-violet-600 via-indigo-700 to-slate-900 p-5 text-white sm:rounded-t-3xl">
+                <span className="pointer-events-none absolute -right-12 -top-14 h-40 w-40 rounded-full bg-fuchsia-400/20 blur-2xl" />
+                <span className="pointer-events-none absolute -bottom-16 left-10 h-32 w-32 rounded-full bg-sky-400/15 blur-2xl" />
+                <div className="relative flex items-start justify-between gap-3">
                   <div>
-                    <p className="text-[10px] font-black uppercase tracking-[0.2em] text-violet-200">
+                    <p className="text-[10px] font-black uppercase tracking-[0.22em] text-violet-200">
                       Foody Office
                     </p>
-
                     <h2
                       id="notification-center-title"
                       className="mt-1 text-xl font-black"
                     >
                       Bildirim Merkezi
                     </h2>
-
                     <p className="mt-1 text-xs text-violet-100">
                       {unreadCount > 0
-                        ? `${unreadCount} okunmamış bildirimin var`
-                        : "Her şeyi yakaladın!"}
+                        ? `${unreadCount} bildirimin ilgini bekliyor`
+                        : "Tüm bildirimleri yakaladın"}
                     </p>
                   </div>
-
-                  {/* CLOSE */}
                   <button
                     type="button"
                     onClick={() => setOpen(false)}
-                    className="
-                      flex
-                      h-10
-                      w-10
-                      shrink-0
-                      items-center
-                      justify-center
-                      rounded-xl
-                      bg-white/15
-                      transition
-                      hover:bg-white/25
-                      focus:outline-none
-                      focus:ring-2
-                      focus:ring-white
-                    "
                     aria-label="Kapat"
+                    className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-white/15 transition hover:bg-white/25 focus:outline-none focus:ring-2 focus:ring-white"
                   >
                     <X className="h-5 w-5" />
                   </button>
                 </div>
+              </header>
 
-                {/* MARK ALL AS READ */}
-                {unreadCount > 0 && (
+              <nav
+                aria-label="Bildirim bölümleri"
+                className="shrink-0 border-b border-slate-200 bg-white p-3 dark:border-zinc-800 dark:bg-zinc-900"
+              >
+                <div className="grid grid-cols-2 gap-2 rounded-2xl bg-slate-100 p-1.5 dark:bg-zinc-800">
                   <button
                     type="button"
-                    onClick={markAllRead}
-                    className="
-                      mt-4
-                      flex
-                      items-center
-                      gap-2
-                      rounded-xl
-                      bg-white/15
-                      px-3
-                      py-2
-                      text-xs
-                      font-bold
-                      transition
-                      hover:bg-white/25
-                      focus:outline-none
-                      focus:ring-2
-                      focus:ring-white
-                    "
+                    onClick={() => setActiveView("unread")}
+                    aria-pressed={activeView === "unread"}
+                    className={`flex items-center justify-center gap-2 rounded-xl px-3 py-2.5 text-xs font-black transition ${
+                      activeView === "unread"
+                        ? "bg-white text-violet-700 shadow-sm dark:bg-zinc-700 dark:text-violet-300"
+                        : "text-slate-500 hover:text-slate-700 dark:text-zinc-400 dark:hover:text-zinc-200"
+                    }`}
                   >
-                    <CheckCheck className="h-4 w-4" />
-
-                    Tümünü okundu işaretle
-                  </button>
-                )}
-              </div>
-
-              {/* NOTIFICATION LIST */}
-              <div
-                className="
-                  min-h-0
-                  flex-1
-                  space-y-3
-                  overflow-y-auto
-                  overscroll-contain
-                  p-4
-                "
-              >
-                {loading ? (
-                  /*
-                   * LOADING
-                   */
-                  <div className="py-16 text-center text-sm font-medium text-slate-400">
-                    Bildirimler yükleniyor...
-                  </div>
-                ) : notifications.length === 0 ? (
-                  /*
-                   * EMPTY STATE
-                   */
-                  <div className="flex h-full min-h-64 flex-col items-center justify-center text-center">
+                    <Inbox className="h-4 w-4" />
+                    Okunmamış
                     <span
-                      className="text-5xl"
-                      aria-hidden="true"
+                      className={`flex min-w-5 items-center justify-center rounded-full px-1.5 py-0.5 text-[9px] ${
+                        unreadCount > 0
+                          ? "bg-rose-500 text-white"
+                          : "bg-slate-200 text-slate-500 dark:bg-zinc-600 dark:text-zinc-300"
+                      }`}
                     >
-                      🔕
+                      {unreadCount > 99 ? "99+" : unreadCount}
                     </span>
+                  </button>
 
-                    <p className="mt-4 font-black text-slate-700 dark:text-zinc-200">
-                      Henüz bildirim yok
-                    </p>
+                  <button
+                    type="button"
+                    onClick={() => setActiveView("history")}
+                    aria-pressed={activeView === "history"}
+                    className={`flex items-center justify-center gap-2 rounded-xl px-3 py-2.5 text-xs font-black transition ${
+                      activeView === "history"
+                        ? "bg-white text-violet-700 shadow-sm dark:bg-zinc-700 dark:text-violet-300"
+                        : "text-slate-500 hover:text-slate-700 dark:text-zinc-400 dark:hover:text-zinc-200"
+                    }`}
+                  >
+                    <History className="h-4 w-4" />
+                    Geçmiş
+                    <span className="flex min-w-5 items-center justify-center rounded-full bg-slate-200 px-1.5 py-0.5 text-[9px] text-slate-500 dark:bg-zinc-600 dark:text-zinc-300">
+                      {historyNotifications.length}
+                    </span>
+                  </button>
+                </div>
+              </nav>
 
-                    <p className="mt-1 max-w-xs text-xs text-slate-400">
-                      Sipariş, ödeme ve restoran duyuruları burada
-                      görünecek.
-                    </p>
+              <div className="min-h-0 flex-1 overflow-y-auto overscroll-contain">
+                {loading ? (
+                  <div className="space-y-3 p-4" aria-label="Bildirimler yükleniyor">
+                    {[0, 1, 2].map((item) => (
+                      <div
+                        key={item}
+                        className="h-28 animate-pulse rounded-2xl border border-slate-200 bg-white dark:border-zinc-800 dark:bg-zinc-900"
+                      />
+                    ))}
+                  </div>
+                ) : activeView === "unread" ? (
+                  <div className="p-4">
+                    <div className="mb-3 flex items-center justify-between gap-3 px-1">
+                      <div>
+                        <h3 className="text-sm font-black text-slate-800 dark:text-white">
+                          Okunmamış Bildirimler
+                        </h3>
+                        <p className="mt-0.5 text-[10px] text-slate-400 dark:text-zinc-500">
+                          Görüntülemek için bildirime dokun
+                        </p>
+                      </div>
+                      {unreadCount > 0 && (
+                        <button
+                          type="button"
+                          onClick={markAllRead}
+                          className="flex items-center gap-1.5 rounded-xl bg-violet-100 px-3 py-2 text-[10px] font-black text-violet-700 transition hover:bg-violet-200 dark:bg-violet-900/30 dark:text-violet-300 dark:hover:bg-violet-900/50"
+                        >
+                          <CheckCheck className="h-3.5 w-3.5" />
+                          Tümünü okundu yap
+                        </button>
+                      )}
+                    </div>
+
+                    {unreadNotifications.length > 0 ? (
+                      <div className="space-y-3">
+                        {unreadNotifications.map((notification) => (
+                          <NotificationCard
+                            key={notification.id}
+                            notification={notification}
+                            onRead={markRead}
+                          />
+                        ))}
+                      </div>
+                    ) : (
+                      <div className="flex min-h-72 flex-col items-center justify-center rounded-3xl border border-dashed border-emerald-200 bg-emerald-50/60 px-6 text-center dark:border-emerald-900/60 dark:bg-emerald-950/20">
+                        <span className="flex h-16 w-16 items-center justify-center rounded-3xl bg-emerald-100 text-3xl shadow-sm dark:bg-emerald-900/40">
+                          🎉
+                        </span>
+                        <p className="mt-4 font-black text-slate-800 dark:text-white">
+                          Yeni bildirimin yok
+                        </p>
+                        <p className="mt-1 max-w-xs text-xs leading-relaxed text-slate-500 dark:text-zinc-400">
+                          Her şeyi gördün. Eski bildirimlerine geçmiş bölümünden ulaşabilirsin.
+                        </p>
+                        {historyNotifications.length > 0 && (
+                          <button
+                            type="button"
+                            onClick={() => setActiveView("history")}
+                            className="mt-4 rounded-xl bg-white px-4 py-2 text-xs font-black text-emerald-700 shadow-sm transition hover:shadow-md dark:bg-zinc-800 dark:text-emerald-300"
+                          >
+                            Geçmişe git
+                          </button>
+                        )}
+                      </div>
+                    )}
                   </div>
                 ) : (
-                  /*
-                   * NOTIFICATIONS
-                   */
-                  notifications.map((notification) => {
-                    const style = TYPE_STYLES[notification.type];
+                  <div className="p-4">
+                    <div className="mb-3 px-1">
+                      <h3 className="text-sm font-black text-slate-800 dark:text-white">
+                        Geçmiş Bildirimler
+                      </h3>
+                      <p className="mt-0.5 text-[10px] text-slate-400 dark:text-zinc-500">
+                        Daha önce okuduğun bildirimler
+                      </p>
+                    </div>
 
-                    return (
-                      <button
-                        type="button"
-                        key={notification.id}
-                        onClick={() => markRead(notification)}
-                        className={`
-                          w-full
-                          rounded-2xl
-                          border
-                          p-4
-                          text-left
-                          transition
-
-                          hover:-translate-y-0.5
-                          hover:shadow-md
-
-                          focus:outline-none
-                          focus:ring-4
-                          focus:ring-violet-200
-
-                          motion-reduce:transform-none
-
-                          dark:focus:ring-violet-900
-
-                          ${
-                            notification.isRead
-                              ? "border-slate-200 bg-white dark:border-zinc-700 dark:bg-zinc-800/60"
-                              : style.unread
-                          }
-                        `}
-                      >
-                        <div className="flex items-start gap-3">
-                          {/* ICON */}
-                          <span
-                            className={`
-                              flex
-                              h-10
-                              w-10
-                              shrink-0
-                              items-center
-                              justify-center
-                              rounded-xl
-                              text-lg
-                              ${style.icon}
-                            `}
-                          >
-                            {style.emoji}
-                          </span>
-
-                          {/* CONTENT */}
-                          <span className="min-w-0 flex-1">
-                            <span className="flex items-start justify-between gap-2">
-                              <span className="font-black text-slate-800 dark:text-white">
-                                {notification.title}
-                              </span>
-
-                              {/* UNREAD DOT */}
-                              {!notification.isRead && (
-                                <span className="mt-1 h-2.5 w-2.5 shrink-0 rounded-full bg-violet-500" />
-                              )}
-                            </span>
-
-                            {/* MESSAGE */}
-                            <span className="mt-1 block text-sm leading-relaxed text-slate-600 dark:text-zinc-300">
-                              {notification.message}
-                            </span>
-
-                            {/* DATE */}
-                            <span className="mt-2 block text-[10px] font-bold uppercase tracking-wider text-slate-400">
-                              {formatDate(notification.createdAt)}
-                            </span>
-                          </span>
-                        </div>
-                      </button>
-                    );
-                  })
+                    {historyNotifications.length > 0 ? (
+                      <div className="space-y-3">
+                        {historyNotifications.map((notification) => (
+                          <NotificationCard
+                            key={notification.id}
+                            notification={notification}
+                            onRead={markRead}
+                          />
+                        ))}
+                      </div>
+                    ) : (
+                      <div className="flex min-h-72 flex-col items-center justify-center rounded-3xl border border-dashed border-slate-200 bg-white/70 px-6 text-center dark:border-zinc-800 dark:bg-zinc-900/60">
+                        <span className="flex h-16 w-16 items-center justify-center rounded-3xl bg-slate-100 text-3xl dark:bg-zinc-800">
+                          🗂️
+                        </span>
+                        <p className="mt-4 font-black text-slate-800 dark:text-white">
+                          Geçmiş henüz boş
+                        </p>
+                        <p className="mt-1 max-w-xs text-xs text-slate-500 dark:text-zinc-400">
+                          Okuduğun bildirimler burada arşivlenecek.
+                        </p>
+                      </div>
+                    )}
+                  </div>
                 )}
               </div>
             </section>
@@ -512,126 +454,37 @@ const NotificationCenter: React.FC<NotificationCenterProps> = ({
 
   return (
     <>
-      {/* NOTIFICATION BUTTON */}
       <div className="group relative h-11 w-11 shrink-0">
-        {/* BUTTON GLOW */}
         <span
           aria-hidden="true"
-          className={`
-            pointer-events-none
-            absolute
-            -inset-1
-            rounded-[1.1rem]
-            bg-gradient-to-br
-            from-fuchsia-400
-            via-violet-500
-            to-indigo-600
-            blur-md
-            transition
-            duration-300
-
-            ${
-              unreadCount > 0
-                ? "animate-pulse opacity-55"
-                : "opacity-20"
-            }
-          `}
+          className={`pointer-events-none absolute -inset-1 rounded-[1.1rem] bg-gradient-to-br from-fuchsia-400 via-violet-500 to-indigo-600 blur-md transition duration-300 ${
+            unreadCount > 0 ? "animate-pulse opacity-55" : "opacity-20"
+          }`}
         />
-
-        {/* BELL BUTTON */}
         <button
           type="button"
-          onClick={() => setOpen((current) => !current)}
+          onClick={togglePanel}
           aria-label={`Bildirimleri aç${
-            unreadCount > 0
-              ? `, ${unreadCount} okunmamış bildirim`
-              : ""
+            unreadCount > 0 ? `, ${unreadCount} okunmamış bildirim` : ""
           }`}
           aria-expanded={open}
-          className="
-            relative
-            flex
-            h-11
-            w-11
-            items-center
-            justify-center
-            rounded-2xl
-            border
-            border-white/30
-
-            bg-gradient-to-br
-            from-fuchsia-500
-            via-violet-600
-            to-indigo-700
-
-            text-white
-
-            shadow-lg
-            shadow-violet-500/30
-
-            transition
-
-            hover:-translate-y-1
-            hover:scale-105
-
-            focus:outline-none
-            focus:ring-4
-            focus:ring-violet-300
-
-            active:translate-y-0
-            active:scale-95
-
-            motion-reduce:transform-none
-
-            dark:focus:ring-violet-900
-          "
           title="Bildirim Merkezi"
+          className="relative flex h-11 w-11 items-center justify-center rounded-2xl border border-white/30 bg-gradient-to-br from-fuchsia-500 via-violet-600 to-indigo-700 text-white shadow-lg shadow-violet-500/30 transition hover:-translate-y-1 hover:scale-105 focus:outline-none focus:ring-4 focus:ring-violet-300 active:translate-y-0 active:scale-95 motion-reduce:transform-none dark:focus:ring-violet-900"
         >
           <Bell
-            className={`
-              h-5
-              w-5
-
-              ${
-                unreadCount > 0
-                  ? "animate-[chatBounce_1.4s_ease-in-out_2]"
-                  : ""
-              }
-            `}
+            className={`h-5 w-5 ${
+              unreadCount > 0
+                ? "animate-[chatBounce_1.4s_ease-in-out_2]"
+                : ""
+            }`}
           />
-
-          {/* UNREAD COUNT */}
           {unreadCount > 0 && (
-            <span
-              className="
-                absolute
-                -right-2
-                -top-2
-                flex
-                h-5
-                min-w-5
-                items-center
-                justify-center
-                rounded-full
-                border-2
-                border-white
-                bg-rose-500
-                px-1
-                text-[10px]
-                font-black
-                text-white
-                shadow
-
-                dark:border-zinc-900
-              "
-            >
+            <span className="absolute -right-2 -top-2 flex h-5 min-w-5 items-center justify-center rounded-full border-2 border-white bg-rose-500 px-1 text-[10px] font-black text-white shadow dark:border-zinc-900">
               {unreadCount > 99 ? "99+" : unreadCount}
             </span>
           )}
         </button>
       </div>
-
-      {/* PORTAL */}
       {notificationPanel}
     </>
   );

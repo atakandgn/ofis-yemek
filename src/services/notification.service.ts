@@ -125,4 +125,19 @@ export const notificationService = {
       null,
     );
   },
+
+  createAutomated(input: {
+    title: string;
+    message: string;
+    type: NotificationType;
+    targetUserId: number;
+    automationKey: string;
+  }) {
+    const row = notificationRepo.createAutomated(input);
+    if (!row) return null;
+
+    const notification = formatNotification(row);
+    publishToUser(input.targetUserId, "notificationCreated", { notification });
+    return notification;
+  },
 };

@@ -19,6 +19,7 @@ interface OrderListProps {
   currentUser?: string;
   isAdmin?: boolean;
   orderingAllowed?: boolean;
+  onNotifyUser?: (order: Order) => void;
 }
 
 interface PaymentControlProps {
@@ -118,6 +119,39 @@ const getInitials = (name: string) =>
     .join("")
     .toLocaleUpperCase("tr-TR");
 
+const UserAvatar: React.FC<{
+  order: Order;
+  isCurrentUser: boolean;
+  isAdmin: boolean;
+  size: "mobile" | "desktop";
+  onNotifyUser?: (order: Order) => void;
+}> = ({ order, isCurrentUser, isAdmin, size, onNotifyUser }) => {
+  const sizeClass =
+    size === "mobile"
+      ? "h-10 w-10 rounded-2xl text-sm"
+      : "h-9 w-9 rounded-xl text-xs";
+  const colorClass = isCurrentUser
+    ? "bg-indigo-600 text-white shadow-md shadow-indigo-200 dark:shadow-none"
+    : "bg-slate-100 text-slate-600 dark:bg-zinc-800 dark:text-zinc-300";
+  const className = `flex shrink-0 items-center justify-center font-black ${sizeClass} ${colorClass}`;
+
+  if (!isAdmin || !onNotifyUser) {
+    return <div className={className}>{getInitials(order.name)}</div>;
+  }
+
+  return (
+    <button
+      type="button"
+      onClick={() => onNotifyUser(order)}
+      className={`${className} cursor-pointer transition hover:-translate-y-0.5 hover:ring-4 hover:ring-violet-200 focus:outline-none focus:ring-4 focus:ring-violet-300 dark:hover:ring-violet-900/50 dark:focus:ring-violet-900`}
+      title={`${order.name} kullanıcısına bildirim gönder`}
+      aria-label={`${order.name} kullanıcısına bildirim gönder`}
+    >
+      {getInitials(order.name)}
+    </button>
+  );
+};
+
 const formatOrderTime = (dateValue: string) => {
   const date = new Date(dateValue);
   if (Number.isNaN(date.getTime())) return "";
@@ -135,6 +169,7 @@ const OrderList: React.FC<OrderListProps> = ({
   currentUser,
   isAdmin = false,
   orderingAllowed = true,
+  onNotifyUser,
 }) => {
   const menuPriceByName = useMemo(
     () => new Map(menu.map((item) => [item.name, item.price])),
@@ -203,9 +238,13 @@ const OrderList: React.FC<OrderListProps> = ({
               )}
 
               <div className="flex items-start gap-3">
-                <div className={`flex h-10 w-10 shrink-0 items-center justify-center rounded-2xl text-sm font-black ${isCurrentUser ? "bg-indigo-600 text-white shadow-md shadow-indigo-200 dark:shadow-none" : "bg-slate-100 text-slate-600 dark:bg-zinc-800 dark:text-zinc-300"}`}>
-                  {getInitials(order.name)}
-                </div>
+                <UserAvatar
+                  order={order}
+                  isCurrentUser={isCurrentUser}
+                  isAdmin={isAdmin}
+                  size="mobile"
+                  onNotifyUser={onNotifyUser}
+                />
                 <div className="min-w-0 flex-1">
                   <div className="flex items-center gap-2">
                     <h3 className="truncate text-sm font-extrabold text-slate-800 dark:text-zinc-100">
@@ -310,9 +349,13 @@ const OrderList: React.FC<OrderListProps> = ({
                       <span className="absolute inset-y-3 left-0 w-1 rounded-r-full bg-indigo-500" />
                     )}
                     <div className="flex items-center gap-2.5">
-                      <div className={`flex h-9 w-9 shrink-0 items-center justify-center rounded-xl text-xs font-black ${isCurrentUser ? "bg-indigo-600 text-white" : "bg-slate-100 text-slate-600 dark:bg-zinc-800 dark:text-zinc-300"}`}>
-                        {getInitials(order.name)}
-                      </div>
+                      <UserAvatar
+                        order={order}
+                        isCurrentUser={isCurrentUser}
+                        isAdmin={isAdmin}
+                        size="desktop"
+                        onNotifyUser={onNotifyUser}
+                      />
                       <div className="min-w-0">
                         <div className="flex items-center gap-1.5">
                           <span className="block max-w-[110px] truncate text-sm font-extrabold text-slate-800 dark:text-zinc-100" title={order.name}>

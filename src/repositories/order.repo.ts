@@ -111,4 +111,28 @@ export const orderRepo = {
   updatePaymentStatus(userId: number, isPaid: number): void {
     db.prepare("UPDATE orders SET is_paid = ? WHERE user_id = ?").run(isPaid, userId);
   },
+
+  getUnpaidApproved(): Array<{
+    orderId: number;
+    userId: number;
+    username: string;
+    totalPrice: number;
+  }> {
+    return db
+      .prepare(
+        `SELECT o.id AS orderId,
+                o.user_id AS userId,
+                u.username,
+                o.total_price AS totalPrice
+         FROM orders o
+         JOIN users u ON u.id = o.user_id
+         WHERE o.is_paid = 0 AND u.approved = 1`,
+      )
+      .all() as Array<{
+      orderId: number;
+      userId: number;
+      username: string;
+      totalPrice: number;
+    }>;
+  },
 };

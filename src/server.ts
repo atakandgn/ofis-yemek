@@ -2,9 +2,11 @@ import os from "os";
 import app from "./app.js";
 import { PORT, DB_PATH } from "./config/env.js";
 import { initializeDatabase } from "./db/index.js";
+import { startNotificationScheduler } from "./services/notification-scheduler.service.js";
 
 // ── Boot ─────────────────────────────────────────────────────────────────────
 initializeDatabase();
+startNotificationScheduler();
 
 app.listen(PORT, "0.0.0.0", () => {
   // Resolve LAN IP

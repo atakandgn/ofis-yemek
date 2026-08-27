@@ -15,6 +15,7 @@ export interface NotificationRow {
   type: NotificationType;
   target_user_id: number | null;
   created_by_user_id: number | null;
+  automation_key?: string | null;
   created_at: string;
   is_read?: number;
 }
@@ -41,6 +42,33 @@ export const notificationRepo = {
         input.createdByUserId,
       );
 
+    return db
+      .prepare("SELECT * FROM notifications WHERE id = ?")
+      .get(result.lastInsertRowid) as NotificationRow;
+  },
+
+  createAutomated(input: {
+    title: string;
+    message: string;
+    type: NotificationType;
+    targetUserId: number;
+    automationKey: string;
+  }): NotificationRow | null {
+    const result = db
+      .prepare(
+        `INSERT OR IGNORE INTO notifications
+          (title, message, type, target_user_id, created_by_user_id, automation_key)
+         VALUES (?, ?, ?, ?, NULL, ?)`,
+      )
+      .run(
+        input.title,
+        input.message,
+        input.type,
+        input.targetUserId,
+        input.automationKey,
+      );
+
+    if (result.changes === 0) return null;
     return db
       .prepare("SELECT * FROM notifications WHERE id = ?")
       .get(result.lastInsertRowid) as NotificationRow;
