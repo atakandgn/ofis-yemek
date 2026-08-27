@@ -176,6 +176,7 @@ export const gameSeasonService = {
     });
     return {
       overallRank: entry?.rank ?? null,
+      hasPlayedToday: todayRows.length > 0,
       seasonScore: entry?.totalScore ?? 0,
       todayScore: todayRows.reduce((sum, row) => sum + row.best_league_score, 0),
       activeDays: new Set(rows.map((row) => row.score_date)).size,

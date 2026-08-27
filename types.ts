@@ -144,6 +144,7 @@ export interface GameLeaderboardResponse {
   games: Record<MiniGameId, GameLeaderboardEntry[]>;
   currentUser: {
     overallRank: number | null;
+    hasPlayedToday: boolean;
     seasonScore: number;
     todayScore: number;
     activeDays: number;

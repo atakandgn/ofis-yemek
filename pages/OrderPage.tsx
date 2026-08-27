@@ -4,6 +4,7 @@ import confetti from "canvas-confetti";
 import { toast } from "react-toastify";
 import { Order, OrderState, OrderItem } from "../types";
 import { orderService } from "../services/orderService";
+import { gameScoreService } from "../services/gameScoreService";
 import { useAuth } from "../context/AuthContext";
 import OrderForm from "../components/OrderForm";
 import Summary from "../components/Summary";
@@ -116,6 +117,9 @@ const OrderPage: React.FC = () => {
   const [orderingMessage, setOrderingMessage] = useState("");
   const [bossBattleOpen, setBossBattleOpen] = useState(false);
   const [bossBattleAutoHandled, setBossBattleAutoHandled] = useState(false);
+  const [dailyGameStatus, setDailyGameStatus] = useState<
+    "idle" | "loading" | "played" | "not-played" | "unavailable"
+  >("idle");
 
   const ORDER_INFO_MESSAGES = [
     // "Lütfen herkes sadece kendi seçimini yapsın.",
@@ -476,6 +480,33 @@ const OrderPage: React.FC = () => {
   }, [state.settings?.bossBattleEnabled]);
 
   useEffect(() => {
+    if (!state.settings?.bossBattleEnabled || !token) {
+      setDailyGameStatus("idle");
+      return;
+    }
+
+    let cancelled = false;
+    setDailyGameStatus("loading");
+    gameScoreService
+      .getLeaderboard()
+      .then((leaderboard) => {
+        if (!cancelled) {
+          setDailyGameStatus(
+            leaderboard.currentUser.hasPlayedToday ? "played" : "not-played",
+          );
+        }
+      })
+      .catch((error) => {
+        console.error("Günlük oyun durumu kontrol edilemedi:", error);
+        if (!cancelled) setDailyGameStatus("unavailable");
+      });
+
+    return () => {
+      cancelled = true;
+    };
+  }, [state.settings?.bossBattleEnabled, token]);
+
+  useEffect(() => {
     const bossBattleEnabled = state.settings?.bossBattleEnabled;
     if (bossBattleEnabled === undefined) return;
 
@@ -485,11 +516,27 @@ const OrderPage: React.FC = () => {
       return;
     }
 
-    if (!bossBattleAutoHandled) {
+    if (
+      dailyGameStatus === "idle" ||
+      dailyGameStatus === "loading" ||
+      bossBattleAutoHandled
+    ) {
+      return;
+    }
+
+    if (dailyGameStatus === "not-played") {
       setBossBattleOpen(true);
+    } else {
+      setBossBattleOpen(false);
+    }
+    if (!bossBattleAutoHandled) {
       setBossBattleAutoHandled(true);
     }
-  }, [bossBattleAutoHandled, state.settings?.bossBattleEnabled]);
+  }, [
+    bossBattleAutoHandled,
+    dailyGameStatus,
+    state.settings?.bossBattleEnabled,
+  ]);
 
   const showBossBattle = Boolean(
     bossBattleOpen &&
