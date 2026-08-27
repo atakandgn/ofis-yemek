@@ -12,6 +12,14 @@ const router = Router();
 
 const adminOnly = [authMiddleware, requireRole("admin")];
 
+// Dashboard and reports
+router.get("/dashboard", ...adminOnly, adminController.getDashboard);
+router.get(
+  "/reports/orders.csv",
+  ...adminOnly,
+  adminController.downloadOrdersCsv,
+);
+
 // User management
 router.get("/pending-users", ...adminOnly, adminController.getPendingUsers);
 router.get("/users", ...adminOnly, adminController.getAllUsers);

@@ -1,5 +1,5 @@
 import React, { useState, useEffect } from "react";
-import { useNavigate } from "react-router-dom";
+import { useNavigate, useSearchParams } from "react-router-dom";
 import { useAuth } from "../context/AuthContext";
 import { toast } from "react-toastify";
 import {
@@ -12,6 +12,10 @@ import PopConfirm from "../components/PopConfirm";
 import TimeRangePicker from "../components/TimeRangePicker";
 import { Input, Select } from "../components/ui/FormElements";
 import { API_BASE_URL } from "../constants";
+import AdminShell, { type AdminSection } from "../components/admin/AdminShell";
+import AdminOverview from "../components/admin/AdminOverview";
+import AdminReports from "../components/admin/AdminReports";
+import AdminNotifications from "../components/admin/AdminNotifications";
 import {
   ArrowLeft,
   DeleteIcon,
@@ -115,10 +119,30 @@ const NOTIFICATION_TEMPLATES: NotificationTemplate[] = [
 const AdminPage: React.FC = () => {
   const { user, token, logout } = useAuth();
   const navigate = useNavigate();
+  const [searchParams, setSearchParams] = useSearchParams();
+  const requestedSection = searchParams.get("section");
+  const validSections: AdminSection[] = [
+    "overview",
+    "users",
+    "menu",
+    "notifications",
+    "settings",
+    "reports",
+  ];
+  const activeTab: AdminSection = validSections.includes(
+    requestedSection as AdminSection,
+  )
+    ? (requestedSection as AdminSection)
+    : "overview";
+  const setActiveTab = (section: AdminSection) => {
+    setSearchParams({ section });
+  };
 
-  const [activeTab, setActiveTab] = useState<
-    "users" | "menu" | "notifications" | "settings" | "history"
-  >("users");
+  useEffect(() => {
+    if (!validSections.includes(requestedSection as AdminSection)) {
+      setSearchParams({ section: "overview" }, { replace: true });
+    }
+  }, [requestedSection, setSearchParams]);
   const [pendingUsers, setPendingUsers] = useState<PendingUser[]>([]);
   const [allUsers, setAllUsers] = useState<UserData[]>([]);
   const [menu, setMenu] = useState<MenuItem[]>([]);
@@ -175,6 +199,27 @@ const AdminPage: React.FC = () => {
     targetUserId: "",
   });
   const [openAssignDropdown, setOpenAssignDropdown] = useState<number | null>(null);
+  const [userSearch, setUserSearch] = useState("");
+  const [userRoleFilter, setUserRoleFilter] = useState<"all" | "admin" | "user">("all");
+  const [userStatusFilter, setUserStatusFilter] = useState<"all" | "approved" | "pending">("all");
+  const [dashboardRefreshKey, setDashboardRefreshKey] = useState(0);
+
+  useEffect(() => {
+    if (!editingUser && !editingItem) return;
+    const previous = document.body.style.overflow;
+    document.body.style.overflow = "hidden";
+    const close = (event: KeyboardEvent) => {
+      if (event.key === "Escape") {
+        setEditingUser(null);
+        setEditingItem(null);
+      }
+    };
+    window.addEventListener("keydown", close);
+    return () => {
+      document.body.style.overflow = previous;
+      window.removeEventListener("keydown", close);
+    };
+  }, [editingItem, editingUser]);
 
   useEffect(() => {
     if (!user || user.role !== "admin") {
@@ -205,7 +250,13 @@ const AdminPage: React.FC = () => {
           });
           // Kullanıcı listesini yeniden yükle
           loadData();
-        } else if (data.type === "orderSaved" || data.type === "orderDeleted") {
+        } else if (
+          data.type === "orderSaved" ||
+          data.type === "orderDeleted" ||
+          data.type === "ordersArchived" ||
+          data.type === "paymentStatusUpdated" ||
+          data.type === "menuUpdated"
+        ) {
           // Sipariş değişikliklerinde de güncelle
           loadData();
         } else if (data.type === "settingsUpdated") {
@@ -287,6 +338,7 @@ const AdminPage: React.FC = () => {
         headers: authHeaders,
       });
       if (allMenuRes.ok) setAllMenuItems(await allMenuRes.json());
+      setDashboardRefreshKey((current) => current + 1);
     } catch (error) {
       console.error("Veri yükleme hatası:", error);
     }
@@ -588,10 +640,29 @@ const AdminPage: React.FC = () => {
 
   if (!user || user.role !== "admin") return null;
 
+  const filteredUsers = allUsers.filter((candidate) => {
+    const matchesSearch = candidate.username
+      .toLocaleLowerCase("tr-TR")
+      .includes(userSearch.trim().toLocaleLowerCase("tr-TR"));
+    const matchesRole = userRoleFilter === "all" || candidate.role === userRoleFilter;
+    const matchesStatus =
+      userStatusFilter === "all" ||
+      (userStatusFilter === "approved" ? candidate.approved : !candidate.approved);
+    return matchesSearch && matchesRole && matchesStatus;
+  });
+
   return (
-    <div className="min-h-screen bg-slate-50 dark:bg-zinc-900">
+    <AdminShell
+      activeSection={activeTab}
+      onSectionChange={setActiveTab}
+      pendingCount={pendingUsers.length}
+      username={user.username}
+      onOrders={() => navigate("/")}
+      onAccount={() => navigate("/settings")}
+      onLogout={logout}
+    >
       {/* Header */}
-      <header className="bg-white dark:bg-zinc-800 border-b border-slate-200 dark:border-zinc-700 sticky top-0 z-50">
+      <header className="hidden">
         <div className="max-w-7xl mx-auto px-6 py-4 flex items-center justify-between">
           <div className="flex items-center gap-3">
             <div className="w-10 h-10 bg-gradient-to-br from-rose-500 to-orange-500 rounded-xl flex items-center justify-center text-white">
@@ -652,9 +723,9 @@ const AdminPage: React.FC = () => {
         </div>
       </header>
 
-      <div className="max-w-7xl mx-auto px-6 py-8">
+      <div>
         {/* Tabs */}
-        <div className="flex gap-2 mb-8 overflow-x-auto pb-2">
+        <div className="hidden">
           {[
             {
               id: "users",
@@ -684,12 +755,27 @@ const AdminPage: React.FC = () => {
           ))}
         </div>
 
+        {activeTab === "overview" && <AdminOverview refreshKey={dashboardRefreshKey} />}
+
+        {activeTab === "notifications" && token && (
+          <AdminNotifications
+            token={token}
+            users={allUsers}
+            settings={notificationSettings}
+            onSettingsChange={setNotificationSettings}
+            onSaveSettings={saveNotificationSettings}
+            settingsSaving={notificationSettingsSaving}
+          />
+        )}
+
+        {activeTab === "reports" && <AdminReports refreshKey={dashboardRefreshKey} />}
+
         {/* Users Tab */}
         {activeTab === "users" && (
           <div className="space-y-6">
             {/* Pending Users */}
             {pendingUsers.length > 0 && (
-              <div className="bg-white dark:bg-zinc-800 rounded-2xl p-6 border border-slate-200 dark:border-zinc-700">
+              <div data-tour="users-pending" className="rounded-3xl border border-slate-200 bg-white p-5 shadow-sm dark:border-zinc-800 dark:bg-zinc-900 sm:p-6">
                 <h2 className="text-lg font-bold text-slate-800 dark:text-white mb-4 flex items-center gap-2">
                   <span className="w-3 h-3 bg-amber-500 rounded-full animate-pulse"></span>
                   Onay Bekleyen Kullanıcılar ({pendingUsers.length})
@@ -734,12 +820,22 @@ const AdminPage: React.FC = () => {
             )}
 
             {/* All Users */}
-            <div className="bg-white dark:bg-zinc-800 rounded-2xl p-6 border border-slate-200 dark:border-zinc-700">
-              <h2 className="text-lg font-bold text-slate-800 dark:text-white mb-4">
-                Tüm Kullanıcılar
-              </h2>
+            <div data-tour="users-directory" className="overflow-hidden rounded-3xl border border-slate-200 bg-white p-5 shadow-sm dark:border-zinc-800 dark:bg-zinc-900 sm:p-6">
+              <div className="flex flex-col gap-4 border-b border-slate-100 pb-5 dark:border-zinc-800 lg:flex-row lg:items-end lg:justify-between">
+                <div><p className="text-[10px] font-black uppercase tracking-[0.2em] text-indigo-500">Ekip dizini</p><h2 className="mt-1 text-lg font-black text-slate-900 dark:text-white">Tüm kullanıcılar</h2><p className="mt-1 text-xs font-medium text-slate-500 dark:text-zinc-400">{filteredUsers.length} / {allUsers.length} kullanıcı gösteriliyor</p></div>
+                <div className="grid gap-2 sm:grid-cols-3">
+                  <input value={userSearch} onChange={(event) => setUserSearch(event.target.value)} placeholder="Kullanıcı ara…" className="rounded-xl border border-slate-200 bg-slate-50 px-3 py-2.5 text-xs font-semibold outline-none focus:border-indigo-400 dark:border-zinc-700 dark:bg-zinc-800" />
+                  <select value={userRoleFilter} onChange={(event) => setUserRoleFilter(event.target.value as typeof userRoleFilter)} className="rounded-xl border border-slate-200 bg-slate-50 px-3 py-2.5 text-xs font-bold outline-none dark:border-zinc-700 dark:bg-zinc-800"><option value="all">Tüm roller</option><option value="admin">Admin</option><option value="user">Kullanıcı</option></select>
+                  <select value={userStatusFilter} onChange={(event) => setUserStatusFilter(event.target.value as typeof userStatusFilter)} className="rounded-xl border border-slate-200 bg-slate-50 px-3 py-2.5 text-xs font-bold outline-none dark:border-zinc-700 dark:bg-zinc-800"><option value="all">Tüm durumlar</option><option value="approved">Aktif</option><option value="pending">Bekliyor</option></select>
+                </div>
+              </div>
+              <div className="mt-5 grid grid-cols-3 gap-2 md:hidden">{[{ label: "Toplam", value: allUsers.length }, { label: "Aktif", value: allUsers.filter((item) => item.approved).length }, { label: "Admin", value: allUsers.filter((item) => item.role === "admin").length }].map((stat) => <div key={stat.label} className="rounded-2xl bg-slate-50 p-3 text-center dark:bg-zinc-800"><p className="text-lg font-black text-indigo-600 dark:text-indigo-300">{stat.value}</p><p className="text-[9px] font-bold uppercase text-slate-400">{stat.label}</p></div>)}</div>
+
+              <div className="mt-4 space-y-3 md:hidden">
+                {filteredUsers.map((candidate) => <article key={candidate.id} className="rounded-2xl border border-slate-200 p-4 dark:border-zinc-800"><div className="flex items-start justify-between gap-3"><div className="flex min-w-0 items-center gap-3"><span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-indigo-50 text-sm font-black text-indigo-600 dark:bg-indigo-950/40 dark:text-indigo-300">{candidate.username.slice(0, 2).toLocaleUpperCase("tr-TR")}</span><div className="min-w-0"><p className="truncate text-sm font-black">{candidate.username}</p><p className="mt-0.5 text-[10px] font-semibold text-slate-400">{candidate.role === "admin" ? "Admin" : "Kullanıcı"} · {candidate.approved ? "Aktif" : "Onay bekliyor"}</p></div></div><button type="button" onClick={() => setEditingUser({ id: candidate.id, username: candidate.username, approved: candidate.approved, role: candidate.role, newPassword: "", showPassword: false })} className="rounded-xl bg-slate-100 px-3 py-2 text-[10px] font-black text-indigo-600 dark:bg-zinc-800 dark:text-indigo-300">Düzenle</button></div><div className="mt-3 flex gap-2 text-[10px] font-bold text-slate-500"><span className="rounded-lg bg-slate-50 px-2 py-1 dark:bg-zinc-800">{candidate.stats.totalOrders} sipariş</span><span className="rounded-lg bg-slate-50 px-2 py-1 dark:bg-zinc-800">₺{candidate.stats.totalSpent.toLocaleString("tr-TR")}</span></div></article>)}
+              </div>
               <div className="overflow-x-auto">
-                <table className="w-full">
+                <table className="mt-4 hidden w-full md:table">
                   <thead>
                     <tr className="border-b border-slate-200 dark:border-zinc-700">
                       <th className="text-left py-3 px-4 text-xs font-bold text-slate-500 dark:text-zinc-400 uppercase">
@@ -763,12 +859,12 @@ const AdminPage: React.FC = () => {
                     </tr>
                   </thead>
                   <tbody>
-                    {allUsers.map((u) => (
+                    {filteredUsers.map((u) => (
                       <tr
                         key={u.id}
                         className="border-b border-slate-100 dark:border-zinc-800"
                       >
-                        {editingUser?.id === u.id ? (
+                        {editingUser?.id === u.id && false ? (
                           /* ── Inline edit row ── */
                           <td colSpan={6} className="py-2 px-4">
                             <div className="flex items-center gap-4 bg-slate-50 dark:bg-zinc-700/50 border border-slate-200 dark:border-zinc-600 rounded-xl px-4 py-3">
@@ -1071,7 +1167,7 @@ const AdminPage: React.FC = () => {
             return (
               <div className="flex flex-col lg:flex-row gap-6 items-start">
                 {/* ── LEFT: Restaurants Panel ─────────────────── */}
-                <div className="w-full lg:w-80 shrink-0 space-y-3">
+                <div data-tour="restaurants-panel" className="w-full lg:w-80 shrink-0 space-y-3">
                   {/* Header */}
                   <div className="bg-white dark:bg-zinc-800 rounded-2xl border border-slate-200 dark:border-zinc-700 overflow-hidden">
                     <div className="px-4 py-3 border-b border-slate-100 dark:border-zinc-700 flex items-center justify-between">
@@ -1234,7 +1330,7 @@ const AdminPage: React.FC = () => {
                 {/* ── RIGHT: Menu Items Panel ──────────────────── */}
                 <div className="flex-1 min-w-0 space-y-4">
                   {/* Add item form */}
-                  <div className="bg-white dark:bg-zinc-800 rounded-2xl border border-slate-200 dark:border-zinc-700 p-4">
+                  <div data-tour="menu-add" className="bg-white dark:bg-zinc-800 rounded-2xl border border-slate-200 dark:border-zinc-700 p-4">
                     <h3 className="text-sm font-bold text-slate-600 dark:text-zinc-400 mb-3 uppercase tracking-wide">
                       {selectedRestaurant
                         ? `${selectedRestaurant.name} — Yeni Ürün Ekle`
@@ -1318,7 +1414,7 @@ const AdminPage: React.FC = () => {
                   </div>
 
                   {/* Items list */}
-                  <div className="bg-white dark:bg-zinc-800 rounded-2xl border border-slate-200 dark:border-zinc-700 overflow-hidden">
+                  <div data-tour="menu-list" className="bg-white dark:bg-zinc-800 rounded-2xl border border-slate-200 dark:border-zinc-700 overflow-hidden">
                     <div className="px-5 py-4 border-b border-slate-100 dark:border-zinc-700 space-y-3">
                       <div className="flex items-center justify-between">
                         <h3 className="font-bold text-slate-800 dark:text-white text-sm">
@@ -1423,7 +1519,7 @@ const AdminPage: React.FC = () => {
                             key={item.id}
                             className={`px-5 py-3.5 flex items-center gap-3 group transition-colors hover:bg-slate-50 dark:hover:bg-zinc-700/30 ${!item.active ? "opacity-50" : ""}`}
                           >
-                            {editingItem?.id === item.id ? (
+                            {editingItem?.id === item.id && false ? (
                               /* ── Edit mode ── */
                               <>
                                 <input
@@ -1624,7 +1720,7 @@ const AdminPage: React.FC = () => {
         {/* Settings Tab */}
         {activeTab === "settings" && (
           <div className="space-y-6">
-            <div className="bg-white dark:bg-zinc-800 rounded-2xl p-6 border border-slate-200 dark:border-zinc-700">
+            <div data-tour="settings-ordering" className="rounded-3xl border border-slate-200 bg-white p-5 shadow-sm dark:border-zinc-800 dark:bg-zinc-900 sm:p-6">
               <h2 className="text-lg font-bold text-slate-800 dark:text-white mb-6">
                 Sipariş Ayarları
               </h2>
@@ -1707,14 +1803,30 @@ const AdminPage: React.FC = () => {
                 </div>
 
                 {/* Boss Battle Enable/Disable */}
-                <div className="flex items-center justify-between gap-4 p-4 bg-gradient-to-r from-indigo-50 to-violet-50 dark:from-indigo-950/40 dark:to-violet-950/30 rounded-xl border border-indigo-100 dark:border-indigo-900/40">
-                  <div>
-                    <p className="font-bold text-slate-800 dark:text-white">
-                      ⚔️ Mesai Boss Battle
-                    </p>
-                    <p className="text-sm text-slate-500 dark:text-zinc-400">
-                      Sipariş saatinden bağımsız olarak Foody Quest oyunlarını açar
-                    </p>
+                <div data-tour="settings-boss-battle" className="flex items-center justify-between gap-4 rounded-2xl border border-slate-200 bg-white p-4 shadow-sm dark:border-zinc-700 dark:bg-zinc-800/80">
+                  <div className="flex min-w-0 items-center gap-3.5">
+                    <div className="flex h-11 w-11 shrink-0 items-center justify-center rounded-xl bg-amber-100 text-xl shadow-inner dark:bg-amber-500/15">
+                      ⚔️
+                    </div>
+                    <div className="min-w-0">
+                      <div className="flex flex-wrap items-center gap-2">
+                        <p className="font-bold text-slate-800 dark:text-zinc-100">
+                          Mesai Boss Battle
+                        </p>
+                        <span
+                          className={`rounded-full px-2 py-0.5 text-[11px] font-bold ${
+                            settings.bossBattleEnabled
+                              ? "bg-emerald-100 text-emerald-700 dark:bg-emerald-500/15 dark:text-emerald-300"
+                              : "bg-slate-100 text-slate-500 dark:bg-zinc-700 dark:text-zinc-400"
+                          }`}
+                        >
+                          {settings.bossBattleEnabled ? "Aktif" : "Devre dışı"}
+                        </span>
+                      </div>
+                      <p className="mt-0.5 text-sm leading-5 text-slate-500 dark:text-zinc-400">
+                        Foody Quest oyunlarını sipariş saatlerinden bağımsız kullanıma açar.
+                      </p>
+                    </div>
                   </div>
                   <button
                     type="button"
@@ -1725,13 +1837,23 @@ const AdminPage: React.FC = () => {
                       })
                     }
                     aria-pressed={settings.bossBattleEnabled}
-                    className={`shrink-0 px-4 py-2 rounded-xl font-bold transition-colors ${
+                    aria-label={`Mesai Boss Battle'ı ${
+                      settings.bossBattleEnabled ? "kapat" : "aç"
+                    }`}
+                    className={`relative h-7 w-12 shrink-0 rounded-full transition-colors duration-200 focus:outline-none focus-visible:ring-2 focus-visible:ring-indigo-500 focus-visible:ring-offset-2 dark:focus-visible:ring-offset-zinc-900 ${
                       settings.bossBattleEnabled
-                        ? "bg-indigo-600 text-white"
-                        : "bg-slate-300 dark:bg-zinc-600 text-slate-600 dark:text-zinc-300"
+                        ? "bg-emerald-500"
+                        : "bg-slate-300 dark:bg-zinc-600"
                     }`}
                   >
-                    {settings.bossBattleEnabled ? "Açık" : "Kapalı"}
+                    <span
+                      aria-hidden="true"
+                      className={`absolute left-0 top-1 h-5 w-5 rounded-full bg-white shadow-sm transition-transform duration-200 ${
+                        settings.bossBattleEnabled
+                          ? "translate-x-6"
+                          : "translate-x-1"
+                      }`}
+                    />
                   </button>
                 </div>
 
@@ -1746,7 +1868,7 @@ const AdminPage: React.FC = () => {
             </div>
 
             {/* Automated notifications */}
-            <div className="bg-white dark:bg-zinc-800 rounded-2xl p-6 border border-slate-200 dark:border-zinc-700">
+            <div className="hidden">
               <div className="mb-6">
                 <h2 className="text-lg font-bold text-slate-800 dark:text-white">
                   🔔 Otomatik Bildirimler
@@ -1901,9 +2023,9 @@ const AdminPage: React.FC = () => {
             </div>
 
             {/* Archive */}
-            <div className="bg-white dark:bg-zinc-800 rounded-2xl p-6 border border-slate-200 dark:border-zinc-700">
+            <div data-tour="settings-danger" className="rounded-3xl border border-rose-200 bg-rose-50/50 p-5 shadow-sm dark:border-rose-950 dark:bg-rose-950/15 sm:p-6">
               <h2 className="text-lg font-bold text-slate-800 dark:text-white mb-4">
-                Gün Sonu İşlemleri
+                Tehlikeli İşlemler
               </h2>
               <p className="text-slate-500 dark:text-zinc-400 mb-4">
                 Bugünkü siparişleri arşivleyip yeni güne başlayabilirsiniz.
@@ -1924,7 +2046,7 @@ const AdminPage: React.FC = () => {
         )}
 
         {/* History Tab */}
-        {activeTab === "history" && (
+        {false && (
           <div className="bg-white dark:bg-zinc-800 rounded-2xl p-6 border border-slate-200 dark:border-zinc-700">
             <h2 className="text-lg font-bold text-slate-800 dark:text-white mb-4">
               Sipariş Geçmişi
@@ -1988,8 +2110,41 @@ const AdminPage: React.FC = () => {
             )}
           </div>
         )}
+
+        {editingItem && (
+          <div className="fixed inset-0 z-[120] flex items-center justify-center p-4">
+            <button type="button" aria-label="Ürün düzenlemeyi kapat" onClick={() => setEditingItem(null)} className="absolute inset-0 bg-slate-950/55 backdrop-blur-sm" />
+            <section role="dialog" aria-modal="true" aria-labelledby="edit-menu-title" className="relative z-10 w-full max-w-md overflow-hidden rounded-3xl border border-slate-200 bg-white shadow-2xl dark:border-zinc-700 dark:bg-zinc-900">
+              <div className="border-b border-slate-100 p-5 dark:border-zinc-800"><p className="text-[10px] font-black uppercase tracking-[0.2em] text-indigo-500">Menü yönetimi</p><h2 id="edit-menu-title" className="mt-1 text-lg font-black">Ürünü düzenle</h2></div>
+              <div className="space-y-4 p-5">
+                <label className="block"><span className="mb-1.5 block text-[10px] font-black uppercase tracking-wider text-slate-400">Ürün adı</span><input autoFocus value={editingItem.name} onChange={(event) => setEditingItem({ ...editingItem, name: event.target.value })} className="w-full rounded-xl border border-slate-200 bg-slate-50 px-3 py-3 text-sm font-bold outline-none focus:border-indigo-400 dark:border-zinc-700 dark:bg-zinc-800" /></label>
+                <label className="block"><span className="mb-1.5 block text-[10px] font-black uppercase tracking-wider text-slate-400">Fiyat</span><div className="relative"><span className="absolute left-3 top-1/2 -translate-y-1/2 font-black text-slate-400">₺</span><input type="number" min={0} step="0.01" value={editingItem.price} onChange={(event) => setEditingItem({ ...editingItem, price: Number(event.target.value) })} className="w-full rounded-xl border border-slate-200 bg-slate-50 py-3 pl-8 pr-3 text-sm font-black outline-none focus:border-indigo-400 dark:border-zinc-700 dark:bg-zinc-800" /></div></label>
+                <button type="button" onClick={() => setEditingItem({ ...editingItem, active: !editingItem.active })} className={`flex w-full items-center justify-between rounded-2xl border p-4 text-left ${editingItem.active ? "border-emerald-200 bg-emerald-50 dark:border-emerald-900 dark:bg-emerald-950/25" : "border-slate-200 bg-slate-50 dark:border-zinc-700 dark:bg-zinc-800"}`}><span><span className="block text-xs font-black">Menü durumu</span><span className="mt-1 block text-[10px] font-medium text-slate-500 dark:text-zinc-400">Ürün sipariş ekranında gösterilsin.</span></span><span className={`rounded-full px-3 py-1 text-[10px] font-black ${editingItem.active ? "bg-emerald-500 text-white" : "bg-slate-300 text-slate-600 dark:bg-zinc-600 dark:text-zinc-300"}`}>{editingItem.active ? "Aktif" : "Pasif"}</span></button>
+                <div className="flex gap-3 pt-2"><button type="button" onClick={() => setEditingItem(null)} className="flex-1 rounded-xl bg-slate-100 py-3 text-sm font-black text-slate-600 hover:bg-slate-200 dark:bg-zinc-800 dark:text-zinc-300">Vazgeç</button><button type="button" onClick={() => void updateMenuItem(editingItem)} disabled={!editingItem.name.trim() || editingItem.price < 0} className="flex-[1.5] rounded-xl bg-indigo-600 py-3 text-sm font-black text-white hover:bg-indigo-700 disabled:opacity-50">Ürünü kaydet</button></div>
+              </div>
+            </section>
+          </div>
+        )}
+
+        {editingUser && (
+          <div className="fixed inset-0 z-[120] flex items-center justify-center p-4">
+            <button type="button" aria-label="Kullanıcı düzenlemeyi kapat" onClick={() => setEditingUser(null)} className="absolute inset-0 bg-slate-950/55 backdrop-blur-sm" />
+            <section role="dialog" aria-modal="true" aria-labelledby="edit-user-title" className="relative z-10 w-full max-w-lg overflow-hidden rounded-3xl border border-slate-200 bg-white shadow-2xl dark:border-zinc-700 dark:bg-zinc-900">
+              <div className="border-b border-slate-100 p-5 dark:border-zinc-800"><p className="text-[10px] font-black uppercase tracking-[0.2em] text-indigo-500">Kullanıcı yönetimi</p><h2 id="edit-user-title" className="mt-1 text-lg font-black">Kullanıcıyı düzenle</h2></div>
+              <div className="space-y-4 p-5">
+                <label className="block"><span className="mb-1.5 block text-[10px] font-black uppercase tracking-wider text-slate-400">Kullanıcı adı</span><input autoFocus value={editingUser.username} maxLength={30} onChange={(event) => setEditingUser({ ...editingUser, username: event.target.value })} className="w-full rounded-xl border border-slate-200 bg-slate-50 px-3 py-3 text-sm font-bold outline-none focus:border-indigo-400 dark:border-zinc-700 dark:bg-zinc-800" /></label>
+                <div className="grid grid-cols-2 gap-3">
+                  <label><span className="mb-1.5 block text-[10px] font-black uppercase tracking-wider text-slate-400">Rol</span><select value={editingUser.role} onChange={(event) => setEditingUser({ ...editingUser, role: event.target.value })} className="w-full rounded-xl border border-slate-200 bg-slate-50 px-3 py-3 text-sm font-bold outline-none dark:border-zinc-700 dark:bg-zinc-800"><option value="user">Kullanıcı</option><option value="admin">Admin</option></select></label>
+                  <label><span className="mb-1.5 block text-[10px] font-black uppercase tracking-wider text-slate-400">Durum</span><select value={editingUser.approved ? "approved" : "pending"} onChange={(event) => setEditingUser({ ...editingUser, approved: event.target.value === "approved" })} className="w-full rounded-xl border border-slate-200 bg-slate-50 px-3 py-3 text-sm font-bold outline-none dark:border-zinc-700 dark:bg-zinc-800"><option value="approved">Aktif</option><option value="pending">Onay bekliyor</option></select></label>
+                </div>
+                <label className="block"><span className="mb-1.5 block text-[10px] font-black uppercase tracking-wider text-slate-400">Yeni şifre <span className="normal-case tracking-normal">(opsiyonel)</span></span><input type={editingUser.showPassword ? "text" : "password"} value={editingUser.newPassword} onChange={(event) => setEditingUser({ ...editingUser, newPassword: event.target.value })} placeholder="Değiştirmek istemiyorsanız boş bırakın" className="w-full rounded-xl border border-slate-200 bg-slate-50 px-3 py-3 text-sm outline-none focus:border-indigo-400 dark:border-zinc-700 dark:bg-zinc-800" /></label>
+                <div className="flex gap-3 pt-2"><button type="button" onClick={() => setEditingUser(null)} className="flex-1 rounded-xl bg-slate-100 py-3 text-sm font-black text-slate-600 hover:bg-slate-200 dark:bg-zinc-800 dark:text-zinc-300">Vazgeç</button><button type="button" onClick={updateUser} className="flex-[1.5] rounded-xl bg-indigo-600 py-3 text-sm font-black text-white hover:bg-indigo-700">Değişiklikleri kaydet</button></div>
+              </div>
+            </section>
+          </div>
+        )}
       </div>
-    </div>
+    </AdminShell>
   );
 };
 

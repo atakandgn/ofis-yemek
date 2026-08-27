@@ -1,7 +1,29 @@
 import type { Request, Response, NextFunction } from "express";
 import { adminService } from "../services/admin.service.js";
+import { adminDashboardService } from "../services/admin-dashboard.service.js";
 
 export const adminController = {
+  getDashboard(req: Request, res: Response, next: NextFunction): void {
+    try {
+      res.json(adminDashboardService.getDashboard(req.query.from, req.query.to));
+    } catch (error) {
+      next(error);
+    }
+  },
+
+  downloadOrdersCsv(req: Request, res: Response, next: NextFunction): void {
+    try {
+      const result = adminDashboardService.getCsv(req.query.from, req.query.to);
+      res.setHeader("Content-Type", "text/csv; charset=utf-8");
+      res.setHeader(
+        "Content-Disposition",
+        `attachment; filename="foody-siparis-raporu-${result.range.from}-${result.range.to}.csv"`,
+      );
+      res.send(result.csv);
+    } catch (error) {
+      next(error);
+    }
+  },
   getPendingUsers(_req: Request, res: Response, next: NextFunction): void {
     try {
       res.json(adminService.getPendingUsers());

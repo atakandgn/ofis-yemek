@@ -12,6 +12,7 @@ import { isOrderingAllowed } from "../utils/orderingRules.js";
 import { publish } from "../realtime/sseHub.js";
 import { notificationService } from "./notification.service.js";
 import { notificationSettingsService } from "./notification-settings.service.js";
+import { restaurantRepo } from "../repositories/restaurant.repo.js";
 
 function favoriteFingerprint(choices: OrderItem[]): string {
   const grouped = new Map<string, number>();
@@ -266,11 +267,15 @@ export const orderService = {
       }
     }
 
+    const activeRestaurant = restaurantRepo.getActive();
     historyRepo.create(
       new Date().toISOString(),
       JSON.stringify(orders),
       totalAmount,
       totalItems,
+      activeRestaurant
+        ? { id: activeRestaurant.id, name: activeRestaurant.name }
+        : null,
     );
     orderRepo.deleteAll();
 

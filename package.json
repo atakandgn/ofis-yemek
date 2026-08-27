@@ -11,6 +11,7 @@
     "build": "vite build",
     "test:notifications": "node --import tsx src/services/notification-scheduler.test.ts",
     "test:seasons": "node --import tsx src/services/game-season.test.ts",
+    "test:admin": "node --import tsx src/services/admin-dashboard.test.ts",
     "preview": "vite preview",
     "start": "npm run dev"
   },

@@ -204,3 +204,53 @@ export interface AuthState {
   isAuthenticated: boolean;
   loading: boolean;
 }
+
+export interface AdminDashboardData {
+  range: {
+    from: string;
+    to: string;
+    previousFrom: string;
+    previousTo: string;
+    days: number;
+  };
+  live: {
+    approvedUsers: number;
+    pendingUsers: number;
+    activeOrders: number;
+    activeItems: number;
+    activeRevenue: number;
+    unpaidOrders: number;
+    unpaidAmount: number;
+    activeRestaurant: Restaurant | null;
+    activeMenuItems: number;
+    restaurants: number;
+  };
+  summary: {
+    archiveCount: number;
+    orderCount: number;
+    totalItems: number;
+    revenue: number;
+    averageBasket: number;
+    paymentRate: number;
+  };
+  comparison: {
+    revenue: number | null;
+    orderCount: number | null;
+    totalItems: number | null;
+    averageBasket: number | null;
+    paymentRate: number | null;
+  };
+  daily: Array<{ date: string; revenue: number; orders: number; items: number }>;
+  topProducts: Array<{ name: string; quantity: number; revenue: number }>;
+  topUsers: Array<{ userId: number; username: string; orders: number; spent: number }>;
+  restaurants: Array<{ restaurantId: number | null; name: string; orders: number; revenue: number }>;
+  recentArchives: Array<{
+    id: number;
+    date: string;
+    orders: Order[];
+    totalAmount: number;
+    totalItems: number;
+    restaurantId: number | null;
+    restaurantName: string | null;
+  }>;
+}

@@ -53,7 +53,7 @@ export const notificationService = {
       title: string;
       message: string;
       type: NotificationType;
-      targetUserId: number;
+      targetUserId: number | null;
     },
   ): Promise<{ notification: AppNotification }> {
     const response = await fetch(`${API_BASE_URL}/admin/notifications`, {

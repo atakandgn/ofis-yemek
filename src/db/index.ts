@@ -129,7 +129,9 @@ function createTables(): void {
       date TEXT NOT NULL,
       orders TEXT NOT NULL,
       total_amount REAL DEFAULT 0,
-      total_items INTEGER DEFAULT 0
+      total_items INTEGER DEFAULT 0,
+      restaurant_id INTEGER DEFAULT NULL,
+      restaurant_name TEXT DEFAULT NULL
     );
 
     CREATE TABLE IF NOT EXISTS favorite_orders (
@@ -472,6 +474,21 @@ function runMigrations(): void {
     }
   } catch (error) {
     console.error("Boss Battle ayarı eklenirken hata:", error);
+  }
+
+  // order_history restaurant snapshot
+  try {
+    const historyColumns = db
+      .prepare("PRAGMA table_info(order_history)")
+      .all() as Array<{ name: string }>;
+    if (!historyColumns.some((column) => column.name === "restaurant_id")) {
+      db.exec("ALTER TABLE order_history ADD COLUMN restaurant_id INTEGER DEFAULT NULL");
+    }
+    if (!historyColumns.some((column) => column.name === "restaurant_name")) {
+      db.exec("ALTER TABLE order_history ADD COLUMN restaurant_name TEXT DEFAULT NULL");
+    }
+  } catch (error) {
+    console.error("Sipariş geçmişi restoran snapshot migrasyonu başarısız:", error);
   }
 
   // chat_messages.is_edited
