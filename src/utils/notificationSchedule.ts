@@ -59,6 +59,17 @@ export function parseTime(value: string): number {
   return hour * 60 + minute;
 }
 
+export function isWithinTimeWindow(
+  date: Date,
+  timeZone: string,
+  startTime: string,
+  endTime: string,
+): boolean {
+  const parts = getZonedDateParts(date, timeZone);
+  const current = parts.hour * 60 + parts.minute;
+  return current >= parseTime(startTime) && current <= parseTime(endTime);
+}
+
 export function isDailyReminderDue(
   date: Date,
   timeZone: string,

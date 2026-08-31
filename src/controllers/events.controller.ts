@@ -5,6 +5,8 @@ import { orderRepo } from "../repositories/order.repo.js";
 import { menuRepo } from "../repositories/menu.repo.js";
 import { settingsRepo } from "../repositories/settings.repo.js";
 import { isOrderingAllowed, getNextOrderDate } from "../utils/orderingRules.js";
+import { userRepo } from "../repositories/user.repo.js";
+import { hasCompleteIdentity } from "../utils/personName.js";
 
 export const eventsController = {
   subscribe(req: Request, res: Response): void {
@@ -24,13 +26,31 @@ export const eventsController = {
       return;
     }
 
+    const currentUser = userRepo.findById(user.id);
+    if (!currentUser) {
+      res.status(401).json({ error: "Kullanıcı bulunamadı" });
+      return;
+    }
+    if (!hasCompleteIdentity(currentUser)) {
+      res.status(428).json({
+        error: "Devam etmek için ad ve soyad bilgilerinizi tamamlayın",
+        code: "PROFILE_INCOMPLETE",
+      });
+      return;
+    }
+
     res.setHeader("Content-Type", "text/event-stream");
     res.setHeader("Cache-Control", "no-cache");
     res.setHeader("Connection", "keep-alive");
     res.setHeader("Access-Control-Allow-Origin", "*");
 
     const clientId = Date.now();
-    addClient({ id: clientId, res, userId: user.id, username: user.username });
+    addClient({
+      id: clientId,
+      res,
+      userId: currentUser.id,
+      username: currentUser.username,
+    });
 
     // Send initial state
     const settings = settingsRepo.get();
@@ -52,7 +72,7 @@ export const eventsController = {
     );
 
     req.on("close", () => {
-      removeClient(clientId, user.username);
+      removeClient(clientId, currentUser.username);
     });
   },
 };

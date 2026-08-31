@@ -8,6 +8,7 @@ interface AuthContextType extends AuthState {
   login: (username: string, password: string) => Promise<void>;
   register: (username: string, password: string) => Promise<string>;
   logout: () => void;
+  completeProfile: (name: string, surname: string) => Promise<void>;
   updateProfile: (token: string, user: User) => void;
 }
 
@@ -110,6 +111,25 @@ export const AuthProvider: React.FC<{ children: ReactNode }> = ({ children }) =>
     });
   };
 
+  const completeProfile = async (name: string, surname: string) => {
+    const token = state.token;
+    if (!token) throw new Error('Oturum bulunamadı');
+
+    const response = await fetch(`${API_URL}/auth/profile/identity`, {
+      method: 'PATCH',
+      headers: {
+        'Content-Type': 'application/json',
+        Authorization: `Bearer ${token}`
+      },
+      body: JSON.stringify({ name, surname })
+    });
+    const data = await response.json();
+    if (!response.ok) {
+      throw new Error(data.error || 'Profil bilgileri kaydedilemedi');
+    }
+    setState(prev => ({ ...prev, user: data.user, isAuthenticated: true }));
+  };
+
   const updateProfile = (newToken: string, updatedUser: User) => {
     localStorage.setItem('token', newToken);
     setState({
@@ -121,7 +141,7 @@ export const AuthProvider: React.FC<{ children: ReactNode }> = ({ children }) =>
   };
 
   return (
-    <AuthContext.Provider value={{ ...state, login, register, logout, updateProfile }}>
+    <AuthContext.Provider value={{ ...state, login, register, logout, completeProfile, updateProfile }}>
       {children}
     </AuthContext.Provider>
   );

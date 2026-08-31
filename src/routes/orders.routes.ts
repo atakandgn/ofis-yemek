@@ -1,19 +1,19 @@
 import { Router } from "express";
 import { ordersController } from "../controllers/orders.controller.js";
-import { authMiddleware } from "../middlewares/auth.js";
+import { authMiddleware, requireCompleteProfile } from "../middlewares/auth.js";
 
 const router = Router();
+router.use(authMiddleware, requireCompleteProfile);
 
-router.get("/", authMiddleware, ordersController.getOrders);
-router.get("/history/me", authMiddleware, ordersController.getPersonalHistory);
-router.post("/", authMiddleware, ordersController.saveOrder);
-router.post("/favorites", authMiddleware, ordersController.addFavoriteOrder);
+router.get("/", ordersController.getOrders);
+router.get("/history/me", ordersController.getPersonalHistory);
+router.post("/", ordersController.saveOrder);
+router.post("/favorites", ordersController.addFavoriteOrder);
 router.delete(
   "/favorites/:favoriteId",
-  authMiddleware,
   ordersController.removeFavoriteOrder,
 );
-router.patch("/:userId/payment", authMiddleware, ordersController.updatePaymentStatus);
-router.delete("/:identifier", authMiddleware, ordersController.deleteOrder);
+router.patch("/:userId/payment", ordersController.updatePaymentStatus);
+router.delete("/:identifier", ordersController.deleteOrder);
 
 export default router;

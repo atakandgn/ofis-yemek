@@ -14,6 +14,7 @@ import UserSettingsPage from './pages/UserSettingsPage';
 import './index.css';
 import SplashCursor from './components/backgrounds/SplashCursor';
 import { CursorAnimationProvider, useCursorAnimation } from './context/CursorAnimationContext';
+import ProfileCompletionModal from './components/ProfileCompletionModal';
 
 export const hslToHex = (h: number, s: number, l: number) => {
   s /= 100;
@@ -75,6 +76,10 @@ const ProtectedRoute: React.FC<{ children: React.ReactNode; adminOnly?: boolean 
 
   if (!user) {
     return <Navigate to="/login" replace />;
+  }
+
+  if (!user.profileComplete) {
+    return <ProfileCompletionModal />;
   }
 
   if (adminOnly && user.role !== 'admin') {

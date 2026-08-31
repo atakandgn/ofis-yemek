@@ -21,6 +21,23 @@ async function parseResponse<T>(response: Response): Promise<T> {
 }
 
 export const notificationService = {
+  async getRecipientGroup(
+    token: string,
+    group: "unpaid",
+  ): Promise<{
+    recipients: Array<{ id: number; username: string; totalPrice: number }>;
+    recipientCount: number;
+  }> {
+    const response = await fetch(
+      `${API_BASE_URL}/admin/notifications/recipients?group=${group}`,
+      { headers: authHeaders(token) },
+    );
+    return parseResponse<{
+      recipients: Array<{ id: number; username: string; totalPrice: number }>;
+      recipientCount: number;
+    }>(response);
+  },
+
   async getMine(token: string): Promise<NotificationListResponse> {
     const response = await fetch(`${API_BASE_URL}/notifications?limit=100`, {
       headers: authHeaders(token),
@@ -54,13 +71,20 @@ export const notificationService = {
       message: string;
       type: NotificationType;
       targetUserId: number | null;
+      targetGroup?: "unpaid";
     },
-  ): Promise<{ notification: AppNotification }> {
+  ): Promise<{
+    notifications: AppNotification[];
+    recipientCount: number | null;
+  }> {
     const response = await fetch(`${API_BASE_URL}/admin/notifications`, {
       method: "POST",
       headers: authHeaders(token),
       body: JSON.stringify(input),
     });
-    return parseResponse<{ notification: AppNotification }>(response);
+    return parseResponse<{
+      notifications: AppNotification[];
+      recipientCount: number | null;
+    }>(response);
   },
 };

@@ -1,7 +1,9 @@
 import React, { useCallback, useEffect, useMemo, useState } from "react";
 import {
+  Award,
   Crown,
   Gamepad2,
+  Medal,
   RefreshCw,
   ShoppingBag,
   Sparkles,
@@ -52,6 +54,30 @@ const podiumStyles = [
     card: "border-orange-200 bg-gradient-to-b from-orange-50 to-white dark:border-orange-500/20 dark:from-orange-500/10 dark:to-zinc-900",
     avatar: "from-orange-400 to-amber-600 shadow-orange-200/70",
     badge: "bg-orange-400 text-white",
+  },
+] as const;
+
+const PODIUM_DECORATIONS = [
+  {
+    Icon: Crown,
+    placeLabel: "1. sıra",
+    orderBadge: "Altın Çatal",
+    orderBadgeClass:
+      "border-amber-300 bg-amber-100 text-amber-800 dark:border-amber-700 dark:bg-amber-950/50 dark:text-amber-200",
+  },
+  {
+    Icon: Medal,
+    placeLabel: "2. sıra",
+    orderBadge: "Gümüş Tepsi",
+    orderBadgeClass:
+      "border-slate-300 bg-slate-100 text-slate-700 dark:border-zinc-600 dark:bg-zinc-800 dark:text-zinc-200",
+  },
+  {
+    Icon: Award,
+    placeLabel: "3. sıra",
+    orderBadge: "Bronz Kaşık",
+    orderBadgeClass:
+      "border-orange-300 bg-orange-100 text-orange-800 dark:border-orange-800 dark:bg-orange-950/40 dark:text-orange-200",
   },
 ] as const;
 
@@ -284,11 +310,29 @@ const Leaderboard: React.FC<LeaderboardProps> = ({
               {podiumOrder.map((entryIndex, podiumIndex) => {
                 const entry = displayEntries[entryIndex];
                 const style = podiumStyles[entryIndex] ?? podiumStyles[podiumIndex];
+                const decoration = PODIUM_DECORATIONS[entry.rank - 1];
+                const PodiumIcon = decoration?.Icon;
                 return (
                   <article key={entry.username} className={`relative flex min-h-[170px] flex-col items-center rounded-2xl border px-2 pb-3 pt-5 text-center shadow-sm ${style.card}`}>
-                    <span className={`absolute -top-3 flex h-7 min-w-7 items-center justify-center rounded-full px-2 text-xs font-black shadow-sm ${style.badge}`}>{entry.rank === 1 ? <Crown className="h-4 w-4" /> : `#${entry.rank}`}</span>
+                    <span
+                      title={decoration?.placeLabel ?? `${entry.rank}. sıra`}
+                      aria-label={decoration?.placeLabel ?? `${entry.rank}. sıra`}
+                      className={`absolute -top-3 flex h-8 min-w-8 items-center justify-center gap-1 rounded-full px-2 text-xs font-black shadow-sm ring-2 ring-white dark:ring-zinc-950 ${style.badge}`}
+                    >
+                      {PodiumIcon ? (
+                        <PodiumIcon className="h-4 w-4" aria-hidden="true" />
+                      ) : (
+                        `#${entry.rank}`
+                      )}
+                    </span>
                     <div className={`flex h-12 w-12 items-center justify-center rounded-full bg-gradient-to-br font-black text-white shadow-lg ${style.avatar}`}>{entry.equippedBadge?.emoji ?? entry.username.charAt(0).toLocaleUpperCase("tr-TR")}</div>
                     <h3 className="mt-2 w-full truncate text-xs font-extrabold text-slate-800 dark:text-white" title={entry.username}>{entry.username}</h3>
+                    {tab === "orders" && decoration && (
+                      <span className={`mt-1.5 inline-flex max-w-full items-center gap-1 rounded-full border px-2 py-1 text-[8px] font-black uppercase tracking-wide ${decoration.orderBadgeClass}`}>
+                        <PodiumIcon className="h-3 w-3 shrink-0" aria-hidden="true" />
+                        <span className="truncate">{decoration.orderBadge}</span>
+                      </span>
+                    )}
                     <div className="mt-auto pt-2"><span className="text-xl font-black text-indigo-600 dark:text-indigo-400">{entry.score}</span><span className="ml-1 text-[9px] font-bold uppercase text-slate-400">puan</span></div>
                     <p className="mt-0.5 text-[9px] font-semibold text-slate-400">{entry.subtitle}</p>
                   </article>

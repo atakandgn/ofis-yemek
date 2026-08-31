@@ -1,6 +1,7 @@
 import { gameSeasonRepo } from "../repositories/game-season.repo.js";
 import { publish } from "../realtime/sseHub.js";
 import { formatBadge } from "../utils/gameBadges.js";
+import { syncOrderLeaguePodiumBadges } from "./order-league-badge.service.js";
 
 function badgeDto(badge: ReturnType<typeof gameSeasonRepo.getBadgesForUser>[number]) {
   return {
@@ -14,6 +15,7 @@ function badgeDto(badge: ReturnType<typeof gameSeasonRepo.getBadgesForUser>[numb
 
 export const gameBadgeService = {
   getForUser(userId: number) {
+    syncOrderLeaguePodiumBadges();
     const badges = gameSeasonRepo.getBadgesForUser(userId).map(badgeDto);
     return {
       badges,

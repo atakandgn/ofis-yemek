@@ -328,6 +328,15 @@ const OrderPage: React.FC = () => {
             ),
           }));
           setGameLeaderboardRefreshKey((current) => current + 1);
+        } else if (data.type === "userIdentityUpdated") {
+          setState((prev) => ({
+            ...prev,
+            orders: prev.orders.map((order) =>
+              order.userId === data.userId
+                ? { ...order, fullName: data.fullName ?? null }
+                : order,
+            ),
+          }));
         } else if (data.type === "notificationCreated") {
           setNotificationRefreshKey((current) => current + 1);
           if (data.notification) {

@@ -53,6 +53,8 @@ function createTables(): void {
     CREATE TABLE IF NOT EXISTS users (
       id INTEGER PRIMARY KEY AUTOINCREMENT,
       username TEXT UNIQUE NOT NULL,
+      name TEXT NOT NULL DEFAULT '',
+      surname TEXT NOT NULL DEFAULT '',
       password TEXT NOT NULL,
       role TEXT DEFAULT 'user',
       approved INTEGER DEFAULT 0,
@@ -616,6 +618,22 @@ function runMigrations(): void {
     }
   } catch (error) {
     console.error("restaurant_votes migration hatası:", error);
+  }
+
+  // Existing accounts intentionally start incomplete and fill these on login.
+  try {
+    const userColumns = db.prepare("PRAGMA table_info(users)").all() as Array<{
+      name: string;
+    }>;
+    if (!userColumns.some((column) => column.name === "name")) {
+      db.exec("ALTER TABLE users ADD COLUMN name TEXT NOT NULL DEFAULT ''");
+    }
+    if (!userColumns.some((column) => column.name === "surname")) {
+      db.exec("ALTER TABLE users ADD COLUMN surname TEXT NOT NULL DEFAULT ''");
+    }
+    console.log("✅ users ad-soyad alanları hazır");
+  } catch (error) {
+    console.error("users ad-soyad migration hatası:", error);
   }
 }
 

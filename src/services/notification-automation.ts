@@ -3,10 +3,14 @@ import {
   isBeforeClosingReminderDue,
   isDailyReminderDue,
   isOrderingDate,
+  isWithinTimeWindow,
   parseDatabaseDate,
   paymentSlotKey,
   zonedDateKey,
 } from "../utils/notificationSchedule.js";
+
+const PAYMENT_REMINDER_START_TIME = "12:00";
+const PAYMENT_REMINDER_END_TIME = "18:00";
 
 export interface NotificationAutomationDependencies {
   getAutomationSettings(): {
@@ -51,7 +55,15 @@ export function runNotificationAutomationWithDependencies(
   const ordering = dependencies.getOrderingSettings();
   const today = zonedDateKey(now, timeZone);
 
-  if (automation.paymentReminderEnabled) {
+  if (
+    automation.paymentReminderEnabled &&
+    isWithinTimeWindow(
+      now,
+      timeZone,
+      PAYMENT_REMINDER_START_TIME,
+      PAYMENT_REMINDER_END_TIME,
+    )
+  ) {
     const slot = paymentSlotKey(now, timeZone, automation.paymentReminderIntervalMinutes);
     for (const order of dependencies.getUnpaidOrders()) {
       dependencies.createNotification({

@@ -1,6 +1,7 @@
 import React, { useCallback, useEffect, useMemo, useState } from "react";
 import { createPortal } from "react-dom";
-import { Bell, Check, CheckCheck, History, Inbox, X } from "lucide-react";
+import { useNavigate } from "react-router-dom";
+import { ArrowRight, Bell, Check, CheckCheck, History, Inbox, X } from "lucide-react";
 import { useAuth } from "../context/AuthContext";
 import { notificationService } from "../services/notificationService";
 import type { AppNotification, NotificationType } from "../types";
@@ -72,9 +73,10 @@ function formatDate(value: string): string {
 
 const NotificationCard: React.FC<{
   notification: AppNotification;
-  onRead: (notification: AppNotification) => void;
-}> = ({ notification, onRead }) => {
+  onActivate: (notification: AppNotification) => void;
+}> = ({ notification, onActivate }) => {
   const style = TYPE_STYLES[notification.type];
+  const isActionable = Boolean(notification.actionPath);
   const content = (
     <div className="flex items-start gap-3.5">
       <span
@@ -108,17 +110,21 @@ const NotificationCard: React.FC<{
           <span className="text-[10px] font-bold uppercase tracking-wider text-slate-400 dark:text-zinc-500">
             {formatDate(notification.createdAt)}
           </span>
-          {!notification.isRead && (
+          {isActionable ? (
+            <span className="flex items-center gap-1 text-[10px] font-black text-violet-600 dark:text-violet-400">
+              Rozetlerini yönet <ArrowRight className="h-3 w-3" />
+            </span>
+          ) : !notification.isRead ? (
             <span className="flex items-center gap-1 text-[10px] font-black text-violet-600 dark:text-violet-400">
               <Check className="h-3 w-3" /> Okundu işaretle
             </span>
-          )}
+          ) : null}
         </span>
       </span>
     </div>
   );
 
-  if (notification.isRead) {
+  if (notification.isRead && !isActionable) {
     return (
       <article className="rounded-2xl border border-slate-200/80 bg-white p-4 opacity-75 transition hover:opacity-100 dark:border-zinc-700/80 dark:bg-zinc-800/50">
         {content}
@@ -129,9 +135,13 @@ const NotificationCard: React.FC<{
   return (
     <button
       type="button"
-      onClick={() => onRead(notification)}
-      aria-label={`${notification.title} bildirimini okundu işaretle`}
-      className={`w-full rounded-2xl border p-4 text-left shadow-sm transition hover:-translate-y-0.5 hover:shadow-md focus:outline-none focus:ring-4 focus:ring-violet-200 motion-reduce:transform-none dark:focus:ring-violet-900 ${style.unread}`}
+      onClick={() => onActivate(notification)}
+      aria-label={
+        isActionable
+          ? `${notification.title}: rozetlerini yönet`
+          : `${notification.title} bildirimini okundu işaretle`
+      }
+      className={`w-full rounded-2xl border p-4 text-left shadow-sm transition hover:-translate-y-0.5 hover:shadow-md focus:outline-none focus:ring-4 focus:ring-violet-200 motion-reduce:transform-none dark:focus:ring-violet-900 ${notification.isRead ? "border-slate-200/80 bg-white opacity-75 hover:opacity-100 dark:border-zinc-700/80 dark:bg-zinc-800/50" : style.unread}`}
     >
       {content}
     </button>
@@ -142,6 +152,7 @@ const NotificationCenter: React.FC<NotificationCenterProps> = ({
   refreshKey,
 }) => {
   const { token } = useAuth();
+  const navigate = useNavigate();
   const [open, setOpen] = useState(false);
   const [notifications, setNotifications] = useState<AppNotification[]>([]);
   const [unreadCount, setUnreadCount] = useState(0);
@@ -228,6 +239,14 @@ const NotificationCenter: React.FC<NotificationCenterProps> = ({
       setUnreadCount(data.unreadCount);
     } catch {
       loadNotifications();
+    }
+  };
+
+  const activateNotification = (notification: AppNotification) => {
+    if (!notification.isRead) void markRead(notification);
+    if (notification.actionPath) {
+      setOpen(false);
+      navigate(notification.actionPath);
     }
   };
 
@@ -400,7 +419,7 @@ const NotificationCenter: React.FC<NotificationCenterProps> = ({
                           <NotificationCard
                             key={notification.id}
                             notification={notification}
-                            onRead={markRead}
+                            onActivate={activateNotification}
                           />
                         ))}
                       </div>
@@ -444,7 +463,7 @@ const NotificationCenter: React.FC<NotificationCenterProps> = ({
                           <NotificationCard
                             key={notification.id}
                             notification={notification}
-                            onRead={markRead}
+                            onActivate={activateNotification}
                           />
                         ))}
                       </div>

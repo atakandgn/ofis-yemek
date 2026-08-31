@@ -8,6 +8,7 @@ import {
   isBeforeClosingReminderDue,
   isDailyReminderDue,
   isOrderingDate,
+  isWithinTimeWindow,
   paymentSlotKey,
   zonedDateKey,
 } from "../utils/notificationSchedule.js";
@@ -19,6 +20,46 @@ function testScheduleHelpers(): void {
   assert.equal(zonedDateKey(local1547, TIME_ZONE), "2026-08-26");
   assert.equal(paymentSlotKey(local1547, TIME_ZONE, 15), "2026-08-26T15:45");
   assert.equal(isDailyReminderDue(local1547, TIME_ZONE, "15:00"), true);
+  assert.equal(
+    isWithinTimeWindow(
+      new Date("2026-08-26T08:59:00Z"),
+      TIME_ZONE,
+      "12:00",
+      "18:00",
+    ),
+    false,
+    "Ödeme penceresi 12:00'dan önce başlamamalı",
+  );
+  assert.equal(
+    isWithinTimeWindow(
+      new Date("2026-08-26T09:00:00Z"),
+      TIME_ZONE,
+      "12:00",
+      "18:00",
+    ),
+    true,
+    "12:00 ödeme penceresine dahil olmalı",
+  );
+  assert.equal(
+    isWithinTimeWindow(
+      new Date("2026-08-26T15:00:00Z"),
+      TIME_ZONE,
+      "12:00",
+      "18:00",
+    ),
+    true,
+    "18:00 son ödeme slotu olmalı",
+  );
+  assert.equal(
+    isWithinTimeWindow(
+      new Date("2026-08-26T15:01:00Z"),
+      TIME_ZONE,
+      "12:00",
+      "18:00",
+    ),
+    false,
+    "18:00'dan sonra ödeme bildirimi gönderilmemeli",
+  );
   assert.equal(
     isBeforeClosingReminderDue(
       new Date("2026-08-26T07:40:00Z"),
@@ -97,7 +138,7 @@ function testAutomationTargetsAndIdempotency(): void {
 
   const dueTime = new Date("2026-08-26T07:40:00Z");
   runNotificationAutomationWithDependencies(dueTime, TIME_ZONE, dependencies);
-  assert.equal(created.size, 4);
+  assert.equal(created.size, 3);
   assert.equal(
     Array.from(created.values()).some((item) => item.targetUserId === 2),
     false,
@@ -107,19 +148,43 @@ function testAutomationTargetsAndIdempotency(): void {
   runNotificationAutomationWithDependencies(
     new Date("2026-08-26T07:41:00Z"), TIME_ZONE, dependencies,
   );
-  assert.equal(created.size, 4, "Aynı zaman dilimi ikinci kayıt üretmemeli");
+  assert.equal(
+    created.size,
+    3,
+    "12:00 öncesinde ödeme bildirimi üretilmemeli",
+  );
 
   runNotificationAutomationWithDependencies(
-    new Date("2026-08-26T07:45:00Z"), TIME_ZONE, dependencies,
+    new Date("2026-08-26T09:00:00Z"), TIME_ZONE, dependencies,
+  );
+  assert.equal(created.size, 4, "12:00 ilk ödeme kaydını üretmeli");
+
+  runNotificationAutomationWithDependencies(
+    new Date("2026-08-26T09:01:00Z"), TIME_ZONE, dependencies,
+  );
+  assert.equal(created.size, 4, "Aynı 15 dakikalık slot tekrarlanmamalı");
+
+  runNotificationAutomationWithDependencies(
+    new Date("2026-08-26T09:15:00Z"), TIME_ZONE, dependencies,
   );
   assert.equal(created.size, 5, "Yeni 15 dakikalık dilim yeni ödeme kaydı üretmeli");
 
+  runNotificationAutomationWithDependencies(
+    new Date("2026-08-26T15:00:00Z"), TIME_ZONE, dependencies,
+  );
+  assert.equal(created.size, 6, "18:00 son ödeme kaydını üretmeli");
+
+  runNotificationAutomationWithDependencies(
+    new Date("2026-08-26T15:01:00Z"), TIME_ZONE, dependencies,
+  );
+  assert.equal(created.size, 6, "18:00 sonrasında ödeme kaydı üretilmemeli");
+
   unpaid = [];
   runNotificationAutomationWithDependencies(
-    new Date("2026-08-26T08:00:00Z"), TIME_ZONE, dependencies,
+    new Date("2026-08-26T09:30:00Z"), TIME_ZONE, dependencies,
   );
   assert.equal(
-    Array.from(created.keys()).some((key) => key.includes("payment:10:2026-08-26T11:00")),
+    Array.from(created.keys()).some((key) => key.includes("payment:10:2026-08-26T12:30")),
     false,
     "Ödenmiş, silinmiş veya arşivlenmiş sipariş hedeflenmemeli",
   );

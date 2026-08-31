@@ -2,6 +2,14 @@ import type { NextFunction, Request, Response } from "express";
 import { notificationService } from "../services/notification.service.js";
 
 export const notificationController = {
+  getRecipientGroup(req: Request, res: Response, next: NextFunction): void {
+    try {
+      res.json(notificationService.getRecipientGroup(req.query.group));
+    } catch (error) {
+      next(error);
+    }
+  },
+
   getMine(req: Request, res: Response, next: NextFunction): void {
     try {
       res.json(notificationService.getForUser(req.user.id, req.query.limit));
@@ -29,8 +37,11 @@ export const notificationController = {
 
   sendAsAdmin(req: Request, res: Response, next: NextFunction): void {
     try {
-      const notification = notificationService.create(req.body ?? {}, req.user.id);
-      res.status(201).json({ notification });
+      const result = notificationService.createAsAdmin(
+        req.body ?? {},
+        req.user.id,
+      );
+      res.status(201).json(result);
     } catch (error) {
       next(error);
     }

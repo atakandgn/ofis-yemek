@@ -29,6 +29,15 @@ export const authController = {
     }
   },
 
+  completeIdentity(req: Request, res: Response, next: NextFunction): void {
+    try {
+      const result = authService.completeIdentity(req.user.id, req.body);
+      res.json(result);
+    } catch (error) {
+      next(error);
+    }
+  },
+
   updateProfile(req: Request, res: Response, next: NextFunction): void {
     try {
       const result = authService.updateProfile(req.user.id, req.body);

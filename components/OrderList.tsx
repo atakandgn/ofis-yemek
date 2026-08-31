@@ -281,6 +281,11 @@ const OrderList: React.FC<OrderListProps> = ({
                       </span>
                     )}
                   </div>
+                  {order.fullName && (
+                    <p className="mt-0.5 truncate text-[10px] font-semibold text-slate-500 dark:text-zinc-400" title={order.fullName}>
+                      {order.fullName}
+                    </p>
+                  )}
                   <p className="mt-0.5 text-[10px] font-semibold text-slate-400">
                     {formatOrderTime(order.updatedAt || order.createdAt)} · {order.choices.reduce((sum, choice) => sum + choice.quantity, 0)} ürün
                   </p>
@@ -392,6 +397,11 @@ const OrderList: React.FC<OrderListProps> = ({
                             </span>
                           )}
                         </div>
+                        {order.fullName && (
+                          <span className="mt-0.5 block max-w-[140px] truncate text-[9px] font-semibold text-slate-500 dark:text-zinc-400" title={order.fullName}>
+                            {order.fullName}
+                          </span>
+                        )}
                         <span className="mt-0.5 block text-[9px] font-semibold text-slate-400">
                           {formatOrderTime(order.updatedAt || order.createdAt)}
                         </span>

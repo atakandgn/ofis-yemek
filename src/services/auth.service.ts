@@ -4,6 +4,10 @@ import { hashPassword, comparePassword } from "../utils/password.js";
 import { signToken } from "../utils/jwt.js";
 import { publish } from "../realtime/sseHub.js";
 import { gameBadgeService } from "./game-badge.service.js";
+import {
+  hasCompleteIdentity,
+  validatePersonName,
+} from "../utils/personName.js";
 
 export interface RegisterInput {
   username: string;
@@ -19,6 +23,32 @@ export interface UpdateProfileInput {
   currentPassword: string;
   newUsername?: string;
   newPassword?: string;
+  name?: string;
+  surname?: string;
+}
+
+function identityValues(name: unknown, surname: unknown) {
+  const validName = validatePersonName(name, "Ad");
+  if (validName.valid === false) throw { status: 400, message: validName.error };
+  const validSurname = validatePersonName(surname, "Soyad");
+  if (validSurname.valid === false) {
+    throw { status: 400, message: validSurname.error };
+  }
+  return { name: validName.value, surname: validSurname.value };
+}
+
+function userDto(user: NonNullable<ReturnType<typeof userRepo.findById>>) {
+  if (!user) throw { status: 404, message: "Kullanıcı bulunamadı" };
+  return {
+    id: user.id,
+    username: user.username,
+    name: user.name,
+    surname: user.surname,
+    profileComplete: hasCompleteIdentity(user),
+    role: user.role,
+    stats: { totalOrders: user.total_orders, totalSpent: user.total_spent },
+    equippedBadge: gameBadgeService.getEquipped(user.id),
+  };
 }
 
 export const authService = {
@@ -59,31 +89,44 @@ export const authService = {
     });
     return {
       token,
-      user: {
-        id: user.id,
-        username: user.username,
-        role: user.role,
-        stats: { totalOrders: user.total_orders, totalSpent: user.total_spent },
-        equippedBadge: gameBadgeService.getEquipped(user.id),
-      },
+      user: userDto(user),
     };
   },
 
   getMe(userId: number) {
     const user = userRepo.findById(userId);
     if (!user) throw { status: 404, message: "Kullanıcı bulunamadı" };
-    return {
-      id: user.id,
-      username: user.username,
-      role: user.role,
-      stats: { totalOrders: user.total_orders, totalSpent: user.total_spent },
-      equippedBadge: gameBadgeService.getEquipped(user.id),
-    };
+    return userDto(user);
+  },
+
+  completeIdentity(userId: number, input: { name?: unknown; surname?: unknown }) {
+    const user = userRepo.findById(userId);
+    if (!user) throw { status: 404, message: "Kullanıcı bulunamadı" };
+    if (hasCompleteIdentity(user)) {
+      throw {
+        status: 409,
+        message: "Ad-soyad bilgisi profil ayarlarından değiştirilebilir",
+      };
+    }
+    const identity = identityValues(input.name, input.surname);
+    userRepo.updateIdentity(userId, identity.name, identity.surname);
+    publish("userIdentityUpdated", {
+      userId,
+      ...identity,
+      fullName: `${identity.name} ${identity.surname}`,
+    });
+    return { user: userDto(userRepo.findById(userId)!) };
   },
 
   updateProfile(
     userId: number,
-    { currentPassword, newUsername, newPassword }: UpdateProfileInput,
+    {
+      currentPassword,
+      newUsername,
+      newPassword,
+      name,
+      surname,
+    }: UpdateProfileInput,
   ) {
     const user = userRepo.findById(userId);
     if (!user) throw { status: 404, message: "Kullanıcı bulunamadı" };
@@ -109,6 +152,21 @@ export const authService = {
       userRepo.updatePassword(userId, hashPassword(newPassword));
     }
 
+    const nextIdentity = identityValues(
+      name === undefined ? user.name : name,
+      surname === undefined ? user.surname : surname,
+    );
+    const identityChanged =
+      nextIdentity.name !== user.name || nextIdentity.surname !== user.surname;
+    if (identityChanged) {
+      userRepo.updateIdentity(userId, nextIdentity.name, nextIdentity.surname);
+      publish("userIdentityUpdated", {
+        userId,
+        ...nextIdentity,
+        fullName: `${nextIdentity.name} ${nextIdentity.surname}`,
+      });
+    }
+
     const updated = userRepo.findById(userId)!;
     const token = signToken({
       id: updated.id,
@@ -119,16 +177,7 @@ export const authService = {
     return {
       message: "Profil güncellendi",
       token,
-      user: {
-        id: updated.id,
-        username: updated.username,
-        role: updated.role,
-        stats: {
-          totalOrders: updated.total_orders,
-          totalSpent: updated.total_spent,
-        },
-        equippedBadge: gameBadgeService.getEquipped(updated.id),
-      },
+      user: userDto(updated),
     };
   },
 };

@@ -1,5 +1,5 @@
-import React, { useState } from "react";
-import { BellRing, Bot, Send, Users } from "lucide-react";
+import React, { useEffect, useState } from "react";
+import { BellRing, Bot, RefreshCw, Send, Users } from "lucide-react";
 import { toast } from "react-toastify";
 import type { NotificationType } from "../../types";
 import { notificationService } from "../../services/notificationService";
@@ -57,6 +57,32 @@ const AdminNotifications: React.FC<Props> = ({ token, users, settings, onSetting
   const [type, setType] = useState<NotificationType>(first.type);
   const [target, setTarget] = useState<string>("");
   const [sending, setSending] = useState(false);
+  const [unpaidRecipients, setUnpaidRecipients] = useState<
+    Array<{ id: number; username: string; totalPrice: number }>
+  >([]);
+  const [unpaidRecipientsLoading, setUnpaidRecipientsLoading] = useState(false);
+  const [unpaidRecipientsError, setUnpaidRecipientsError] = useState(false);
+
+  const loadUnpaidRecipients = async () => {
+    setUnpaidRecipientsLoading(true);
+    setUnpaidRecipientsError(false);
+    try {
+      const result = await notificationService.getRecipientGroup(
+        token,
+        "unpaid",
+      );
+      setUnpaidRecipients(result.recipients);
+    } catch {
+      setUnpaidRecipientsError(true);
+    } finally {
+      setUnpaidRecipientsLoading(false);
+    }
+  };
+
+  useEffect(() => {
+    if (target !== "unpaid") return;
+    void loadUnpaidRecipients();
+  }, [target, token]);
 
   const choose = (id: string) => {
     const template = TEMPLATES.find((item) => item.id === id) ?? first;
@@ -73,13 +99,29 @@ const AdminNotifications: React.FC<Props> = ({ token, users, settings, onSetting
     }
     setSending(true);
     try {
-      await notificationService.sendAsAdmin(token, {
+      const result = await notificationService.sendAsAdmin(token, {
         title: title.trim(),
         message: message.trim(),
         type,
-        targetUserId: target ? Number(target) : null,
+        targetUserId:
+          target && target !== "unpaid" ? Number(target) : null,
+        ...(target === "unpaid" ? { targetGroup: "unpaid" as const } : {}),
       });
-      toast.success(target ? "Kullanıcıya bildirim gönderildi" : "Duyuru herkese gönderildi");
+      if (target === "unpaid") {
+        if (result.recipientCount === 0) {
+          toast.info("Ödeme bekleyen kullanıcı yok; bildirim gönderilmedi");
+        } else {
+          toast.success(
+            `${result.recipientCount} ödeme bekleyen kullanıcıya bildirim gönderildi`,
+          );
+        }
+      } else {
+        toast.success(
+          target
+            ? "Kullanıcıya bildirim gönderildi"
+            : "Duyuru herkese gönderildi",
+        );
+      }
     } catch (error) {
       toast.error(error instanceof Error ? error.message : "Bildirim gönderilemedi");
     } finally {
@@ -95,13 +137,68 @@ const AdminNotifications: React.FC<Props> = ({ token, users, settings, onSetting
   return (
     <div className="grid items-start gap-6 xl:grid-cols-[minmax(0,1fr)_minmax(0,1.15fr)]">
       <section data-tour="notifications-manual" className="rounded-3xl border border-slate-200 bg-white p-5 shadow-sm dark:border-zinc-800 dark:bg-zinc-900 sm:p-6">
-        <div className="flex items-center gap-3"><span className="flex h-11 w-11 items-center justify-center rounded-2xl bg-indigo-50 text-indigo-600 dark:bg-indigo-950/40 dark:text-indigo-300"><Send className="h-5 w-5" /></span><div><h2 className="text-base font-black">Manuel duyuru</h2><p className="text-xs font-medium text-slate-500 dark:text-zinc-400">Herkese veya belirli bir kullanıcıya gönder.</p></div></div>
+        <div className="flex items-center gap-3"><span className="flex h-11 w-11 items-center justify-center rounded-2xl bg-indigo-50 text-indigo-600 dark:bg-indigo-950/40 dark:text-indigo-300"><Send className="h-5 w-5" /></span><div><h2 className="text-base font-black">Manuel duyuru</h2><p className="text-xs font-medium text-slate-500 dark:text-zinc-400">Herkese, ödeme bekleyenlere veya belirli bir kullanıcıya gönder.</p></div></div>
         <div className="mt-5 grid grid-cols-2 gap-2 sm:grid-cols-5 xl:grid-cols-3">{TEMPLATES.map((template) => <button key={template.id} type="button" onClick={() => choose(template.id)} className={`rounded-2xl border p-3 text-left transition ${template.tone} ${templateId === template.id ? "ring-2 ring-current ring-offset-2 dark:ring-offset-zinc-900" : "opacity-70 hover:opacity-100"}`}><span className="text-xl">{template.emoji}</span><span className="mt-2 block text-[10px] font-black">{template.label}</span></button>)}</div>
         <div className="mt-5 space-y-4">
-          <label className="block"><span className="mb-1.5 block text-[10px] font-black uppercase tracking-wider text-slate-400">Alıcı</span><select value={target} onChange={(event) => setTarget(event.target.value)} className="w-full rounded-xl border border-slate-200 bg-slate-50 px-3 py-3 text-sm font-bold outline-none focus:border-indigo-400 dark:border-zinc-700 dark:bg-zinc-800"><option value="">Tüm onaylı kullanıcılar</option>{users.filter((user) => user.approved).map((user) => <option key={user.id} value={user.id}>{user.username}</option>)}</select></label>
+          <label className="block"><span className="mb-1.5 block text-[10px] font-black uppercase tracking-wider text-slate-400">Alıcı</span><select value={target} onChange={(event) => setTarget(event.target.value)} className="w-full rounded-xl border border-slate-200 bg-slate-50 px-3 py-3 text-sm font-bold outline-none focus:border-indigo-400 dark:border-zinc-700 dark:bg-zinc-800"><option value="">Tüm onaylı kullanıcılar</option><option value="unpaid">💳 Ödeme yapmamış kişiler</option>{users.filter((user) => user.approved).map((user) => <option key={user.id} value={user.id}>{user.username}</option>)}</select></label>
+          {target === "unpaid" && (
+            <div className="overflow-hidden rounded-2xl border border-cyan-200 bg-cyan-50/60 dark:border-cyan-900/60 dark:bg-cyan-950/20">
+              <div className="flex items-center justify-between gap-3 border-b border-cyan-200/70 px-4 py-3 dark:border-cyan-900/60">
+                <div>
+                  <p className="text-xs font-black text-cyan-800 dark:text-cyan-200">
+                    Ödeme bekleyen alıcılar
+                  </p>
+                  <p className="mt-0.5 text-[10px] font-semibold text-cyan-600 dark:text-cyan-400">
+                    {unpaidRecipientsLoading
+                      ? "Güncel liste yükleniyor…"
+                      : `${unpaidRecipients.length} kişi seçildi`}
+                  </p>
+                </div>
+                <button
+                  type="button"
+                  onClick={() => void loadUnpaidRecipients()}
+                  disabled={unpaidRecipientsLoading}
+                  aria-label="Ödeme bekleyen alıcıları yenile"
+                  className="flex h-8 w-8 items-center justify-center rounded-lg bg-white text-cyan-700 shadow-sm transition hover:bg-cyan-100 disabled:opacity-50 dark:bg-zinc-900 dark:text-cyan-300"
+                >
+                  <RefreshCw
+                    className={`h-3.5 w-3.5 ${unpaidRecipientsLoading ? "animate-spin" : ""}`}
+                  />
+                </button>
+              </div>
+              {unpaidRecipientsLoading ? (
+                <div className="space-y-2 p-3">
+                  {[0, 1, 2].map((item) => (
+                    <div key={item} className="h-9 animate-pulse rounded-xl bg-cyan-100/70 dark:bg-cyan-900/30" />
+                  ))}
+                </div>
+              ) : unpaidRecipientsError ? (
+                <div className="p-4 text-center text-xs font-bold text-rose-600 dark:text-rose-300">
+                  Alıcı listesi yüklenemedi.
+                </div>
+              ) : unpaidRecipients.length === 0 ? (
+                <div className="p-4 text-center text-xs font-bold text-emerald-700 dark:text-emerald-300">
+                  Ödeme bekleyen kullanıcı bulunmuyor.
+                </div>
+              ) : (
+                <div className="max-h-48 space-y-1.5 overflow-y-auto p-3">
+                  {unpaidRecipients.map((recipient) => (
+                    <div key={recipient.id} className="flex items-center justify-between gap-3 rounded-xl bg-white px-3 py-2 shadow-sm dark:bg-zinc-900">
+                      <span className="min-w-0 truncate text-xs font-black text-slate-700 dark:text-zinc-200">
+                        {recipient.username}
+                      </span>
+                      <span className="shrink-0 text-[10px] font-black text-cyan-700 dark:text-cyan-300">
+                        ₺{recipient.totalPrice.toLocaleString("tr-TR")}
+                      </span>
+                    </div>
+                  ))}
+                </div>
+              )}
+            </div>
+          )}
           <label className="block"><span className="mb-1.5 block text-[10px] font-black uppercase tracking-wider text-slate-400">Başlık</span><input value={title} maxLength={80} onChange={(event) => setTitle(event.target.value)} className="w-full rounded-xl border border-slate-200 bg-slate-50 px-3 py-3 text-sm font-bold outline-none focus:border-indigo-400 dark:border-zinc-700 dark:bg-zinc-800" /></label>
           <label className="block"><span className="mb-1.5 flex justify-between text-[10px] font-black uppercase tracking-wider text-slate-400"><span>Mesaj</span><span>{message.length}/500</span></span><textarea value={message} maxLength={500} rows={5} onChange={(event) => setMessage(event.target.value)} className="w-full resize-none rounded-xl border border-slate-200 bg-slate-50 px-3 py-3 text-sm leading-relaxed outline-none focus:border-indigo-400 dark:border-zinc-700 dark:bg-zinc-800" /></label>
-          <button type="button" onClick={() => void send()} disabled={sending} className="flex w-full items-center justify-center gap-2 rounded-xl bg-indigo-600 py-3.5 text-sm font-black text-white hover:bg-indigo-700 disabled:opacity-50"><Send className="h-4 w-4" />{sending ? "Gönderiliyor…" : target ? "Kullanıcıya gönder" : "Herkese gönder"}</button>
+          <button type="button" onClick={() => void send()} disabled={sending} className="flex w-full items-center justify-center gap-2 rounded-xl bg-indigo-600 py-3.5 text-sm font-black text-white hover:bg-indigo-700 disabled:opacity-50"><Send className="h-4 w-4" />{sending ? "Gönderiliyor…" : target === "unpaid" ? "Ödeme yapmayanlara gönder" : target ? "Kullanıcıya gönder" : "Herkese gönder"}</button>
         </div>
       </section>
 

@@ -13,6 +13,7 @@ import { publish } from "../realtime/sseHub.js";
 import { notificationService } from "./notification.service.js";
 import { notificationSettingsService } from "./notification-settings.service.js";
 import { restaurantRepo } from "../repositories/restaurant.repo.js";
+import { syncOrderLeaguePodiumBadges } from "./order-league-badge.service.js";
 
 function favoriteFingerprint(choices: OrderItem[]): string {
   const grouped = new Map<string, number>();
@@ -106,6 +107,7 @@ export const orderService = {
     const stats = userRepo.getStats(userId)!;
     const newScore = stats.total_orders * 10 + stats.total_spent / 10;
     userRepo.updateScore(userId, newScore);
+    syncOrderLeaguePodiumBadges();
 
     const orders = orderRepo.getAll();
     publish("orderSaved", { orders, savedBy: username });
@@ -142,6 +144,7 @@ export const orderService = {
         userRepo.updateScore(targetUserId, newScore);
       }
     }
+    syncOrderLeaguePodiumBadges();
 
     const orders = orderRepo.getAll();
     publish("orderDeleted", { orders });
@@ -149,6 +152,7 @@ export const orderService = {
   },
 
   getLeaderboard() {
+    syncOrderLeaguePodiumBadges();
     return userRepo.getLeaderboard().map((u) => ({
       username: u.username,
       totalOrders: u.total_orders,
@@ -266,6 +270,7 @@ export const orderService = {
         }
       }
     }
+    syncOrderLeaguePodiumBadges();
 
     const activeRestaurant = restaurantRepo.getActive();
     historyRepo.create(

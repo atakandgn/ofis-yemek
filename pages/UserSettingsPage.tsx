@@ -1,15 +1,20 @@
 import React, { useEffect, useState } from "react";
-import { useNavigate } from "react-router-dom";
+import { useLocation, useNavigate } from "react-router-dom";
 import { toast } from "react-toastify";
 import { useAuth } from "../context/AuthContext";
 import { API_BASE_URL } from "../constants";
 import { gameScoreService } from "../services/gameScoreService";
 import type { GameBadge } from "../types";
+import {
+  PERSON_NAME_MAX_LENGTH,
+  validatePersonName,
+} from "../src/utils/personName";
 
 const API_URL = API_BASE_URL;
 
 const UserSettingsPage: React.FC = () => {
   const navigate = useNavigate();
+  const location = useLocation();
   const { user, token, updateProfile } = useAuth();
 
   const backPath = user?.role === "admin" ? "/admin" : "/";
@@ -23,6 +28,8 @@ const UserSettingsPage: React.FC = () => {
 
   const [currentPassword, setCurrentPassword] = useState("");
   const [newUsername, setNewUsername] = useState(user?.username || "");
+  const [name, setName] = useState(user?.name || "");
+  const [surname, setSurname] = useState(user?.surname || "");
   const [newPassword, setNewPassword] = useState("");
   const [confirmPassword, setConfirmPassword] = useState("");
   const [isSubmitting, setIsSubmitting] = useState(false);
@@ -39,6 +46,23 @@ const UserSettingsPage: React.FC = () => {
       .catch(() => toast.error("Rozet koleksiyonu yüklenemedi"))
       .finally(() => setBadgesLoading(false));
   }, []);
+
+  useEffect(() => {
+    if (location.hash !== "#badges") return;
+    const frame = window.requestAnimationFrame(() => {
+      const badgeSection = document.getElementById("badges");
+      if (!badgeSection) return;
+      const reduceMotion = window.matchMedia(
+        "(prefers-reduced-motion: reduce)",
+      ).matches;
+      badgeSection.scrollIntoView({
+        behavior: reduceMotion ? "auto" : "smooth",
+        block: "start",
+      });
+      badgeSection.focus({ preventScroll: true });
+    });
+    return () => window.cancelAnimationFrame(frame);
+  }, [location.hash]);
 
   const handleEquipBadge = async (badgeId: number | null) => {
     if (!user || !token) return;
@@ -59,6 +83,16 @@ const UserSettingsPage: React.FC = () => {
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
+
+    const validName = validatePersonName(name, "Ad");
+    const validSurname = validatePersonName(surname, "Soyad");
+    if (!validName.valid || !validSurname.valid) {
+      toast.error(
+        validName.valid === false ? validName.error : validSurname.valid === false ? validSurname.error : "Ad-soyad geçersiz",
+        { theme: isDark ? "dark" : "light" },
+      );
+      return;
+    }
 
     if (!currentPassword) {
       toast.error("Mevcut şifrenizi girin", {
@@ -81,7 +115,12 @@ const UserSettingsPage: React.FC = () => {
       return;
     }
 
-    if (!newPassword && newUsername === user?.username) {
+    if (
+      !newPassword &&
+      newUsername === user?.username &&
+      validName.value === user?.name &&
+      validSurname.value === user?.surname
+    ) {
       toast.info("Değişiklik yapılmadı", { theme: isDark ? "dark" : "light" });
       return;
     }
@@ -98,6 +137,8 @@ const UserSettingsPage: React.FC = () => {
           currentPassword,
           newUsername: newUsername !== user?.username ? newUsername : undefined,
           newPassword: newPassword || undefined,
+          name: validName.value,
+          surname: validSurname.value,
         }),
       });
 
@@ -218,6 +259,50 @@ const UserSettingsPage: React.FC = () => {
                 />
               </div>
 
+              <div className="grid gap-5 sm:grid-cols-2">
+                <div>
+                  <label htmlFor="profile-name" className="mb-2 block text-sm font-bold text-slate-700 dark:text-slate-300">
+                    <span className="flex items-center gap-2">
+                      <span className="h-5 w-1.5 rounded-full bg-emerald-500" />
+                      Ad
+                    </span>
+                  </label>
+                  <input
+                    id="profile-name"
+                    type="text"
+                    autoComplete="given-name"
+                    value={name}
+                    onChange={(event) => setName(event.target.value)}
+                    maxLength={PERSON_NAME_MAX_LENGTH}
+                    className="w-full rounded-xl border border-slate-200 bg-slate-50 px-4 py-3 font-medium text-slate-800 outline-none transition-all focus:border-indigo-500 focus:ring-2 focus:ring-indigo-500/50 dark:border-zinc-600 dark:bg-zinc-700 dark:text-white"
+                    placeholder="Adınız"
+                    required
+                  />
+                </div>
+                <div>
+                  <label htmlFor="profile-surname" className="mb-2 block text-sm font-bold text-slate-700 dark:text-slate-300">
+                    <span className="flex items-center gap-2">
+                      <span className="h-5 w-1.5 rounded-full bg-emerald-500" />
+                      Soyad
+                    </span>
+                  </label>
+                  <input
+                    id="profile-surname"
+                    type="text"
+                    autoComplete="family-name"
+                    value={surname}
+                    onChange={(event) => setSurname(event.target.value)}
+                    maxLength={PERSON_NAME_MAX_LENGTH}
+                    className="w-full rounded-xl border border-slate-200 bg-slate-50 px-4 py-3 font-medium text-slate-800 outline-none transition-all focus:border-indigo-500 focus:ring-2 focus:ring-indigo-500/50 dark:border-zinc-600 dark:bg-zinc-700 dark:text-white"
+                    placeholder="Soyadınız"
+                    required
+                  />
+                </div>
+                <p className="-mt-3 text-xs font-semibold text-slate-400 sm:col-span-2">
+                  Yalnızca harf ve kelimeler arasında boşluk kullanılabilir.
+                </p>
+              </div>
+
               {/* Mevcut Şifre */}
               <div>
                 <label className="block text-sm font-bold text-slate-700 dark:text-slate-300 mb-2">
@@ -313,7 +398,11 @@ const UserSettingsPage: React.FC = () => {
             </div>
           </div>
 
-          <section className="rounded-3xl border border-slate-100 bg-white p-6 shadow-xl shadow-slate-200/50 dark:border-zinc-700 dark:bg-zinc-800 dark:shadow-none">
+          <section
+            id="badges"
+            tabIndex={-1}
+            className="scroll-mt-24 rounded-3xl border border-slate-100 bg-white p-6 shadow-xl shadow-slate-200/50 outline-none focus:ring-4 focus:ring-violet-200 dark:border-zinc-700 dark:bg-zinc-800 dark:shadow-none dark:focus:ring-violet-900"
+          >
             <div className="flex items-start justify-between gap-4">
               <div>
                 <p className="text-[10px] font-black uppercase tracking-[0.2em] text-violet-500">Foody koleksiyonu</p>

@@ -1,11 +1,12 @@
 import { Router } from "express";
-import { authMiddleware } from "../middlewares/auth.js";
+import { authMiddleware, requireCompleteProfile } from "../middlewares/auth.js";
 import { notificationController } from "../controllers/notification.controller.js";
 
 const router = Router();
+router.use(authMiddleware, requireCompleteProfile);
 
-router.get("/", authMiddleware, notificationController.getMine);
-router.post("/read-all", authMiddleware, notificationController.markAllRead);
-router.patch("/:id/read", authMiddleware, notificationController.markRead);
+router.get("/", notificationController.getMine);
+router.post("/read-all", notificationController.markAllRead);
+router.patch("/:id/read", notificationController.markRead);
 
 export default router;

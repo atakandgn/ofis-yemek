@@ -14,6 +14,8 @@ export interface OrderRow {
   badge_id?: number | null;
   badge_code?: string | null;
   badge_season_key?: string | null;
+  profile_name?: string | null;
+  profile_surname?: string | null;
 }
 
 export interface OrderItem {
@@ -25,6 +27,7 @@ export interface OrderItem {
 export interface Order {
   userId: number;
   name: string;
+  fullName?: string | null;
   choices: OrderItem[];
   totalPrice: number;
   createdAt: string;
@@ -38,6 +41,10 @@ function formatOrder(o: OrderRow): Order {
   return {
     userId: o.user_id,
     name: o.username,
+    fullName:
+      o.profile_name?.trim() && o.profile_surname?.trim()
+        ? `${o.profile_name.trim()} ${o.profile_surname.trim()}`
+        : null,
     choices: JSON.parse(o.choices) as OrderItem[],
     totalPrice: o.total_price,
     createdAt: o.created_at,
@@ -63,7 +70,10 @@ export const orderRepo = {
                 badges.id AS badge_id,
                 badges.badge_code,
                 seasons.season_key AS badge_season_key
+                , profile_users.name AS profile_name
+                , profile_users.surname AS profile_surname
          FROM orders
+         LEFT JOIN users profile_users ON profile_users.id = orders.user_id
          LEFT JOIN user_badge_equipment equipment
            ON equipment.user_id = orders.user_id
          LEFT JOIN game_badges badges ON badges.id = equipment.badge_id
@@ -144,13 +154,13 @@ export const orderRepo = {
   }> {
     return db
       .prepare(
-        `SELECT o.id AS orderId,
+        `SELECT DISTINCT o.id AS orderId,
                 o.user_id AS userId,
                 u.username,
                 o.total_price AS totalPrice
          FROM orders o
          JOIN users u ON u.id = o.user_id
-         WHERE o.is_paid = 0 AND u.approved = 1`,
+         WHERE COALESCE(o.is_paid, 0) <> 1 AND u.approved = 1`,
       )
       .all() as Array<{
       orderId: number;

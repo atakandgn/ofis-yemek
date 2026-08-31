@@ -14,6 +14,21 @@ export const BADGE_DEFINITIONS = {
     emoji: "🥛",
     tone: "bronze",
   },
+  order_gold_fork: {
+    name: "Altın Çatal",
+    emoji: "🍴",
+    tone: "gold",
+  },
+  order_silver_tray: {
+    name: "Gümüş Tepsi",
+    emoji: "🍽️",
+    tone: "silver",
+  },
+  order_bronze_spoon: {
+    name: "Bronz Kaşık",
+    emoji: "🥄",
+    tone: "bronze",
+  },
   triple_menu: {
     name: "Üçlü Menü",
     emoji: "🍱",
@@ -56,6 +71,7 @@ export function formatBadge(input: {
   season_key: string;
 }) {
   const definition = getBadgeDefinition(input.badge_code);
+  const isOrderLeagueBadge = input.badge_code.startsWith("order_");
   return {
     id: input.id,
     code: input.badge_code,
@@ -63,6 +79,8 @@ export function formatBadge(input: {
     emoji: definition.emoji,
     tone: definition.tone,
     seasonKey: input.season_key,
-    seasonLabel: seasonLabel(input.season_key),
+    seasonLabel: isOrderLeagueBadge
+      ? "Ofisin Lezzet Ligi"
+      : seasonLabel(input.season_key),
   };
 }

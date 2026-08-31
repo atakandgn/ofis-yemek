@@ -3,6 +3,8 @@ import { db } from "../db/index.js";
 export interface UserRow {
   id: number;
   username: string;
+  name: string;
+  surname: string;
   password: string;
   role: string;
   approved: number;
@@ -86,6 +88,14 @@ export const userRepo = {
     );
   },
 
+  updateIdentity(id: number, name: string, surname: string): void {
+    db.prepare("UPDATE users SET name = ?, surname = ? WHERE id = ?").run(
+      name,
+      surname,
+      id,
+    );
+  },
+
   setRole(id: number, role: string): void {
     db.prepare("UPDATE users SET role = ? WHERE id = ?").run(role, id);
   },
@@ -128,6 +138,7 @@ export const userRepo = {
   },
 
   getLeaderboard(): Array<{
+    id: number;
     username: string;
     total_orders: number;
     total_spent: number;
@@ -136,13 +147,14 @@ export const userRepo = {
     return db
       .prepare(
         `
-        SELECT username, total_orders, total_spent, score
+        SELECT id, username, total_orders, total_spent, score
         FROM users
         WHERE approved = 1 AND total_orders > 0
         ORDER BY score DESC, total_orders DESC
       `,
       )
       .all() as Array<{
+      id: number;
       username: string;
       total_orders: number;
       total_spent: number;

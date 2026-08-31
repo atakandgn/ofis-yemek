@@ -1,13 +1,14 @@
 import { Router } from "express";
 import { gameScoreController } from "../controllers/game-score.controller.js";
-import { authMiddleware } from "../middlewares/auth.js";
+import { authMiddleware, requireCompleteProfile } from "../middlewares/auth.js";
 
 const router = Router();
+router.use(authMiddleware, requireCompleteProfile);
 
-router.post("/scores", authMiddleware, gameScoreController.submit);
-router.get("/seasons", authMiddleware, gameScoreController.getSeasons);
-router.get("/badges/me", authMiddleware, gameScoreController.getMyBadges);
-router.patch("/badges/equipped", authMiddleware, gameScoreController.equipBadge);
-router.get("/leaderboard", authMiddleware, gameScoreController.getLeaderboard);
+router.post("/scores", gameScoreController.submit);
+router.get("/seasons", gameScoreController.getSeasons);
+router.get("/badges/me", gameScoreController.getMyBadges);
+router.patch("/badges/equipped", gameScoreController.equipBadge);
+router.get("/leaderboard", gameScoreController.getLeaderboard);
 
 export default router;

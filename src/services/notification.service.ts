@@ -4,6 +4,7 @@ import {
   type NotificationType,
 } from "../repositories/notification.repo.js";
 import { userRepo } from "../repositories/user.repo.js";
+import { orderRepo } from "../repositories/order.repo.js";
 import { publish, publishToUser } from "../realtime/sseHub.js";
 
 const NOTIFICATION_TYPES: NotificationType[] = [
@@ -24,6 +25,9 @@ function formatNotification(row: NotificationRow, isRead = false) {
     targetUserId: row.target_user_id,
     createdAt: row.created_at,
     isRead: row.is_read !== undefined ? row.is_read === 1 : isRead,
+    actionPath: row.automation_key?.startsWith("badge:")
+      ? "/settings#badges"
+      : null,
   };
 }
 
@@ -32,6 +36,44 @@ interface CreateNotificationInput {
   message?: unknown;
   type?: unknown;
   targetUserId?: unknown;
+  targetGroup?: unknown;
+}
+
+function validateNotificationContent(input: CreateNotificationInput) {
+  const title = typeof input.title === "string" ? input.title.trim() : "";
+  const message =
+    typeof input.message === "string" ? input.message.trim() : "";
+  const type = input.type as NotificationType;
+
+  if (title.length < 2 || title.length > 80) {
+    throw { status: 400, message: "Başlık 2-80 karakter olmalı" };
+  }
+  if (message.length < 2 || message.length > 500) {
+    throw { status: 400, message: "Mesaj 2-500 karakter olmalı" };
+  }
+  if (!NOTIFICATION_TYPES.includes(type)) {
+    throw { status: 400, message: "Geçersiz bildirim türü" };
+  }
+
+  return { title, message, type };
+}
+
+function getUnpaidRecipients() {
+  const recipients = new Map<
+    number,
+    { id: number; username: string; totalPrice: number }
+  >();
+  for (const order of orderRepo.getUnpaidApproved()) {
+    const current = recipients.get(order.userId);
+    recipients.set(order.userId, {
+      id: order.userId,
+      username: order.username,
+      totalPrice: (current?.totalPrice ?? 0) + order.totalPrice,
+    });
+  }
+  return Array.from(recipients.values()).sort((left, right) =>
+    left.username.localeCompare(right.username, "tr-TR"),
+  );
 }
 
 export const notificationService = {
@@ -65,20 +107,7 @@ export const notificationService = {
   },
 
   create(input: CreateNotificationInput, createdByUserId: number | null) {
-    const title = typeof input.title === "string" ? input.title.trim() : "";
-    const message =
-      typeof input.message === "string" ? input.message.trim() : "";
-    const type = input.type as NotificationType;
-
-    if (title.length < 2 || title.length > 80) {
-      throw { status: 400, message: "Başlık 2-80 karakter olmalı" };
-    }
-    if (message.length < 2 || message.length > 500) {
-      throw { status: 400, message: "Mesaj 2-500 karakter olmalı" };
-    }
-    if (!NOTIFICATION_TYPES.includes(type)) {
-      throw { status: 400, message: "Geçersiz bildirim türü" };
-    }
+    const { title, message, type } = validateNotificationContent(input);
 
     let targetUserId: number | null = null;
     if (input.targetUserId !== undefined && input.targetUserId !== null) {
@@ -109,6 +138,44 @@ export const notificationService = {
     }
 
     return notification;
+  },
+
+  createAsAdmin(
+    input: CreateNotificationInput,
+    createdByUserId: number,
+  ) {
+    if (input.targetGroup === undefined || input.targetGroup === null) {
+      const notification = this.create(input, createdByUserId);
+      return {
+        notifications: [notification],
+        recipientCount: input.targetUserId == null ? null : 1,
+      };
+    }
+
+    if (input.targetGroup !== "unpaid") {
+      throw { status: 400, message: "Geçersiz alıcı grubu" };
+    }
+    if (input.targetUserId !== undefined && input.targetUserId !== null) {
+      throw {
+        status: 400,
+        message: "Alıcı grubu ve tek kullanıcı birlikte seçilemez",
+      };
+    }
+
+    validateNotificationContent(input);
+    const recipients = getUnpaidRecipients();
+    const notifications = recipients.map((recipient) =>
+      this.create({ ...input, targetUserId: recipient.id }, createdByUserId),
+    );
+    return { notifications, recipientCount: recipients.length };
+  },
+
+  getRecipientGroup(group: unknown) {
+    if (group !== "unpaid") {
+      throw { status: 400, message: "Geçersiz alıcı grubu" };
+    }
+    const recipients = getUnpaidRecipients();
+    return { recipients, recipientCount: recipients.length };
   },
 
   createSystem(input: {

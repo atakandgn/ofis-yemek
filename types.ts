@@ -7,6 +7,7 @@ export interface OrderItem {
 export interface Order {
   userId: number;
   name: string;
+  fullName?: string | null;
   choices: OrderItem[];
   totalPrice: number;
   createdAt: string;
@@ -36,6 +37,9 @@ export interface GameBadge extends EquippedBadge {
 export interface User {
   id: number;
   username: string;
+  name: string;
+  surname: string;
+  profileComplete: boolean;
   role: "admin" | "user";
   stats: {
     totalOrders: number;
@@ -90,6 +94,7 @@ export interface AppNotification {
   targetUserId: number | null;
   createdAt: string;
   isRead: boolean;
+  actionPath: string | null;
 }
 
 export interface NotificationListResponse {
