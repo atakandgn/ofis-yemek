@@ -78,7 +78,7 @@ const MemoryTrayGame: React.FC<MiniGameProps> = ({
   const matchedIdsRef = useRef<string[]>([]);
   const shieldAvailableRef = useRef(boostId === "doner");
   const { impact, triggerDamage, playSuccess, clearImpact } =
-    useGameFeedback(soundEnabled);
+    useGameFeedback(soundEnabled, "memory", phase !== "result");
   const {
     submission,
     submit: submitScore,

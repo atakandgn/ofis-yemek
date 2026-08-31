@@ -88,7 +88,7 @@ const HungerBossGame: React.FC<MiniGameProps> = ({
   const shieldAvailableRef = useRef(boostId === "doner");
   const spawnTargetRef = useRef<() => void>(() => undefined);
   const { impact, triggerDamage, clearImpact } =
-    useGameFeedback(soundEnabled);
+    useGameFeedback(soundEnabled, "hunger", phase === "playing");
   const {
     submission,
     submit: submitScore,

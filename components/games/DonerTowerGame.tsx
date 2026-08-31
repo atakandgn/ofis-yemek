@@ -66,7 +66,7 @@ const DonerTowerGame: React.FC<MiniGameProps> = ({
   const dropLockedRef = useRef(false);
   const gameEndedRef = useRef(false);
   const { impact, triggerDamage, playSuccess, clearImpact } =
-    useGameFeedback(soundEnabled);
+    useGameFeedback(soundEnabled, "tower", phase === "playing");
   const {
     submission,
     submit: submitScore,

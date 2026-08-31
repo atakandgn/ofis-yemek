@@ -1,4 +1,4 @@
-import React, { useEffect, useRef, useState } from "react";
+import React, { useCallback, useEffect, useRef, useState } from "react";
 import ReactDOM from "react-dom";
 import confetti from "canvas-confetti";
 import {
@@ -113,6 +113,7 @@ const GAME_OPTIONS: GameOption[] = [
 
 const FOCUSABLE_SELECTOR =
   'button:not([disabled]), [href], input:not([disabled]), select:not([disabled]), textarea:not([disabled]), [tabindex]:not([tabindex="-1"])';
+const GAME_SOUND_STORAGE_KEY = "ete-game-sound-enabled";
 
 const BossBattleModal: React.FC<BossBattleModalProps> = ({
   onDismiss,
@@ -123,7 +124,16 @@ const BossBattleModal: React.FC<BossBattleModalProps> = ({
   const [phase, setPhase] = useState<"boost" | "game-select" | "game">(
     "boost",
   );
-  const [soundEnabled, setSoundEnabled] = useState(true);
+  const [soundEnabled, setSoundEnabled] = useState(() => {
+    try {
+      const savedPreference = window.localStorage.getItem(
+        GAME_SOUND_STORAGE_KEY,
+      );
+      return savedPreference === null ? true : savedPreference === "true";
+    } catch {
+      return true;
+    }
+  });
   const dialogRef = useRef<HTMLDivElement>(null);
   const closeButtonRef = useRef<HTMLButtonElement>(null);
   const startButtonRef = useRef<HTMLButtonElement>(null);
@@ -210,6 +220,21 @@ const BossBattleModal: React.FC<BossBattleModalProps> = ({
     setSelectedGame(null);
     setPhase("game-select");
   };
+
+  const toggleSound = useCallback(() => {
+    setSoundEnabled((enabled) => {
+      const nextEnabled = !enabled;
+      try {
+        window.localStorage.setItem(
+          GAME_SOUND_STORAGE_KEY,
+          String(nextEnabled),
+        );
+      } catch {
+        // Sound still works for this session when storage is unavailable.
+      }
+      return nextEnabled;
+    });
+  }, []);
 
   const activeGame = GAME_OPTIONS.find((game) => game.id === selectedGame);
 
@@ -544,7 +569,7 @@ const BossBattleModal: React.FC<BossBattleModalProps> = ({
               <HungerBossGame
                 boostId={selectedBoost.id}
                 soundEnabled={soundEnabled}
-                onToggleSound={() => setSoundEnabled((enabled) => !enabled)}
+                onToggleSound={toggleSound}
                 onChooseGame={chooseAnotherGame}
                 onGoToOrder={onStart}
               />
@@ -552,7 +577,7 @@ const BossBattleModal: React.FC<BossBattleModalProps> = ({
               <MemoryTrayGame
                 boostId={selectedBoost.id}
                 soundEnabled={soundEnabled}
-                onToggleSound={() => setSoundEnabled((enabled) => !enabled)}
+                onToggleSound={toggleSound}
                 onChooseGame={chooseAnotherGame}
                 onGoToOrder={onStart}
               />
@@ -560,7 +585,7 @@ const BossBattleModal: React.FC<BossBattleModalProps> = ({
               <DonerTowerGame
                 boostId={selectedBoost.id}
                 soundEnabled={soundEnabled}
-                onToggleSound={() => setSoundEnabled((enabled) => !enabled)}
+                onToggleSound={toggleSound}
                 onChooseGame={chooseAnotherGame}
                 onGoToOrder={onStart}
               />
