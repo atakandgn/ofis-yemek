@@ -10,31 +10,32 @@ Proje artık basit bir sipariş uygulamasının oldukça ötesinde. Mevcut siste
 - Admin kullanıcı/restoran/menü yönetimi
 - Ödeme durumu ve QR/IBAN paneli
 - Canlı sohbet
-- SSE ile gerçek zamanlı güncellemeler
-- Sipariş ve Oyun Ligi
+- SSE ile gerçek zamanlı güncellemeler ve uygulama içi bildirim merkezi
+- Yapılandırılabilir otomatik ödeme, sipariş, oylama ve oyun hatırlatmaları
+- Sipariş Ligi ile aylık Oyun Ligi sezonları, günlük skor/seri takibi ve rozetler
 - Üç mini oyun ve buff sistemi
+- Admin operasyon özeti, dönemsel analitik raporlar ve CSV/PDF çıktısı
 - Açık/koyu tema ve görsel efektler
 
 bulunuyor.
 
-Bundan sonraki en doğru yön, rastgele yeni ekranlar eklemekten önce sistemi production kullanımına hazırlamak; ardından bildirim, otomasyon, ödeme ve raporlama özelliklerine odaklanmaktır.
+Bundan sonraki en doğru yön, rastgele yeni ekranlar eklemekten önce sistemi production kullanımına hazırlamak; ardından sipariş yaşam döngüsü, push bildirimleri ve gelişmiş ödeme takibine odaklanmaktır.
 
 ## İncelemede Belirlenen Önemli Teknik Durumlar
 
-- Frontend TypeScript kontrolü başarılı.
-- Production build mevcut Node `16.20.2` ile çalışmıyor. Projedeki Vite 6 daha güncel Node ortamı gerektiriyor ve `crypto.getRandomValues` hatası oluşuyor.
-- Backend TypeScript kontrolünde `db` export'u ve declaration üretimi nedeniyle `TS4023` hatası var.
-- Otomatik test, lint ve CI yapılandırması bulunmuyor.
+- Frontend ve backend TypeScript kontrolleri başarılı; bunları ayrı npm scriptleri olarak sunan bir yapı henüz yok.
+- Vite 6 için güncel Node LTS ortamı gerekiyor; `package.json` içinde bunu belirten bir `engines` alanı bulunmuyor.
+- Bildirim otomasyonu, oyun sezonu ve admin raporları için temel testler var; test framework'ü, lint ve CI yapılandırması bulunmuyor.
 - API adresi kaynak kodda sabit IP olarak tutuluyor.
 - JWT için varsayılan secret, sabit admin hesabı ve şifre bulunuyor; sunucu başlangıcında şifre loglanıyor.
 - CORS tüm kaynaklara açık; rate limit ve güvenlik başlıkları yok.
 - JWT `localStorage` içinde, SSE tokenı URL query parametresinde taşınıyor.
-- Migration sistemi sürüm tablosu yerine çalışma anında `ALTER TABLE` denemelerine dayanıyor.
+- `app_migrations` tablosu kullanılmaya başlanmış olsa da şema güncellemelerinin önemli bölümü hâlâ çalışma anındaki `ALTER TABLE` denemelerine dayanıyor.
 - Tailwind CDN üzerinden yükleniyor; production CSS optimizasyonu yok.
-- `OrderPage.tsx` 1261, `AdminPage.tsx` 1726 satır. Parçalama ihtiyacı var.
+- `OrderPage.tsx` 1344, `AdminPage.tsx` 2328 satır. Parçalama ihtiyacı var.
 - Çok sayıda dağınık `fetch`, `any` ve `@ts-ignore` kullanımı bulunuyor.
 - Aktif TypeScript sunucusuna ek olarak 1173 satırlık legacy `server.js` tutuluyor; iki backend zamanla farklılaşabilir.
-- README yeni oyunlar, Oyun Ligi ve güncel API yapısının gerisinde kalmış.
+- README bildirim merkezi, otomasyonlar, güncel Oyun Ligi ve admin raporları/API'lerinin gerisinde kalmış.
 
 ## Eklenebilecek Özellikler
 
@@ -43,14 +44,13 @@ Bundan sonraki en doğru yön, rastgele yeni ekranlar eklemekten önce sistemi p
 | PWA ve push bildirimleri | Sipariş açılışı/kapanışı, ödeme ve sonuç hatırlatmaları | Çok yüksek | Orta |
 | Otomatik sipariş yaşam döngüsü | Açılma, kapanma, kilitlenme, arşivleme ve teslim durumları | Çok yüksek | Orta |
 | Gelişmiş ödeme takibi | Borç, ödeme geçmişi, kısmi ödeme ve mutabakat | Yüksek | Orta/Yüksek |
-| Admin analitik paneli | Harcama, popüler ürün, restoran ve ödeme raporları | Yüksek | Orta |
-| Excel/CSV/PDF dışa aktarma | Restorana ve muhasebeye hazır sipariş çıktısı | Yüksek | Düşük/Orta |
+| Excel dışa aktarma | Mevcut CSV/PDF çıktısına ek olarak muhasebeye uygun çalışma kitabı | Yüksek | Düşük/Orta |
 | Menü seçenekleri | Porsiyon, ekstra malzeme, içecek ve özel istekler | Yüksek | Orta |
 | Alerjen ve beslenme tercihleri | Vejetaryen, acı, alerjen ve tercih filtreleri | Yüksek | Orta |
 | Yemek sonrası değerlendirme | Restoran, yemek ve teslimat puanlama | Orta/Yüksek | Orta |
 | Bildirim tercihleri | Kullanıcı bazında ses, push ve hatırlatma seçenekleri | Orta | Orta |
 | Gelişmiş sohbet | Mention, reaksiyon, okunmamış sayaç ve sessize alma | Orta | Orta |
-| Oyun sezonları ve rozetler | Haftalık görev, seri, başarı rozeti ve sezon ligi | Orta | Orta/Yüksek |
+| Haftalık oyun görevleri | Mevcut aylık sezon, seri ve rozet sistemine kısa dönemli hedefler | Orta | Orta |
 | Admin işlem günlüğü | Kim, neyi, ne zaman değiştirdi takibi | Yüksek | Orta |
 | Takvim ve tatil yönetimi | Resmî tatil, özel mesai ve tekrarlayan sipariş günleri | Yüksek | Orta |
 | Çoklu ofis/departman | Her ekip için ayrı menü, admin ve sipariş dönemi | Uzun vadeli | Yüksek |
@@ -61,7 +61,7 @@ Bundan sonraki en doğru yön, rastgele yeni ekranlar eklemekten önce sistemi p
 ### P0 — Production ve Güvenlik Temeli
 
 - [ ] Node sürümünü en az güncel LTS seviyesine yükselt ve `engines` alanı ekle.
-- [ ] Backend `TS4023` hatasını düzelt; frontend ve backend için ayrı `typecheck` scriptleri oluştur.
+- [ ] Frontend ve backend için ayrı `typecheck` scriptleri oluştur.
 - [ ] `VITE_API_BASE_URL`, `JWT_SECRET`, CORS origin ve veri yolu ayarlarını `.env` üzerinden yönet.
 - [ ] `.env.example` oluştur ve production ortamında varsayılan JWT secret ile başlamayı engelle.
 - [ ] Sabit admin şifresini kaldır; ilk kurulum ekranı veya environment tabanlı admin oluşturma akışı ekle.
@@ -73,7 +73,7 @@ Bundan sonraki en doğru yön, rastgele yeni ekranlar eklemekten önce sistemi p
 - [ ] Tüm API girdileri için şema doğrulama ekle.
 - [ ] Legacy `server.js` kullanımını kaldır veya tek backend kaynağına indir.
 - [ ] SQLite `foreign_keys` kontrolünü etkinleştir ve silme davranışlarını test et.
-- [ ] Sürümlü migration tablosu oluştur.
+- [ ] Kalan çalışma zamanı şema değişikliklerini `app_migrations` tabanlı, sıralı migration adımlarına taşı.
 - [ ] Audit log tablosu ve admin işlem günlüğü ekle.
 
 ### P0 — Test ve Kalite
@@ -92,14 +92,11 @@ Bundan sonraki en doğru yön, rastgele yeni ekranlar eklemekten önce sistemi p
 - [ ] Uygulamayı installable PWA haline getir.
 - [ ] Service worker ve push subscription altyapısı oluştur.
 - [ ] Kullanıcı bildirim tercihleri tablosu ekle.
-- [ ] "Sipariş açıldı", "15 dakika kaldı", "sipariş kapandı" bildirimleri gönder.
-- [ ] Ödeme yapmayan kullanıcılara isteğe bağlı hatırlatma gönder.
 - [ ] Yeni kayıt geldiğinde admin bildirimi gönder.
 - [ ] Sipariş durumlarını `collecting`, `locked`, `ordered`, `onTheWay`, `delivered` olarak modelle.
 - [ ] Süre sonunda siparişleri otomatik kilitle.
 - [ ] Admin için siparişi yeniden açma ve ek süre verme özelliği ekle.
 - [ ] Otomatik arşivleme için zamanlanmış görev oluştur.
-- [ ] Restoran seçimi sonucunu kullanıcı ekranında yayınla.
 
 ### P1 — Ödeme ve Raporlama
 
@@ -107,10 +104,9 @@ Bundan sonraki en doğru yön, rastgele yeni ekranlar eklemekten önce sistemi p
 - [ ] Ödeme tarihi, tutarı, yöntemi ve işlemi yapan admini kaydet.
 - [ ] Kısmi ödeme ve kalan borç desteği ekle.
 - [ ] Kullanıcının kendi ödeme geçmişini görebileceği ekran oluştur.
-- [ ] Admin paneline toplam tahsilat, bekleyen ödeme ve borçlu kullanıcı özeti ekle.
+- [ ] Admin paneline tahsil edilen toplam tutarı ve borçlu kullanıcı detayını ekle.
 - [ ] Güncel siparişi restoran formatında CSV/Excel olarak dışa aktar.
-- [ ] Arşiv raporlarını tarih ve restoran bazında filtrele.
-- [ ] Aylık harcama ve ürün popülerliği grafiklerini ekle.
+- [ ] Arşiv raporlarına restoran filtresi ekle.
 
 ### P2 — Menü ve Kullanıcı Deneyimi
 
@@ -132,9 +128,8 @@ Bundan sonraki en doğru yön, rastgele yeni ekranlar eklemekten önce sistemi p
 - [ ] Okunmamış mesaj sayacı ve "son okunan mesaj" takibi ekle.
 - [ ] Sohbeti sessize alma seçeneği ekle.
 - [ ] Mesaj geçmişine sayfalama ve arama ekle.
-- [ ] Oyun Ligi için haftalık/aylık sezonlar oluştur.
-- [ ] Oyun başarı rozetleri ekle.
-- [ ] Günlük görev ve oynama serisi ekle.
+- [ ] Oyun Ligi için haftalık sezon veya görevler oluştur.
+- [ ] Günlük oyun görevleri ekle.
 - [ ] Admin tarafından oluşturulabilen özel oyun etkinlikleri ekle.
 - [ ] Rekabet önem kazanırsa istemci skoruna ek olarak sunucu taraflı oyun oturumu ve skor imzası kullan.
 
@@ -158,7 +153,7 @@ Bundan sonraki en doğru yön, rastgele yeni ekranlar eklemekten önce sistemi p
 ## Önerilen Geliştirme Sırası
 
 1. **Sağlamlaştırma:** Node yükseltme, build/typecheck düzeltme, environment ayarları, güvenlik ve test altyapısı.
-2. **Sipariş otomasyonu:** Durum akışı, otomatik kapanma/arşivleme, PWA ve push hatırlatmaları.
-3. **Operasyon paneli:** Gelişmiş ödeme takibi, analitik dashboard ve Excel/CSV çıktısı.
+2. **Sipariş otomasyonu:** Durum akışı, otomatik kapanma/arşivleme, PWA ve push teslimatı.
+3. **Operasyon paneli:** Gelişmiş ödeme takibi, Excel çıktısı ve restoran bazlı rapor filtreleri.
 
-En yüksek kullanıcı değeri sağlayacak ilk gerçek feature paketi, **PWA + sipariş hatırlatmaları + otomatik sipariş yaşam döngüsü** olacaktır.
+En yüksek kullanıcı değeri sağlayacak ilk gerçek feature paketi, **PWA + push teslimatı + otomatik sipariş yaşam döngüsü** olacaktır.
