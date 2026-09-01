@@ -7,11 +7,15 @@ import { hashPassword } from "../utils/password.js";
 initializeDatabase();
 
 const username = `profile_test_${Date.now()}`;
+const adminUsername = `profile_admin_${Date.now()}`;
 const password = "test-password";
 db.exec("BEGIN");
-db.prepare(
+const createdUser = db.prepare(
   "INSERT INTO users (username, password, role, approved) VALUES (?, ?, 'user', 1)",
 ).run(username, hashPassword(password));
+db.prepare(
+  "INSERT INTO users (username, name, surname, password, role, approved) VALUES (?, 'Test', 'Yönetici', ?, 'admin', 1)",
+).run(adminUsername, hashPassword(password));
 
 let server: Server | undefined;
 try {
@@ -92,23 +96,50 @@ try {
     headers,
     body: JSON.stringify({
       currentPassword: "wrong-password",
-      name: "Ayşe",
-      surname: "Öztürk",
     }),
   });
   assert.equal(wrongPasswordResponse.status, 401);
 
-  const updateResponse = await fetch(`${api}/auth/profile`, {
+  const forbiddenIdentityResponse = await fetch(`${api}/auth/profile`, {
     method: "PUT",
     headers,
     body: JSON.stringify({ currentPassword: password, name: "Ayşe", surname: "Öztürk" }),
   });
-  assert.equal(updateResponse.status, 200);
-  const updated = (await updateResponse.json()) as {
-    user: { name: string; surname: string; profileComplete: boolean };
+  assert.equal(forbiddenIdentityResponse.status, 403);
+
+  const adminLoginResponse = await fetch(`${api}/auth/login`, {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ username: adminUsername, password }),
+  });
+  assert.equal(adminLoginResponse.status, 200);
+  const adminLogin = (await adminLoginResponse.json()) as { token: string };
+  const adminUpdateResponse = await fetch(
+    `${api}/admin/user/${Number(createdUser.lastInsertRowid)}`,
+    {
+      method: "PUT",
+      headers: {
+        "Content-Type": "application/json",
+        Authorization: `Bearer ${adminLogin.token}`,
+      },
+      body: JSON.stringify({
+        username,
+        name: "Ayşe",
+        surname: "Öztürk",
+        approved: true,
+        role: "user",
+      }),
+    },
+  );
+  assert.equal(adminUpdateResponse.status, 200);
+
+  const updatedMeResponse = await fetch(`${api}/auth/me`, { headers });
+  const updatedMe = (await updatedMeResponse.json()) as {
+    name: string;
+    surname: string;
   };
-  assert.equal(updated.user.name, "Ayşe");
-  assert.equal(updated.user.profileComplete, true);
+  assert.equal(updatedMe.name, "Ayşe");
+  assert.equal(updatedMe.surname, "Öztürk");
 
   console.log("✅ Profil kimliği auth API testleri başarılı");
 } finally {

@@ -131,6 +131,13 @@ export const authService = {
     const user = userRepo.findById(userId);
     if (!user) throw { status: 404, message: "Kullanıcı bulunamadı" };
 
+    if (name !== undefined || surname !== undefined) {
+      throw {
+        status: 403,
+        message: "Ad ve soyad bilgilerini yalnızca yönetici değiştirebilir",
+      };
+    }
+
     if (!currentPassword || !comparePassword(currentPassword, user.password)) {
       throw { status: 401, message: "Mevcut şifre hatalı" };
     }
@@ -150,21 +157,6 @@ export const authService = {
       if (newPassword.length < 4)
         throw { status: 400, message: "Yeni şifre en az 4 karakter olmalı" };
       userRepo.updatePassword(userId, hashPassword(newPassword));
-    }
-
-    const nextIdentity = identityValues(
-      name === undefined ? user.name : name,
-      surname === undefined ? user.surname : surname,
-    );
-    const identityChanged =
-      nextIdentity.name !== user.name || nextIdentity.surname !== user.surname;
-    if (identityChanged) {
-      userRepo.updateIdentity(userId, nextIdentity.name, nextIdentity.surname);
-      publish("userIdentityUpdated", {
-        userId,
-        ...nextIdentity,
-        fullName: `${nextIdentity.name} ${nextIdentity.surname}`,
-      });
     }
 
     const updated = userRepo.findById(userId)!;

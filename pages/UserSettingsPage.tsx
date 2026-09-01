@@ -5,10 +5,6 @@ import { useAuth } from "../context/AuthContext";
 import { API_BASE_URL } from "../constants";
 import { gameScoreService } from "../services/gameScoreService";
 import type { GameBadge } from "../types";
-import {
-  PERSON_NAME_MAX_LENGTH,
-  validatePersonName,
-} from "../src/utils/personName";
 
 const API_URL = API_BASE_URL;
 
@@ -28,8 +24,6 @@ const UserSettingsPage: React.FC = () => {
 
   const [currentPassword, setCurrentPassword] = useState("");
   const [newUsername, setNewUsername] = useState(user?.username || "");
-  const [name, setName] = useState(user?.name || "");
-  const [surname, setSurname] = useState(user?.surname || "");
   const [newPassword, setNewPassword] = useState("");
   const [confirmPassword, setConfirmPassword] = useState("");
   const [isSubmitting, setIsSubmitting] = useState(false);
@@ -84,16 +78,6 @@ const UserSettingsPage: React.FC = () => {
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
 
-    const validName = validatePersonName(name, "Ad");
-    const validSurname = validatePersonName(surname, "Soyad");
-    if (!validName.valid || !validSurname.valid) {
-      toast.error(
-        validName.valid === false ? validName.error : validSurname.valid === false ? validSurname.error : "Ad-soyad geçersiz",
-        { theme: isDark ? "dark" : "light" },
-      );
-      return;
-    }
-
     if (!currentPassword) {
       toast.error("Mevcut şifrenizi girin", {
         theme: isDark ? "dark" : "light",
@@ -117,9 +101,7 @@ const UserSettingsPage: React.FC = () => {
 
     if (
       !newPassword &&
-      newUsername === user?.username &&
-      validName.value === user?.name &&
-      validSurname.value === user?.surname
+      newUsername === user?.username
     ) {
       toast.info("Değişiklik yapılmadı", { theme: isDark ? "dark" : "light" });
       return;
@@ -137,8 +119,6 @@ const UserSettingsPage: React.FC = () => {
           currentPassword,
           newUsername: newUsername !== user?.username ? newUsername : undefined,
           newPassword: newPassword || undefined,
-          name: validName.value,
-          surname: validSurname.value,
         }),
       });
 
@@ -259,48 +239,29 @@ const UserSettingsPage: React.FC = () => {
                 />
               </div>
 
-              <div className="grid gap-5 sm:grid-cols-2">
-                <div>
-                  <label htmlFor="profile-name" className="mb-2 block text-sm font-bold text-slate-700 dark:text-slate-300">
-                    <span className="flex items-center gap-2">
-                      <span className="h-5 w-1.5 rounded-full bg-emerald-500" />
-                      Ad
-                    </span>
-                  </label>
-                  <input
-                    id="profile-name"
-                    type="text"
-                    autoComplete="given-name"
-                    value={name}
-                    onChange={(event) => setName(event.target.value)}
-                    maxLength={PERSON_NAME_MAX_LENGTH}
-                    className="w-full rounded-xl border border-slate-200 bg-slate-50 px-4 py-3 font-medium text-slate-800 outline-none transition-all focus:border-indigo-500 focus:ring-2 focus:ring-indigo-500/50 dark:border-zinc-600 dark:bg-zinc-700 dark:text-white"
-                    placeholder="Adınız"
-                    required
-                  />
+              <div>
+                <div className="mb-2 flex items-center justify-between gap-3">
+                  <span className="flex items-center gap-2 text-sm font-bold text-slate-700 dark:text-slate-300">
+                    <span className="h-5 w-1.5 rounded-full bg-emerald-500" />
+                    Ad Soyad
+                  </span>
+                  <span className="rounded-lg bg-slate-100 px-2 py-1 text-[9px] font-black uppercase tracking-wider text-slate-400 dark:bg-zinc-700 dark:text-zinc-400">
+                    Yalnızca görüntüleme
+                  </span>
                 </div>
-                <div>
-                  <label htmlFor="profile-surname" className="mb-2 block text-sm font-bold text-slate-700 dark:text-slate-300">
-                    <span className="flex items-center gap-2">
-                      <span className="h-5 w-1.5 rounded-full bg-emerald-500" />
-                      Soyad
-                    </span>
-                  </label>
-                  <input
-                    id="profile-surname"
-                    type="text"
-                    autoComplete="family-name"
-                    value={surname}
-                    onChange={(event) => setSurname(event.target.value)}
-                    maxLength={PERSON_NAME_MAX_LENGTH}
-                    className="w-full rounded-xl border border-slate-200 bg-slate-50 px-4 py-3 font-medium text-slate-800 outline-none transition-all focus:border-indigo-500 focus:ring-2 focus:ring-indigo-500/50 dark:border-zinc-600 dark:bg-zinc-700 dark:text-white"
-                    placeholder="Soyadınız"
-                    required
-                  />
+                <div className="flex items-center gap-3 rounded-2xl border border-slate-200 bg-slate-50 px-4 py-3.5 dark:border-zinc-600 dark:bg-zinc-700/70">
+                  <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-emerald-100 text-sm font-black text-emerald-700 dark:bg-emerald-900/40 dark:text-emerald-300">
+                    {user?.name?.charAt(0)}{user?.surname?.charAt(0)}
+                  </span>
+                  <div className="min-w-0">
+                    <p className="truncate text-sm font-bold text-slate-800 dark:text-white">
+                      {user?.name} {user?.surname}
+                    </p>
+                    <p className="mt-0.5 text-[10px] font-medium text-slate-400">
+                      Değişiklik için yöneticinizle iletişime geçin.
+                    </p>
+                  </div>
                 </div>
-                <p className="-mt-3 text-xs font-semibold text-slate-400 sm:col-span-2">
-                  Yalnızca harf ve kelimeler arasında boşluk kullanılabilir.
-                </p>
               </div>
 
               {/* Mevcut Şifre */}

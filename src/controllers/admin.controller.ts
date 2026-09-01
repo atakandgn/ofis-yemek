@@ -60,13 +60,17 @@ export const adminController = {
 
   updateUser(req: Request, res: Response, next: NextFunction): void {
     try {
-      const { username, approved, role } = req.body as {
+      const { username, name, surname, approved, role } = req.body as {
         username?: string;
+        name?: string;
+        surname?: string;
         approved?: boolean;
         role?: string;
       };
       adminService.updateUser(parseInt(req.params.id as string, 10), {
         username,
+        name,
+        surname,
         approved,
         role,
       });

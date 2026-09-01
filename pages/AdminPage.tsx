@@ -34,6 +34,7 @@ import {
   UserRound,
   X,
 } from "lucide-react";
+import { validatePersonName } from "../src/utils/personName";
 
 const API_URL = API_BASE_URL;
 
@@ -46,6 +47,9 @@ interface PendingUser {
 interface UserData {
   id: number;
   username: string;
+  name: string;
+  surname: string;
+  profileComplete: boolean;
   role: string;
   approved: boolean;
   createdAt: string;
@@ -189,6 +193,8 @@ const AdminPage: React.FC = () => {
   const [editingUser, setEditingUser] = useState<{
     id: number;
     username: string;
+    name: string;
+    surname: string;
     approved: boolean;
     role: string;
     newPassword: string;
@@ -391,6 +397,14 @@ const AdminPage: React.FC = () => {
       toast.error("Kullanıcı adı en az 2 karakter olmalıdır");
       return;
     }
+    const validName = validatePersonName(editingUser.name, "Ad");
+    const validSurname = validatePersonName(editingUser.surname, "Soyad");
+    if (validName.valid === false || validSurname.valid === false) {
+      toast.error(
+        validName.valid === false ? validName.error : validSurname.valid === false ? validSurname.error : "Ad-soyad geçersiz",
+      );
+      return;
+    }
     if (editingUser.newPassword && editingUser.newPassword.trim().length < 4) {
       toast.error("Yeni şifre en az 4 karakter olmalıdır");
       return;
@@ -402,6 +416,8 @@ const AdminPage: React.FC = () => {
         headers: authHeaders,
         body: JSON.stringify({
           username: normalizedUsername,
+          name: validName.value,
+          surname: validSurname.value,
           approved: editingUser.approved,
           role: editingUser.role,
         }),
@@ -663,7 +679,8 @@ const AdminPage: React.FC = () => {
   if (!user || user.role !== "admin") return null;
 
   const filteredUsers = allUsers.filter((candidate) => {
-    const matchesSearch = candidate.username
+    const searchableIdentity = `${candidate.username} ${candidate.name} ${candidate.surname}`;
+    const matchesSearch = searchableIdentity
       .toLocaleLowerCase("tr-TR")
       .includes(userSearch.trim().toLocaleLowerCase("tr-TR"));
     const matchesRole = userRoleFilter === "all" || candidate.role === userRoleFilter;
@@ -854,7 +871,7 @@ const AdminPage: React.FC = () => {
               <div className="mt-5 grid grid-cols-3 gap-2 md:hidden">{[{ label: "Toplam", value: allUsers.length }, { label: "Aktif", value: allUsers.filter((item) => item.approved).length }, { label: "Admin", value: allUsers.filter((item) => item.role === "admin").length }].map((stat) => <div key={stat.label} className="rounded-2xl bg-slate-50 p-3 text-center dark:bg-zinc-800"><p className="text-lg font-black text-indigo-600 dark:text-indigo-300">{stat.value}</p><p className="text-[9px] font-bold uppercase text-slate-400">{stat.label}</p></div>)}</div>
 
               <div className="mt-4 space-y-3 md:hidden">
-                {filteredUsers.map((candidate) => <article key={candidate.id} className="rounded-2xl border border-slate-200 p-4 dark:border-zinc-800"><div className="flex items-start justify-between gap-3"><div className="flex min-w-0 items-center gap-3"><span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-indigo-50 text-sm font-black text-indigo-600 dark:bg-indigo-950/40 dark:text-indigo-300">{candidate.username.slice(0, 2).toLocaleUpperCase("tr-TR")}</span><div className="min-w-0"><p className="truncate text-sm font-black">{candidate.username}</p><p className="mt-0.5 text-[10px] font-semibold text-slate-400">{candidate.role === "admin" ? "Admin" : "Kullanıcı"} · {candidate.approved ? "Aktif" : "Onay bekliyor"}</p></div></div><button type="button" onClick={() => setEditingUser({ id: candidate.id, username: candidate.username, approved: candidate.approved, role: candidate.role, newPassword: "", showPassword: false })} className="rounded-xl bg-slate-100 px-3 py-2 text-[10px] font-black text-indigo-600 dark:bg-zinc-800 dark:text-indigo-300">Düzenle</button></div><div className="mt-3 flex gap-2 text-[10px] font-bold text-slate-500"><span className="rounded-lg bg-slate-50 px-2 py-1 dark:bg-zinc-800">{candidate.stats.totalOrders} sipariş</span><span className="rounded-lg bg-slate-50 px-2 py-1 dark:bg-zinc-800">₺{candidate.stats.totalSpent.toLocaleString("tr-TR")}</span></div></article>)}
+                {filteredUsers.map((candidate) => <article key={candidate.id} className="rounded-2xl border border-slate-200 p-4 dark:border-zinc-800"><div className="flex items-start justify-between gap-3"><div className="flex min-w-0 items-center gap-3"><span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-indigo-50 text-sm font-black text-indigo-600 dark:bg-indigo-950/40 dark:text-indigo-300">{candidate.username.slice(0, 2).toLocaleUpperCase("tr-TR")}</span><div className="min-w-0"><p className="truncate text-sm font-black">{candidate.username}</p>{candidate.profileComplete && <p className="truncate text-[10px] font-semibold text-slate-500 dark:text-zinc-400">{candidate.name} {candidate.surname}</p>}<p className="mt-0.5 text-[10px] font-semibold text-slate-400">{candidate.role === "admin" ? "Admin" : "Kullanıcı"} · {candidate.approved ? "Aktif" : "Onay bekliyor"}</p></div></div><button type="button" onClick={() => setEditingUser({ id: candidate.id, username: candidate.username, name: candidate.name, surname: candidate.surname, approved: candidate.approved, role: candidate.role, newPassword: "", showPassword: false })} className="rounded-xl bg-slate-100 px-3 py-2 text-[10px] font-black text-indigo-600 dark:bg-zinc-800 dark:text-indigo-300">Düzenle</button></div><div className="mt-3 flex gap-2 text-[10px] font-bold text-slate-500"><span className="rounded-lg bg-slate-50 px-2 py-1 dark:bg-zinc-800">{candidate.stats.totalOrders} sipariş</span><span className="rounded-lg bg-slate-50 px-2 py-1 dark:bg-zinc-800">₺{candidate.stats.totalSpent.toLocaleString("tr-TR")}</span></div></article>)}
               </div>
               <div className="overflow-x-auto">
                 <table className="mt-4 hidden w-full md:table">
@@ -1077,7 +1094,8 @@ const AdminPage: React.FC = () => {
                         ) : (
                           <>
                             <td className="text-left py-3 px-4 font-medium text-slate-800 dark:text-white">
-                              {u.username}
+                              <span className="block">{u.username}</span>
+                              {u.profileComplete && <span className="mt-0.5 block text-[10px] font-semibold text-slate-400">{u.name} {u.surname}</span>}
                             </td>
                             <td className="text-center py-3 px-4">
                               <span
@@ -1114,6 +1132,8 @@ const AdminPage: React.FC = () => {
                                     setEditingUser({
                                       id: u.id,
                                       username: u.username,
+                                      name: u.name,
+                                      surname: u.surname,
                                       approved: u.approved,
                                       role: u.role,
                                       newPassword: "",
@@ -2216,6 +2236,32 @@ const AdminPage: React.FC = () => {
                   <p className="mt-1.5 text-[10px] font-medium text-slate-400">Siparişlerde ve listelerde görünecek ad.</p>
                 </div>
 
+                <div className="grid gap-4 sm:grid-cols-2">
+                  <div>
+                    <label htmlFor="edit-user-name" className="mb-2 block text-xs font-black text-slate-700 dark:text-zinc-200">Ad</label>
+                    <input
+                      id="edit-user-name"
+                      value={editingUser.name}
+                      maxLength={50}
+                      onChange={(event) => setEditingUser({ ...editingUser, name: event.target.value })}
+                      placeholder="Kullanıcının adı"
+                      className="w-full rounded-2xl border border-slate-200 bg-slate-50 px-4 py-3.5 text-sm font-bold text-slate-900 outline-none transition placeholder:text-slate-400 hover:border-slate-300 focus:border-indigo-400 focus:bg-white focus:ring-4 focus:ring-indigo-500/10 dark:border-zinc-700 dark:bg-zinc-800 dark:text-white dark:focus:border-indigo-500 dark:focus:bg-zinc-900"
+                    />
+                  </div>
+                  <div>
+                    <label htmlFor="edit-user-surname" className="mb-2 block text-xs font-black text-slate-700 dark:text-zinc-200">Soyad</label>
+                    <input
+                      id="edit-user-surname"
+                      value={editingUser.surname}
+                      maxLength={50}
+                      onChange={(event) => setEditingUser({ ...editingUser, surname: event.target.value })}
+                      placeholder="Kullanıcının soyadı"
+                      className="w-full rounded-2xl border border-slate-200 bg-slate-50 px-4 py-3.5 text-sm font-bold text-slate-900 outline-none transition placeholder:text-slate-400 hover:border-slate-300 focus:border-indigo-400 focus:bg-white focus:ring-4 focus:ring-indigo-500/10 dark:border-zinc-700 dark:bg-zinc-800 dark:text-white dark:focus:border-indigo-500 dark:focus:bg-zinc-900"
+                    />
+                  </div>
+                  <p className="-mt-2 text-[10px] font-medium text-slate-400 sm:col-span-2">Yalnızca harf ve kelimeler arasında tek boşluk kullanılabilir.</p>
+                </div>
+
                 <fieldset>
                   <legend className="text-xs font-black text-slate-700 dark:text-zinc-200">Yetki rolü</legend>
                   <div className="mt-2 grid gap-2 sm:grid-cols-2">
@@ -2310,7 +2356,7 @@ const AdminPage: React.FC = () => {
                 <button
                   type="button"
                   onClick={() => void updateUser()}
-                  disabled={userUpdateSaving || editingUser.username.trim().length < 2 || Boolean(editingUser.newPassword && editingUser.newPassword.trim().length < 4)}
+                  disabled={userUpdateSaving || editingUser.username.trim().length < 2 || !editingUser.name.trim() || !editingUser.surname.trim() || Boolean(editingUser.newPassword && editingUser.newPassword.trim().length < 4)}
                   className="flex flex-[1.5] items-center justify-center gap-2 rounded-xl bg-indigo-600 px-4 py-3 text-sm font-black text-white shadow-lg shadow-indigo-600/20 transition hover:bg-indigo-700 hover:shadow-indigo-600/30 focus:outline-none focus-visible:ring-2 focus-visible:ring-indigo-500 focus-visible:ring-offset-2 disabled:cursor-not-allowed disabled:opacity-50 dark:focus-visible:ring-offset-zinc-900"
                 >
                   <Save className={`h-4 w-4 ${userUpdateSaving ? "animate-pulse" : ""}`} />
