@@ -17,7 +17,9 @@ import AdminOverview from "../components/admin/AdminOverview";
 import AdminReports from "../components/admin/AdminReports";
 import AdminNotifications from "../components/admin/AdminNotifications";
 import {
+  Archive,
   ArrowLeft,
+  ArrowRight,
   CheckCircle2,
   Clock3,
   DeleteIcon,
@@ -914,10 +916,10 @@ const AdminPage: React.FC = () => {
                                     Kullanıcı Adı
                                   </span>
                                   <span
-                                    className={`text-[10px] font-semibold tabular-nums ${editingUser.username.replace(/\s/g, "").length >= 25 ? "text-rose-400" : "text-slate-400 dark:text-zinc-500"}`}
+                                    className={`text-[10px] font-semibold tabular-nums ${editingUser?.username?.replace(/\s/g, "").length >= 25 ? "text-rose-400" : "text-slate-400 dark:text-zinc-500"}`}
                                   >
                                     {
-                                      editingUser.username.replace(/\s/g, "")
+                                      editingUser?.username?.replace(/\s/g, "")
                                         .length
                                     }
                                     /25
@@ -925,7 +927,7 @@ const AdminPage: React.FC = () => {
                                 </div>
                                 <input
                                   type="text"
-                                  value={editingUser.username}
+                                  value={editingUser?.username}
                                   onChange={(e) => {
                                     const val = e.target.value;
                                     if (val.replace(/\s/g, "").length <= 25)
@@ -961,16 +963,16 @@ const AdminPage: React.FC = () => {
                                     })
                                   }
                                   className={`flex items-center gap-2 px-3 py-1.5 rounded-lg border text-sm font-semibold transition-colors w-20 justify-center ${
-                                    editingUser.approved
+                                    editingUser?.approved
                                       ? "bg-emerald-50 dark:bg-emerald-900/20 border-emerald-200 dark:border-emerald-800 text-emerald-700 dark:text-emerald-300"
                                       : "bg-slate-100 dark:bg-zinc-700 border-slate-200 dark:border-zinc-600 text-slate-500 dark:text-zinc-400"
                                   }`}
                                 >
                                   <span
-                                    className={`w-2 h-2 rounded-full shrink-0 ${editingUser.approved ? "bg-emerald-500" : "bg-slate-400"}`}
+                                    className={`w-2 h-2 rounded-full shrink-0 ${editingUser?.approved ? "bg-emerald-500" : "bg-slate-400"}`}
                                   />
                                   <span>
-                                    {editingUser.approved ? "Aktif" : "Pasif"}
+                                    {editingUser?.approved ? "Aktif" : "Pasif"}
                                   </span>
                                 </button>
                               </div>
@@ -989,23 +991,23 @@ const AdminPage: React.FC = () => {
                                     setEditingUser({
                                       ...editingUser,
                                       role:
-                                        editingUser.role === "admin"
+                                        editingUser?.role === "admin"
                                           ? "user"
                                           : "admin",
                                     })
                                   }
                                   className={`flex items-center gap-2 px-3 py-1.5 rounded-lg border text-sm font-semibold transition-colors w-28 justify-center ${
-                                    editingUser.role === "admin"
+                                    editingUser?.role === "admin"
                                       ? "bg-purple-50 dark:bg-purple-900/20 border-purple-200 dark:border-purple-800 text-purple-700 dark:text-purple-300"
                                       : "bg-slate-100 dark:bg-zinc-700 border-slate-200 dark:border-zinc-600 text-slate-500 dark:text-zinc-400"
                                   }`}
                                 >
                                   <span className="text-base leading-none">
-                                    {editingUser.role === "admin" ? "👑" : "👤"}
+                                    {editingUser?.role === "admin" ? "👑" : "👤"}
                                   </span>
                                   <span>
                                     {" "}
-                                    {editingUser.role === "admin"
+                                    {editingUser?.role === "admin"
                                       ? "Admin"
                                       : "Kullanıcı"}
                                   </span>
@@ -1022,8 +1024,8 @@ const AdminPage: React.FC = () => {
                                 </span>
                                 <div className="relative flex items-center">
                                   <input
-                                    type={editingUser.showPassword ? "text" : "password"}
-                                    value={editingUser.newPassword}
+                                    type={editingUser?.showPassword ? "text" : "password"}
+                                    value={editingUser?.newPassword}
                                     onChange={(e) =>
                                       setEditingUser({ ...editingUser, newPassword: e.target.value })
                                     }
@@ -1035,11 +1037,11 @@ const AdminPage: React.FC = () => {
                                     type="button"
                                     tabIndex={-1}
                                     onClick={() =>
-                                      setEditingUser({ ...editingUser, showPassword: !editingUser.showPassword })
+                                      setEditingUser({ ...editingUser, showPassword: !editingUser?.showPassword })
                                     }
                                     className="absolute right-2 text-slate-400 hover:text-slate-600 dark:hover:text-zinc-300"
                                   >
-                                    {editingUser.showPassword ? (
+                                    {editingUser?.showPassword ? (
                                       <svg xmlns="http://www.w3.org/2000/svg" className="h-4 w-4" viewBox="0 0 20 20" fill="currentColor">
                                         <path d="M10 12a2 2 0 100-4 2 2 0 000 4z" />
                                         <path fillRule="evenodd" d="M.458 10C1.732 5.943 5.522 3 10 3s8.268 2.943 9.542 7c-1.274 4.057-5.064 7-9.542 7S1.732 14.057.458 10zM14 10a4 4 0 11-8 0 4 4 0 018 0z" clipRule="evenodd" />
@@ -2065,25 +2067,67 @@ const AdminPage: React.FC = () => {
             </div>
 
             {/* Archive */}
-            <div data-tour="settings-danger" className="rounded-3xl border border-rose-200 bg-rose-50/50 p-5 shadow-sm dark:border-rose-950 dark:bg-rose-950/15 sm:p-6">
-              <h2 className="text-lg font-bold text-slate-800 dark:text-white mb-4">
-                Tehlikeli İşlemler
-              </h2>
-              <p className="text-slate-500 dark:text-zinc-400 mb-4">
-                Bugünkü siparişleri arşivleyip yeni güne başlayabilirsiniz.
-              </p>
-              <PopConfirm
-                title="Siparişleri arşivlemek istediğinize emin misiniz?"
-                description="Bugünkü tüm siparişler arşive taşınacak ve aktif liste temizlenecektir."
-                onConfirm={archiveOrders}
-                confirmText="Arşivle"
-                variant="warning"
-              >
-                <button className="px-6 py-3 bg-amber-500 text-white rounded-xl font-bold hover:bg-amber-600 transition-colors">
-                  📦 Siparişleri Arşivle ve Temizle
-                </button>
-              </PopConfirm>
-            </div>
+            <section
+              data-tour="settings-danger"
+              className="group relative overflow-hidden rounded-3xl border border-amber-200/80 bg-white shadow-sm transition-all duration-300 hover:border-amber-300 hover:shadow-xl hover:shadow-amber-100/50 dark:border-amber-900/60 dark:bg-zinc-900 dark:hover:border-amber-800 dark:hover:shadow-none"
+            >
+              <div className="pointer-events-none absolute -right-20 -top-24 h-64 w-64 rounded-full bg-amber-200/35 blur-3xl transition-transform duration-700 group-hover:scale-110 dark:bg-amber-500/10" />
+              <div className="pointer-events-none absolute bottom-0 left-0 h-px w-full bg-gradient-to-r from-transparent via-amber-400/70 to-transparent" />
+
+              <div className="relative p-5 sm:p-6">
+                <div className="flex flex-col gap-5 lg:flex-row lg:items-start lg:justify-between">
+                  <div className="flex min-w-0 items-start gap-4">
+                    <span className="flex h-12 w-12 shrink-0 items-center justify-center rounded-2xl bg-gradient-to-br from-amber-400 to-orange-500 text-white shadow-lg shadow-amber-500/20 ring-4 ring-amber-100 dark:ring-amber-950/60">
+                      <Archive className="h-5 w-5" strokeWidth={2.25} />
+                    </span>
+                    <div className="min-w-0">
+                      <div className="flex flex-wrap items-center gap-2">
+                        <p className="text-[10px] font-black uppercase tracking-[0.2em] text-amber-600 dark:text-amber-400">
+                          Gün sonu işlemi
+                        </p>
+                        <span className="rounded-full border border-amber-200 bg-amber-50 px-2 py-0.5 text-[9px] font-black uppercase tracking-wider text-amber-700 dark:border-amber-900 dark:bg-amber-950/40 dark:text-amber-300">
+                          Geri alınamaz
+                        </span>
+                      </div>
+                      <h2 className="mt-1.5 text-xl font-black tracking-tight text-slate-950 dark:text-white">
+                        Sipariş gününü tamamla
+                      </h2>
+                      <p className="mt-1.5 max-w-xl text-sm font-medium leading-6 text-slate-500 dark:text-zinc-400">
+                        Bugünün siparişlerini geçmişe taşıyın ve aktif listeyi yeni sipariş dönemi için hazırlayın.
+                      </p>
+                    </div>
+                  </div>
+
+                  <PopConfirm
+                    title="Bugünün siparişleri arşivlensin mi?"
+                    description="Tüm aktif siparişler geçmişe taşınacak ve aktif liste temizlenecek. Bu işlem geri alınamaz."
+                    onConfirm={archiveOrders}
+                    confirmText="Arşivle ve temizle"
+                    cancelText="Vazgeç"
+                    variant="warning"
+                  >
+                    <button
+                      type="button"
+                      className="group/action flex w-full items-center justify-center gap-2 rounded-2xl bg-slate-950 px-5 py-3.5 text-sm font-black text-white shadow-lg shadow-slate-950/15 transition-all hover:-translate-y-0.5 hover:bg-amber-500 hover:shadow-amber-500/25 focus:outline-none focus-visible:ring-4 focus-visible:ring-amber-300/50 active:translate-y-0 dark:bg-white dark:text-slate-950 dark:hover:bg-amber-400 lg:w-auto"
+                    >
+                      Arşivle ve yeni güne geç
+                      <ArrowRight className="h-4 w-4 transition-transform group-hover/action:translate-x-0.5" />
+                    </button>
+                  </PopConfirm>
+                </div>
+
+                <div className="mt-5 grid gap-2 border-t border-slate-100 pt-5 dark:border-zinc-800 sm:grid-cols-2">
+                  <div className="flex items-center gap-3 rounded-2xl bg-slate-50 px-4 py-3 dark:bg-zinc-800/70">
+                    <span className="flex h-7 w-7 shrink-0 items-center justify-center rounded-lg bg-indigo-100 text-[11px] font-black text-indigo-700 dark:bg-indigo-500/15 dark:text-indigo-300">1</span>
+                    <div><p className="text-xs font-black text-slate-700 dark:text-zinc-200">Siparişler korunur</p><p className="mt-0.5 text-[10px] font-medium text-slate-400">Bugünün kayıtları arşive taşınır.</p></div>
+                  </div>
+                  <div className="flex items-center gap-3 rounded-2xl bg-slate-50 px-4 py-3 dark:bg-zinc-800/70">
+                    <span className="flex h-7 w-7 shrink-0 items-center justify-center rounded-lg bg-emerald-100 text-[11px] font-black text-emerald-700 dark:bg-emerald-500/15 dark:text-emerald-300">2</span>
+                    <div><p className="text-xs font-black text-slate-700 dark:text-zinc-200">Aktif liste yenilenir</p><p className="mt-0.5 text-[10px] font-medium text-slate-400">Yeni gün için temiz bir liste açılır.</p></div>
+                  </div>
+                </div>
+              </div>
+            </section>
           </div>
         )}
 
