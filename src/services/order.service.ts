@@ -14,6 +14,10 @@ import { notificationService } from "./notification.service.js";
 import { notificationSettingsService } from "./notification-settings.service.js";
 import { restaurantRepo } from "../repositories/restaurant.repo.js";
 import { syncOrderLeaguePodiumBadges } from "./order-league-badge.service.js";
+import { db } from "../db/index.js";
+import { gameRewardRepo } from "../repositories/game-reward.repo.js";
+import { APP_TIMEZONE } from "../config/env.js";
+import { zonedDateKey } from "../utils/notificationSchedule.js";
 
 function favoriteFingerprint(choices: OrderItem[]): string {
   const grouped = new Map<string, number>();
@@ -61,6 +65,7 @@ export const orderService = {
     role: string,
     choices: OrderItem[],
     note?: string | null,
+    couponId?: number | null,
   ): Order[] {
     const settings = settingsRepo.get();
     const status = isOrderingAllowed(settings);
@@ -76,13 +81,13 @@ export const orderService = {
     const allMenu = menuRepo.getAll(false);
     const now = new Date().toISOString();
 
-    let totalPrice = 0;
+    let subtotalPrice = 0;
     const validChoices = choices
       .filter((c) => c.item && c.quantity > 0)
       .map((c) => {
         const menuItem = allMenu.find((m) => m.name === c.item);
         const price = menuItem ? menuItem.price : 0;
-        totalPrice += price * c.quantity;
+        subtotalPrice += price * c.quantity;
         return { ...c, price };
       });
 
@@ -92,21 +97,58 @@ export const orderService = {
 
     const choicesJson = JSON.stringify(validChoices);
     const existing = orderRepo.findByUserId(userId);
-
-    if (existing) {
-      const oldPrice = existing.total_price ?? 0;
-      const diff = totalPrice - oldPrice;
-      orderRepo.update(userId, choicesJson, totalPrice, now, note);
-      userRepo.adjustSpent(userId, diff);
-    } else {
-      orderRepo.create(userId, username, choicesJson, totalPrice, now, note);
-      userRepo.incrementStats(userId, totalPrice);
+    const normalizedCouponId =
+      couponId === null || couponId === undefined ? null : Number(couponId);
+    if (normalizedCouponId !== null &&
+        (!Number.isInteger(normalizedCouponId) || normalizedCouponId <= 0)) {
+      throw { status: 400, message: "Geçersiz kupon" };
     }
 
-    // Recalculate score
-    const stats = userRepo.getStats(userId)!;
-    const newScore = stats.total_orders * 10 + stats.total_spent / 10;
-    userRepo.updateScore(userId, newScore);
+    let discountPercent = 0;
+    if (normalizedCouponId !== null) {
+      const coupon = gameRewardRepo.findCouponForOrder(userId, normalizedCouponId);
+      const today = zonedDateKey(new Date(), APP_TIMEZONE);
+      if (!coupon || coupon.used_at || coupon.expires_on < today) {
+        throw { status: 400, message: "Kupon geçersiz veya süresi dolmuş" };
+      }
+      if (coupon.applied_order_id && coupon.applied_order_id !== existing?.id) {
+        throw { status: 409, message: "Kupon başka bir siparişte kullanılıyor" };
+      }
+      discountPercent = coupon.discount_percent;
+    }
+    const discountAmount = Number(
+      ((subtotalPrice * discountPercent) / 100).toFixed(2),
+    );
+    const totalPrice = Number((subtotalPrice - discountAmount).toFixed(2));
+
+    db.transaction(() => {
+      if (existing) {
+        const oldPrice = existing.total_price ?? 0;
+        if (existing.coupon_id && existing.coupon_id !== normalizedCouponId) {
+          gameRewardRepo.releaseCoupon(existing.coupon_id);
+        }
+        orderRepo.update(
+          userId, choicesJson, totalPrice, subtotalPrice, discountPercent,
+          discountAmount, normalizedCouponId, now, note,
+        );
+        userRepo.adjustSpent(userId, totalPrice - oldPrice);
+      } else {
+        orderRepo.create(
+          userId, username, choicesJson, totalPrice, subtotalPrice,
+          discountPercent, discountAmount, normalizedCouponId, now, note,
+        );
+        userRepo.incrementStats(userId, totalPrice);
+      }
+
+      if (normalizedCouponId !== null) {
+        const savedOrder = orderRepo.findByUserId(userId)!;
+        gameRewardRepo.applyCoupon(normalizedCouponId, savedOrder.id);
+      }
+
+      const stats = userRepo.getStats(userId)!;
+      const newScore = stats.total_orders * 10 + stats.total_spent / 10;
+      userRepo.updateScore(userId, newScore);
+    })();
     syncOrderLeaguePodiumBadges();
 
     const orders = orderRepo.getAll();
@@ -135,6 +177,8 @@ export const orderService = {
 
     const orderToDelete = orderRepo.getPriceByUserId(targetUserId);
     if (orderToDelete) {
+      const existing = orderRepo.findByUserId(targetUserId);
+      if (existing?.coupon_id) gameRewardRepo.releaseCoupon(existing.coupon_id);
       orderRepo.deleteByUserId(targetUserId);
       userRepo.decrementStats(targetUserId, orderToDelete.total_price ?? 0);
 
@@ -282,6 +326,7 @@ export const orderService = {
         ? { id: activeRestaurant.id, name: activeRestaurant.name }
         : null,
     );
+    gameRewardRepo.consumeAppliedCoupons();
     orderRepo.deleteAll();
 
     publish("ordersArchived", { orders: [] });

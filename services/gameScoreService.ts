@@ -7,6 +7,8 @@ import type {
   GameSeasonSummary,
   GameBadge,
   EquippedBadge,
+  GameRewardStatus,
+  GameRewardSpinResponse,
 } from "../types";
 
 const authHeaders = (): Record<string, string> => {
@@ -71,6 +73,23 @@ export const gameScoreService = {
       method: "PATCH",
       headers: authHeaders(),
       body: JSON.stringify({ badgeId }),
+    });
+    if (!response.ok) throw new Error(await errorMessage(response));
+    return response.json();
+  },
+
+  async getRewards(): Promise<GameRewardStatus> {
+    const response = await fetch(`${API_BASE_URL}/games/rewards/me`, {
+      headers: authHeaders(),
+    });
+    if (!response.ok) throw new Error(await errorMessage(response));
+    return response.json();
+  },
+
+  async spinReward(): Promise<GameRewardSpinResponse> {
+    const response = await fetch(`${API_BASE_URL}/games/rewards/spin`, {
+      method: "POST",
+      headers: authHeaders(),
     });
     if (!response.ok) throw new Error(await errorMessage(response));
     return response.json();

@@ -7,6 +7,11 @@ export interface OrderRow {
   username: string;
   choices: string;
   total_price: number;
+  subtotal_price: number;
+  discount_percent: number;
+  discount_amount: number;
+  coupon_id: number | null;
+  coupon_code?: string | null;
   created_at: string;
   updated_at: string;
   is_paid: number;
@@ -30,6 +35,10 @@ export interface Order {
   fullName?: string | null;
   choices: OrderItem[];
   totalPrice: number;
+  subtotalPrice?: number;
+  discountPercent?: number;
+  discountAmount?: number;
+  coupon?: { id: number; code: string } | null;
   createdAt: string;
   updatedAt: string;
   isPaid: number;
@@ -47,6 +56,13 @@ function formatOrder(o: OrderRow): Order {
         : null,
     choices: JSON.parse(o.choices) as OrderItem[],
     totalPrice: o.total_price,
+    subtotalPrice: o.subtotal_price || o.total_price,
+    discountPercent: o.discount_percent ?? 0,
+    discountAmount: o.discount_amount ?? 0,
+    coupon:
+      o.coupon_id && o.coupon_code
+        ? { id: o.coupon_id, code: o.coupon_code }
+        : null,
     createdAt: o.created_at,
     updatedAt: o.updated_at,
     isPaid: o.is_paid ?? 0,
@@ -70,10 +86,12 @@ export const orderRepo = {
                 badges.id AS badge_id,
                 badges.badge_code,
                 seasons.season_key AS badge_season_key
+                , coupons.code AS coupon_code
                 , profile_users.name AS profile_name
                 , profile_users.surname AS profile_surname
          FROM orders
          LEFT JOIN users profile_users ON profile_users.id = orders.user_id
+         LEFT JOIN game_coupons coupons ON coupons.id = orders.coupon_id
          LEFT JOIN user_badge_equipment equipment
            ON equipment.user_id = orders.user_id
          LEFT JOIN game_badges badges ON badges.id = equipment.badge_id
@@ -107,24 +125,44 @@ export const orderRepo = {
     username: string,
     choicesJson: string,
     totalPrice: number,
+    subtotalPrice: number,
+    discountPercent: number,
+    discountAmount: number,
+    couponId: number | null,
     now: string,
     note?: string | null,
   ): void {
     db.prepare(
-      "INSERT INTO orders (user_id, username, choices, total_price, created_at, updated_at, note) VALUES (?, ?, ?, ?, ?, ?, ?)",
-    ).run(userId, username, choicesJson, totalPrice, now, now, note ?? null);
+      `INSERT INTO orders
+        (user_id, username, choices, total_price, subtotal_price, discount_percent,
+         discount_amount, coupon_id, created_at, updated_at, note)
+       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+    ).run(
+      userId, username, choicesJson, totalPrice, subtotalPrice, discountPercent,
+      discountAmount, couponId, now, now, note ?? null,
+    );
   },
 
   update(
     userId: number,
     choicesJson: string,
     totalPrice: number,
+    subtotalPrice: number,
+    discountPercent: number,
+    discountAmount: number,
+    couponId: number | null,
     now: string,
     note?: string | null,
   ): void {
     db.prepare(
-      "UPDATE orders SET choices = ?, total_price = ?, updated_at = ?, note = ? WHERE user_id = ?",
-    ).run(choicesJson, totalPrice, now, note ?? null, userId);
+      `UPDATE orders
+       SET choices = ?, total_price = ?, subtotal_price = ?, discount_percent = ?,
+           discount_amount = ?, coupon_id = ?, updated_at = ?, note = ?
+       WHERE user_id = ?`,
+    ).run(
+      choicesJson, totalPrice, subtotalPrice, discountPercent, discountAmount,
+      couponId, now, note ?? null, userId,
+    );
   },
 
   deleteByUserId(userId: number): void {

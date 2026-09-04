@@ -1,11 +1,11 @@
 import React, { useState, useEffect, useMemo } from "react";
 import { MENU_OPTIONS } from "../constants";
-import { OrderItem, MenuItem, Settings } from "../types";
+import { GameCoupon, Order, OrderItem, MenuItem, Settings } from "../types";
 import { Select, QuantityStepper, SelectOption } from "./ui/FormElements";
 import { useAuth } from "../context/AuthContext";
 
 interface OrderFormProps {
-  onSave: (name: string, choices: OrderItem[], note?: string | null) => void;
+  onSave: (name: string, choices: OrderItem[], note?: string | null, couponId?: number | null) => void;
   onRefresh: () => void;
   isSubmitting: boolean;
   menu?: MenuItem[];
@@ -17,6 +17,8 @@ interface OrderFormProps {
     choices: OrderItem[];
     note?: string | null;
   } | null;
+  coupons?: GameCoupon[];
+  currentOrder?: Order | null;
 }
 
 const OrderForm: React.FC<OrderFormProps> = ({
@@ -28,12 +30,19 @@ const OrderForm: React.FC<OrderFormProps> = ({
   settings,
   onCountdownEnd,
   prefillOrder,
+  coupons = [],
+  currentOrder,
 }) => {
   const { user } = useAuth();
   const [choices, setChoices] = useState<OrderItem[]>([
     { item: "", quantity: 1 },
   ]);
   const [note, setNote] = useState("");
+  const [selectedCouponId, setSelectedCouponId] = useState<number | null>(null);
+
+  useEffect(() => {
+    setSelectedCouponId(currentOrder?.coupon?.id ?? null);
+  }, [currentOrder?.coupon?.id]);
 
   useEffect(() => {
     if (!prefillOrder) return;
@@ -137,6 +146,15 @@ const OrderForm: React.FC<OrderFormProps> = ({
       return sum;
     }, 0);
   }, [choices, menuItems]);
+  const selectedCoupon = coupons.find(
+    (coupon) =>
+      coupon.id === selectedCouponId &&
+      (coupon.status === "available" || coupon.status === "applied"),
+  );
+  const discountAmount = selectedCoupon
+    ? Number(((totalPrice * selectedCoupon.discountPercent) / 100).toFixed(2))
+    : 0;
+  const discountedTotal = Number((totalPrice - discountAmount).toFixed(2));
 
   const handleAddRow = () => {
     setChoices([...choices, { item: "", quantity: 1 }]);
@@ -164,7 +182,7 @@ const OrderForm: React.FC<OrderFormProps> = ({
     const validChoices = choices.filter((c) => c.item !== "");
     if (validChoices.length === 0) return;
 
-    onSave(user.username, validChoices, note.trim() || null);
+    onSave(user.username, validChoices, note.trim() || null, selectedCouponId);
     setChoices([{ item: "", quantity: 1 }]);
     setNote("");
   };
@@ -658,6 +676,37 @@ const OrderForm: React.FC<OrderFormProps> = ({
           </button>
         </div>
 
+        {coupons.length > 0 && (
+          <div className="space-y-3 rounded-2xl border border-violet-100 bg-violet-50/60 p-4 dark:border-violet-900/40 dark:bg-violet-950/20">
+            <div>
+              <p className="text-sm font-black text-violet-700 dark:text-violet-300">🎟️ Kuponlarım</p>
+              <p className="mt-0.5 text-[10px] font-semibold text-slate-500 dark:text-zinc-400">Bir siparişte yalnızca bir kupon kullanabilirsin.</p>
+            </div>
+            <select
+              value={selectedCouponId ?? ""}
+              onChange={(event) => setSelectedCouponId(event.target.value ? Number(event.target.value) : null)}
+              disabled={!orderingAllowed}
+              className="w-full rounded-xl border border-violet-200 bg-white px-3 py-3 text-xs font-bold text-slate-700 outline-none focus:ring-2 focus:ring-violet-400 dark:border-violet-900 dark:bg-zinc-800 dark:text-zinc-200"
+            >
+              <option value="">Kupon kullanma</option>
+              {coupons.map((coupon) => (
+                <option
+                  key={coupon.id}
+                  value={coupon.id}
+                  disabled={coupon.status !== "available" && !(coupon.status === "applied" && currentOrder?.coupon?.id === coupon.id)}
+                >
+                  %{coupon.discountPercent} · {coupon.code} · {coupon.expiresOn} · {coupon.status === "used" ? "Kullanıldı" : coupon.status === "expired" ? "Süresi doldu" : coupon.status === "applied" ? "Bu siparişte" : "Kullanılabilir"}
+                </option>
+              ))}
+            </select>
+            {selectedCoupon && (
+              <p className="text-[11px] font-bold text-violet-600 dark:text-violet-300">
+                {selectedCoupon.code} · Son kullanım {new Date(`${selectedCoupon.expiresOn}T12:00:00`).toLocaleDateString("tr-TR")}
+              </p>
+            )}
+          </div>
+        )}
+
         {/* Toplam Fiyat */}
         {totalPrice > 0 && (
           <div className="p-4 bg-gradient-to-r from-emerald-50 to-teal-50 dark:from-emerald-900/20 dark:to-teal-900/20 rounded-xl border border-emerald-100 dark:border-emerald-900/30">
@@ -665,9 +714,15 @@ const OrderForm: React.FC<OrderFormProps> = ({
               <span className="text-sm font-bold text-emerald-700 dark:text-emerald-300">
                 Toplam Tutar
               </span>
-              <span className="text-2xl font-extrabold text-emerald-600 dark:text-emerald-400">
-                ₺{totalPrice.toFixed(0)}
-              </span>
+              <div className="text-right">
+                {discountAmount > 0 && (
+                  <p className="text-xs font-bold text-slate-400 line-through">₺{totalPrice.toFixed(2)}</p>
+                )}
+                <span className="text-2xl font-extrabold text-emerald-600 dark:text-emerald-400">
+                  ₺{discountedTotal.toFixed(2)}
+                </span>
+                {selectedCoupon && <p className="text-[10px] font-black text-violet-600 dark:text-violet-300">%{selectedCoupon.discountPercent} kupon indirimi</p>}
+              </div>
             </div>
           </div>
         )}

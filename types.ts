@@ -10,6 +10,10 @@ export interface Order {
   fullName?: string | null;
   choices: OrderItem[];
   totalPrice: number;
+  subtotalPrice?: number;
+  discountPercent?: number;
+  discountAmount?: number;
+  coupon?: { id: number; code: string } | null;
   createdAt: string;
   updatedAt: string;
   isPaid?: number;
@@ -172,6 +176,41 @@ export interface GameScoreSubmissionResponse {
   overallRank: number | null;
   gameRank: number | null;
   topFive: GameLeaderboardEntry[];
+  rewardStatus: GameRewardStatus;
+}
+
+export interface GameCoupon {
+  id: number;
+  code: string;
+  discountPercent: 10 | 50;
+  expiresOn: string;
+  status: "available" | "applied" | "used" | "expired";
+  appliedOrderId: number | null;
+}
+
+export interface GameRewardStatus {
+  state: "locked" | "ready" | "spun";
+  eligible: boolean;
+  spunToday: boolean;
+  requiredScore: number;
+  completedGames: number;
+  todayScores: Record<MiniGameId, number>;
+  progress: Record<
+    MiniGameId,
+    { score: number; target: number; complete: boolean }
+  >;
+  scoreDate: string;
+  resetsAt: string;
+  seasonKey: string;
+  seasonEndDate: string;
+  coupons: GameCoupon[];
+}
+
+export interface GameRewardSpinResponse {
+  outcome: "discount" | "none";
+  discountPercent: 0 | 10 | 50;
+  coupon: GameCoupon | null;
+  status: GameRewardStatus;
 }
 
 export interface PersonalOrderHistoryEntry {

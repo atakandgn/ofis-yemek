@@ -199,12 +199,14 @@ const OrderList: React.FC<OrderListProps> = ({
 
   const hasPrices = menu.some((item) => item.price > 0);
 
-  const getOrderPrice = (order: Order) =>
-    order.choices.reduce(
+  const getOrderPrice = (order: Order) => {
+    if ((order.discountPercent ?? 0) > 0) return order.totalPrice;
+    return order.choices.reduce(
       (sum, choice) =>
         sum + (menuPriceByName.get(choice.item) ?? choice.price ?? 0) * choice.quantity,
       0,
     );
+  };
 
   const sortedOrders = useMemo(() => {
     return [...orders].sort((a, b) => {
@@ -289,6 +291,9 @@ const OrderList: React.FC<OrderListProps> = ({
                   <p className="mt-0.5 text-[10px] font-semibold text-slate-400">
                     {formatOrderTime(order.updatedAt || order.createdAt)} · {order.choices.reduce((sum, choice) => sum + choice.quantity, 0)} ürün
                   </p>
+                  {(order.discountPercent ?? 0) > 0 && (
+                    <p className="mt-1 text-[9px] font-black text-violet-600 dark:text-violet-300">🎟️ %{order.discountPercent} kupon indirimi</p>
+                  )}
                 </div>
                 {hasPrices && orderPrice > 0 && (
                   <span className="shrink-0 text-base font-black text-emerald-600 dark:text-emerald-400">
@@ -428,6 +433,9 @@ const OrderList: React.FC<OrderListProps> = ({
                         <MessageSquareText className="mt-0.5 h-3 w-3 shrink-0" />
                         <span className="line-clamp-2">{order.note}</span>
                       </div>
+                    )}
+                    {(order.discountPercent ?? 0) > 0 && (
+                      <p className="mt-2 text-[9px] font-black text-violet-600 dark:text-violet-300">🎟️ %{order.discountPercent} · {order.coupon?.code}</p>
                     )}
                   </td>
 

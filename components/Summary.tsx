@@ -74,6 +74,10 @@ const Summary: React.FC<SummaryProps> = ({ orders, menu = [] }) => {
     let total = 0;
 
     orders.forEach((order) => {
+      if ((order.discountPercent ?? 0) > 0) {
+        total += order.totalPrice;
+        return;
+      }
       order.choices.forEach((choice) => {
         const menuItem = menuItems.find(
           (menuItem) => menuItem.name === choice.item,
@@ -94,6 +98,11 @@ const Summary: React.FC<SummaryProps> = ({ orders, menu = [] }) => {
 
     orders.forEach((order) => {
       if (!order.isPaid) {
+        return;
+      }
+
+      if ((order.discountPercent ?? 0) > 0) {
+        total += order.totalPrice;
         return;
       }
 

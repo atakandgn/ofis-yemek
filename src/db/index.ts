@@ -121,6 +121,10 @@ function createTables(): void {
       username TEXT NOT NULL,
       choices TEXT NOT NULL,
       total_price REAL DEFAULT 0,
+      subtotal_price REAL DEFAULT 0,
+      discount_percent INTEGER DEFAULT 0,
+      discount_amount REAL DEFAULT 0,
+      coupon_id INTEGER DEFAULT NULL,
       created_at TEXT DEFAULT CURRENT_TIMESTAMP,
       updated_at TEXT DEFAULT CURRENT_TIMESTAMP,
       FOREIGN KEY (user_id) REFERENCES users(id)
@@ -209,6 +213,37 @@ function createTables(): void {
 
     CREATE INDEX IF NOT EXISTS idx_game_badges_user
       ON game_badges (user_id, awarded_at DESC);
+
+    CREATE TABLE IF NOT EXISTS game_reward_spins (
+      id INTEGER PRIMARY KEY AUTOINCREMENT,
+      user_id INTEGER NOT NULL,
+      season_id INTEGER NOT NULL,
+      score_date TEXT NOT NULL,
+      outcome_percent INTEGER NOT NULL CHECK (outcome_percent IN (0, 10, 50)),
+      spun_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,
+      UNIQUE(user_id, season_id, score_date),
+      FOREIGN KEY (user_id) REFERENCES users(id) ON DELETE CASCADE,
+      FOREIGN KEY (season_id) REFERENCES game_seasons(id) ON DELETE CASCADE
+    );
+
+    CREATE TABLE IF NOT EXISTS game_coupons (
+      id INTEGER PRIMARY KEY AUTOINCREMENT,
+      user_id INTEGER NOT NULL,
+      season_id INTEGER NOT NULL,
+      source_spin_id INTEGER NOT NULL UNIQUE,
+      code TEXT NOT NULL UNIQUE,
+      discount_percent INTEGER NOT NULL CHECK (discount_percent IN (10, 50)),
+      expires_on TEXT NOT NULL,
+      applied_order_id INTEGER DEFAULT NULL,
+      used_at TEXT DEFAULT NULL,
+      created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,
+      FOREIGN KEY (user_id) REFERENCES users(id) ON DELETE CASCADE,
+      FOREIGN KEY (season_id) REFERENCES game_seasons(id) ON DELETE CASCADE,
+      FOREIGN KEY (source_spin_id) REFERENCES game_reward_spins(id) ON DELETE CASCADE
+    );
+
+    CREATE INDEX IF NOT EXISTS idx_game_coupons_user
+      ON game_coupons (user_id, expires_on DESC);
 
     CREATE TABLE IF NOT EXISTS user_badge_equipment (
       user_id INTEGER PRIMARY KEY,
@@ -413,6 +448,36 @@ function runMigrations(): void {
         FOREIGN KEY (user_id) REFERENCES users(id) ON DELETE CASCADE,
         FOREIGN KEY (badge_id) REFERENCES game_badges(id) ON DELETE CASCADE
       );
+
+      CREATE TABLE IF NOT EXISTS game_reward_spins (
+        id INTEGER PRIMARY KEY AUTOINCREMENT,
+        user_id INTEGER NOT NULL,
+        season_id INTEGER NOT NULL,
+        score_date TEXT NOT NULL,
+        outcome_percent INTEGER NOT NULL CHECK (outcome_percent IN (0, 10, 50)),
+        spun_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,
+        UNIQUE(user_id, season_id, score_date),
+        FOREIGN KEY (user_id) REFERENCES users(id) ON DELETE CASCADE,
+        FOREIGN KEY (season_id) REFERENCES game_seasons(id) ON DELETE CASCADE
+      );
+
+      CREATE TABLE IF NOT EXISTS game_coupons (
+        id INTEGER PRIMARY KEY AUTOINCREMENT,
+        user_id INTEGER NOT NULL,
+        season_id INTEGER NOT NULL,
+        source_spin_id INTEGER NOT NULL UNIQUE,
+        code TEXT NOT NULL UNIQUE,
+        discount_percent INTEGER NOT NULL CHECK (discount_percent IN (10, 50)),
+        expires_on TEXT NOT NULL,
+        applied_order_id INTEGER DEFAULT NULL,
+        used_at TEXT DEFAULT NULL,
+        created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,
+        FOREIGN KEY (user_id) REFERENCES users(id) ON DELETE CASCADE,
+        FOREIGN KEY (season_id) REFERENCES game_seasons(id) ON DELETE CASCADE,
+        FOREIGN KEY (source_spin_id) REFERENCES game_reward_spins(id) ON DELETE CASCADE
+      );
+      CREATE INDEX IF NOT EXISTS idx_game_coupons_user
+        ON game_coupons (user_id, expires_on DESC);
     `);
 
     const seasonMigration = db
@@ -461,6 +526,28 @@ function runMigrations(): void {
     }
   } catch (error) {
     console.error("Oyun skor tablosu oluşturulurken hata:", error);
+  }
+
+  // Reward coupon pricing snapshot on live orders.
+  try {
+    const orderColumns = db
+      .prepare("PRAGMA table_info(orders)")
+      .all() as Array<{ name: string }>;
+    if (!orderColumns.some((column) => column.name === "subtotal_price")) {
+      db.exec("ALTER TABLE orders ADD COLUMN subtotal_price REAL DEFAULT 0");
+      db.exec("UPDATE orders SET subtotal_price = total_price");
+    }
+    if (!orderColumns.some((column) => column.name === "discount_percent")) {
+      db.exec("ALTER TABLE orders ADD COLUMN discount_percent INTEGER DEFAULT 0");
+    }
+    if (!orderColumns.some((column) => column.name === "discount_amount")) {
+      db.exec("ALTER TABLE orders ADD COLUMN discount_amount REAL DEFAULT 0");
+    }
+    if (!orderColumns.some((column) => column.name === "coupon_id")) {
+      db.exec("ALTER TABLE orders ADD COLUMN coupon_id INTEGER DEFAULT NULL");
+    }
+  } catch (error) {
+    console.error("Sipariş kupon alanları eklenirken hata:", error);
   }
 
   // settings.boss_battle_enabled

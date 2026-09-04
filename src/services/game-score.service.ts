@@ -9,6 +9,7 @@ import { zonedDateKey } from "../utils/notificationSchedule.js";
 import { formatBadge } from "../utils/gameBadges.js";
 import { publish } from "../realtime/sseHub.js";
 import { gameSeasonService } from "./game-season.service.js";
+import { gameRewardService } from "./game-reward.service.js";
 
 const GAME_IDS: GameId[] = ["hunger", "memory", "tower"];
 const BOOST_IDS: BoostId[] = ["focus", "doner", "ayran"];
@@ -173,6 +174,7 @@ export const gameScoreService = {
       leagueScore,
     );
     gameSeasonService.evaluateAchievements(userId, season);
+    gameRewardService.notifyIfReady(userId);
     const leaderboard = buildLeaderboard(userId, season.season_key);
 
     if (daily.isDailyBest) {
@@ -195,6 +197,7 @@ export const gameScoreService = {
       overallRank: leaderboard.currentUser.overallRank,
       gameRank: leaderboard.currentUser.gameRanks[validGameId],
       topFive: leaderboard.games[validGameId].slice(0, 5),
+      rewardStatus: gameRewardService.getStatus(userId),
     };
   },
 };

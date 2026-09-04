@@ -36,6 +36,11 @@ export function useGameScoreSubmission(
         const data = await gameScoreService.submit(gameId, boostId, rawScore);
         if (mountedRef.current && requestId === requestIdRef.current) {
           setSubmission({ status: "success", data, error: null });
+          window.dispatchEvent(
+            new CustomEvent("foody-game-reward-updated", {
+              detail: data.rewardStatus,
+            }),
+          );
         }
       } catch (error) {
         if (mountedRef.current && requestId === requestIdRef.current) {

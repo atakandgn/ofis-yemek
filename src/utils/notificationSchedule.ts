@@ -38,6 +38,32 @@ export function zonedDateKey(date: Date, timeZone: string): string {
   ).padStart(2, "0")}`;
 }
 
+export function nextZonedDayStart(date: Date, timeZone: string): string {
+  const current = getZonedDateParts(date, timeZone);
+  const targetDate = new Date(
+    Date.UTC(current.year, current.month - 1, current.day + 1),
+  );
+  const target = {
+    year: targetDate.getUTCFullYear(),
+    month: targetDate.getUTCMonth() + 1,
+    day: targetDate.getUTCDate(),
+  };
+  const targetAsUtc = Date.UTC(target.year, target.month - 1, target.day);
+  let instant = targetAsUtc;
+  for (let iteration = 0; iteration < 3; iteration += 1) {
+    const displayed = getZonedDateParts(new Date(instant), timeZone);
+    const displayedAsUtc = Date.UTC(
+      displayed.year,
+      displayed.month - 1,
+      displayed.day,
+      displayed.hour,
+      displayed.minute,
+    );
+    instant += targetAsUtc - displayedAsUtc;
+  }
+  return new Date(instant).toISOString();
+}
+
 export function paymentSlotKey(
   date: Date,
   timeZone: string,

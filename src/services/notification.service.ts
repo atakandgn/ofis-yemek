@@ -27,7 +27,9 @@ function formatNotification(row: NotificationRow, isRead = false) {
     isRead: row.is_read !== undefined ? row.is_read === 1 : isRead,
     actionPath: row.automation_key?.startsWith("badge:")
       ? "/settings#badges"
-      : null,
+      : row.automation_key?.startsWith("reward-wheel:")
+        ? "/#reward-wheel"
+        : null,
   };
 }
 

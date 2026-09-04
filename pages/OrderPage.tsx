@@ -2,7 +2,7 @@ import React, { useState, useEffect, useCallback, useMemo } from "react";
 import { useNavigate } from "react-router-dom";
 import confetti from "canvas-confetti";
 import { toast } from "react-toastify";
-import { Order, OrderState, OrderItem } from "../types";
+import { GameRewardStatus, Order, OrderState, OrderItem } from "../types";
 import { orderService } from "../services/orderService";
 import { gameScoreService } from "../services/gameScoreService";
 import { useAuth } from "../context/AuthContext";
@@ -18,11 +18,11 @@ import LiveChat from "../components/LiveChat";
 import RestaurantVote from "../components/RestaurantVote";
 import PersonalOrderHistory from "../components/PersonalOrderHistory";
 import BossBattleModal from "../components/BossBattleModal";
+import RewardWheelModal from "../components/games/RewardWheelModal";
 import NotificationCenter from "../components/NotificationCenter";
 import ManualNotificationModal from "../components/ManualNotificationModal";
 import DotGrid from "../components/backgrounds/DotGrids";
 import {
-  ChevronRight,
   CircleDollarSign,
   Gamepad2,
   LogOut,
@@ -30,7 +30,6 @@ import {
   PackageCheck,
   Rainbow,
   RefreshCw,
-  Settings,
   ShoppingBag,
   Trophy,
   User,
@@ -117,6 +116,8 @@ const OrderPage: React.FC = () => {
   const [orderingMessage, setOrderingMessage] = useState("");
   const [bossBattleOpen, setBossBattleOpen] = useState(false);
   const [bossBattleAutoHandled, setBossBattleAutoHandled] = useState(false);
+  const [rewardStatus, setRewardStatus] = useState<GameRewardStatus | null>(null);
+  const [rewardWheelOpen, setRewardWheelOpen] = useState(false);
   const [dailyGameStatus, setDailyGameStatus] = useState<
     "idle" | "loading" | "played" | "not-played" | "unavailable"
   >("idle");
@@ -124,12 +125,13 @@ const OrderPage: React.FC = () => {
   const ORDER_INFO_MESSAGES = [
     // "Lütfen herkes sadece kendi seçimini yapsın.",
     // "Ödemelerimizi yemek yedikten sonra yapalım. Fiyatlar güncellenebilir.",
-    "Mesai varsa Foody var! 🍽️",
-    "Deadline bekler, yemek beklemez 😄",
-    "Gece mesaisinin yakıtı yolda! 🚀",
-    "İşler uzun, siparişler bol olsun 🌯",
-    "Önce yemek, sonra son bir görev daha 😅",
-    "Yemek siparişi, motivasyonun gizli silahıdır! 💪",
+    // "Mesai varsa Foody var! 🍽️",
+    // "Deadline bekler, yemek beklemez 😄",
+    // "Gece mesaisinin yakıtı yolda! 🚀",
+    // "İşler uzun, siparişler bol olsun 🌯",
+    // "Önce yemek, sonra son bir görev daha 😅",
+    // "Yemek siparişi, motivasyonun gizli silahıdır! 💪",
+    "ÖDEMELER ATAKAN'A YAPILMAYACAK! 🔔"
   ];
 
   const [activeInfoIndex, setActiveInfoIndex] = useState(0);
@@ -243,6 +245,35 @@ const OrderPage: React.FC = () => {
     }
   }, []);
 
+  const loadRewards = useCallback(async () => {
+    if (!token) return;
+    try {
+      setRewardStatus(await gameScoreService.getRewards());
+    } catch (error) {
+      console.error("Oyun ödülleri yüklenemedi:", error);
+    }
+  }, [token]);
+
+  useEffect(() => {
+    void loadRewards();
+    const handleRewardUpdate = (event: Event) => {
+      const status = (event as CustomEvent<GameRewardStatus>).detail;
+      if (status) setRewardStatus(status);
+      else void loadRewards();
+    };
+    window.addEventListener("foody-game-reward-updated", handleRewardUpdate);
+    return () => window.removeEventListener("foody-game-reward-updated", handleRewardUpdate);
+  }, [loadRewards]);
+
+  useEffect(() => {
+    const openFromHash = () => {
+      if (window.location.hash === "#reward-wheel") setRewardWheelOpen(true);
+    };
+    openFromHash();
+    window.addEventListener("hashchange", openFromHash);
+    return () => window.removeEventListener("hashchange", openFromHash);
+  }, []);
+
   useEffect(() => {
     loadOrders();
     loadMenu();
@@ -294,6 +325,7 @@ const OrderPage: React.FC = () => {
         } else if (data.type === "ordersArchived") {
           setState((prev) => ({ ...prev, orders: data.orders ?? [] }));
           setHistoryRefreshKey((current) => current + 1);
+          void loadRewards();
         } else if (
           data.type === "menuUpdated" ||
           data.type === "settingsUpdated"
@@ -318,6 +350,7 @@ const OrderPage: React.FC = () => {
           setSseSuggestions(data.suggestions);
         } else if (data.type === "gameScoreUpdated") {
           setGameLeaderboardRefreshKey((current) => current + 1);
+          void loadRewards();
         } else if (data.type === "userBadgeUpdated") {
           setState((prev) => ({
             ...prev,
@@ -359,9 +392,14 @@ const OrderPage: React.FC = () => {
       eventSource.close();
       clearInterval(statusInterval);
     };
-  }, [loadOrders, loadMenu, loadSettings, checkOrderingStatus]);
+  }, [loadOrders, loadMenu, loadSettings, checkOrderingStatus, loadRewards]);
 
-  const handleSave = async (name: string, choices: OrderItem[], note?: string | null) => {
+  const handleSave = async (
+    name: string,
+    choices: OrderItem[],
+    note?: string | null,
+    couponId?: number | null,
+  ) => {
     if (!orderingAllowed) {
       toast.error(orderingMessage || "Şu anda sipariş verilemez.");
       return;
@@ -369,7 +407,7 @@ const OrderPage: React.FC = () => {
 
     setState((prev) => ({ ...prev, loading: true }));
     try {
-      const updatedOrders = await orderService.saveOrUpdateOrder(name, choices, note ?? null);
+      const updatedOrders = await orderService.saveOrUpdateOrder(name, choices, note ?? null, couponId);
 
       // Trigger confetti
       const duration = 3000;
@@ -397,6 +435,7 @@ const OrderPage: React.FC = () => {
       }, 250);
 
       setState((prev) => ({ ...prev, orders: updatedOrders, loading: false }));
+      void loadRewards();
 
       toast.success("Siparişiniz başarıyla alındı! Afiyet olsun! 🎉😋", {
         position: "top-center",
@@ -442,6 +481,7 @@ const OrderPage: React.FC = () => {
     try {
       const updatedOrders = await orderService.deleteOrder(name);
       setState((prev) => ({ ...prev, orders: updatedOrders, loading: false }));
+      void loadRewards();
       toast.success("Kayıt başarıyla silindi.", {
         position: "top-center",
         theme: isDark ? "dark" : "light",
@@ -680,6 +720,50 @@ const OrderPage: React.FC = () => {
                   />
                   <span className="absolute -right-3 -top-2 inline-flex min-w-8 items-center justify-center rounded-full border-2 border-white bg-emerald-300 px-1.5 py-0.5 text-[7px] font-black uppercase tracking-wider text-emerald-950 shadow-md dark:border-zinc-900">
                     Oyna
+                  </span>
+                </button>
+              </div>
+            )}
+
+            {rewardStatus && (
+              <div className="group relative h-11 w-11 shrink-0">
+                {rewardStatus.state === "ready" && (
+                  <span aria-hidden="true" className="pointer-events-none absolute -inset-1 animate-pulse rounded-[1.1rem] bg-gradient-to-br from-amber-300 via-fuchsia-500 to-violet-600 opacity-70 blur-md motion-reduce:animate-none" />
+                )}
+                <button
+                  type="button"
+                  onClick={() => setRewardWheelOpen(true)}
+                  className={`relative flex h-11 w-11 items-center justify-center rounded-2xl border text-xl shadow-lg transition hover:-translate-y-1 hover:scale-105 focus:outline-none focus:ring-4 active:scale-95 ${
+                    rewardStatus.state === "ready"
+                      ? "animate-pulse border-amber-100/70 bg-gradient-to-br from-amber-300 via-orange-400 to-fuchsia-500 shadow-orange-500/40 focus:ring-amber-300 motion-reduce:animate-none"
+                      : rewardStatus.state === "spun"
+                        ? "border-cyan-200/50 bg-gradient-to-br from-cyan-500 to-indigo-600 shadow-cyan-500/25 focus:ring-cyan-300"
+                        : "border-violet-200/40 bg-gradient-to-br from-violet-600 to-indigo-700 shadow-violet-500/25 focus:ring-violet-300"
+                  }`}
+                  title={
+                    rewardStatus.state === "ready"
+                      ? "Ödül çarkın hazır"
+                      : rewardStatus.state === "spun"
+                        ? "Bugünkü çark hakkını kullandın"
+                        : `Çark ilerlemesi: ${rewardStatus.completedGames}/3`
+                  }
+                  aria-label={
+                    rewardStatus.state === "ready"
+                      ? "Ödül çarkı hazır, aç"
+                      : rewardStatus.state === "spun"
+                        ? "Ödül çarkı bugün kullanıldı, ayrıntıları aç"
+                        : `Ödül çarkı kilitli, üç oyundan ${rewardStatus.completedGames} tanesi tamamlandı`
+                  }
+                >
+                  {rewardStatus.state === "spun" ? "✓" : "🎁"}
+                  <span className={`absolute -right-3 -top-2 inline-flex min-w-8 items-center justify-center rounded-full border-2 border-white px-1.5 py-0.5 text-[7px] font-black uppercase tracking-wider shadow-md dark:border-zinc-900 ${
+                    rewardStatus.state === "ready"
+                      ? "bg-amber-300 text-amber-950"
+                      : rewardStatus.state === "spun"
+                        ? "bg-cyan-200 text-cyan-950"
+                        : "bg-violet-200 text-violet-950"
+                  }`}>
+                    {rewardStatus.state === "ready" ? "Hazır" : rewardStatus.state === "spun" ? "Yarın" : `${rewardStatus.completedGames}/3`}
                   </span>
                 </button>
               </div>
@@ -1099,41 +1183,75 @@ const OrderPage: React.FC = () => {
 
             {/* User Menu */}
             {user ? (
-              <div className="flex items-center gap-2">
-                <div
-                  className="h-[44px] hidden md:flex items-center gap-2 text-sm font-medium text-slate-700 dark:text-zinc-300 bg-slate-100 dark:bg-zinc-700 px-3 py-2 rounded-xl transition-all cursor-pointer hover:bg-indigo-100 dark:hover:bg-indigo-900/30 hover:text-indigo-700 dark:hover:text-indigo-300"
+              <div className="flex items-center gap-1.5">
+                <div className="group relative">
+                  <button
+                  type="button"
+                  className="relative flex h-10 w-10 items-center justify-center rounded-xl border border-slate-200/70 bg-slate-100 text-slate-600 shadow-sm transition duration-200 hover:-translate-y-0.5 hover:border-indigo-200 hover:bg-indigo-50 hover:shadow-md focus:outline-none focus:ring-4 focus:ring-indigo-100 dark:border-zinc-600/60 dark:bg-zinc-700 dark:text-zinc-200 dark:hover:border-indigo-700 dark:hover:bg-indigo-950/50 dark:focus:ring-indigo-950"
                   onClick={() =>
                     navigate(user.role === "admin" ? "/admin" : "/settings")
                   }
-                  title={
-                    user.role === "admin"
-                      ? "Admin Paneline Git"
-                      : "Hesap Ayarları"
-                  }
+                  aria-label={user.role === "admin" ? "Admin panelini aç" : "Hesap ayarlarını aç"}
                 >
-                  <User
-                    size={18}
-                    className="text-slate-500 dark:text-zinc-400"
-                  />
-                  <span>{user.username}</span>
-                  {user.role === "admin" ? (
-                    <Settings
-                      size={16}
-                      className="text-indigo-500 dark:text-indigo-400"
-                    />
+                  {user.equippedBadge ? (
+                    <span
+                      className="text-xl leading-none transition duration-300 group-hover:rotate-6 group-hover:scale-110"
+                      aria-hidden="true"
+                    >
+                      {user.equippedBadge.emoji}
+                    </span>
                   ) : (
-                    <ChevronRight
-                      size={16}
-                      className="text-slate-400 dark:text-zinc-500"
-                    />
+                    <User size={17} aria-hidden="true" />
                   )}
+                  </button>
+
+                  <div className="pointer-events-none absolute right-0 top-full z-[1200] w-64 origin-top-right translate-y-1 scale-95 pt-2 opacity-0 blur-[2px] transition duration-200 ease-out group-hover:translate-y-0 group-hover:scale-100 group-hover:opacity-100 group-hover:blur-0 group-focus-within:translate-y-0 group-focus-within:scale-100 group-focus-within:opacity-100 group-focus-within:blur-0">
+                    <div className="absolute right-3 top-0 h-3 w-3 -translate-y-0.5 rotate-45 border-l border-t border-slate-200 bg-white dark:border-zinc-700 dark:bg-[#151722]" />
+                    <div className="relative overflow-hidden rounded-2xl border border-slate-200/90 bg-white/95 p-4 text-left shadow-2xl shadow-slate-900/20 backdrop-blur-xl dark:border-zinc-700/90 dark:bg-[#151722]/95 dark:shadow-black/60">
+                      <div className="pointer-events-none absolute inset-x-0 top-0 h-px bg-gradient-to-r from-transparent via-indigo-400/60 to-transparent dark:via-violet-400/50" />
+                      <div className="pointer-events-none absolute -right-8 -top-8 h-24 w-24 rounded-full bg-indigo-400/15 blur-2xl dark:bg-violet-500/20" />
+                      <div className="pointer-events-none absolute -bottom-10 -left-8 h-20 w-20 rounded-full bg-cyan-400/10 blur-2xl dark:bg-indigo-500/10" />
+                      <div className="relative flex items-center gap-3">
+                        <span className="flex h-11 w-11 shrink-0 items-center justify-center rounded-2xl border border-indigo-400/20 bg-gradient-to-br from-indigo-500 to-violet-600 text-xl text-white shadow-lg shadow-indigo-500/20 dark:border-violet-300/20 dark:from-violet-500 dark:to-indigo-700 dark:shadow-black/40">
+                          {user.equippedBadge?.emoji ?? <User size={18} />}
+                        </span>
+                        <div className="min-w-0 flex-1">
+                          <p className="truncate text-sm font-black text-slate-900 dark:text-zinc-50">
+                            {user.username}
+                          </p>
+                          {(user.name || user.surname) && (
+                            <p className="mt-0.5 truncate text-[10px] font-semibold text-slate-500 dark:text-zinc-400">
+                              {[user.name, user.surname].filter(Boolean).join(" ")}
+                            </p>
+                          )}
+                        </div>
+                        <span className={`rounded-full px-2 py-1 text-[8px] font-black uppercase tracking-wider ${
+                          user.role === "admin"
+                            ? "border border-violet-200 bg-violet-50 text-violet-700 dark:border-violet-500/25 dark:bg-violet-500/10 dark:text-violet-300"
+                            : "border border-slate-200 bg-slate-50 text-slate-600 dark:border-zinc-700 dark:bg-zinc-800/80 dark:text-zinc-300"
+                        }`}>
+                          {user.role === "admin" ? "Admin" : "Kullanıcı"}
+                        </span>
+                      </div>
+                      {user.equippedBadge && (
+                        <div className="relative mt-3 flex items-center justify-between rounded-xl border border-indigo-100 bg-indigo-50/80 px-3 py-2 dark:border-indigo-400/15 dark:bg-indigo-400/[0.07]">
+                          <span className="text-[9px] font-black uppercase tracking-wider text-indigo-500 dark:text-indigo-300">Seçili rozet</span>
+                          <span className="max-w-[8rem] truncate text-[10px] font-bold text-indigo-700 dark:text-indigo-200">{user.equippedBadge.name}</span>
+                        </div>
+                      )}
+                      <p className="relative mt-3 border-t border-slate-100 pt-3 text-center text-[9px] font-semibold text-slate-400 dark:border-white/[0.06] dark:text-zinc-500">
+                        {user.role === "admin" ? "Admin paneli için tıkla" : "Hesap ayarları için tıkla"}
+                      </p>
+                    </div>
+                  </div>
                 </div>
                 <button
                   onClick={logout}
-                  className="p-3 bg-slate-100 dark:bg-zinc-700 text-slate-600 dark:text-zinc-200 rounded-2xl hover:bg-rose-500 hover:text-white transition-all shadow-sm"
+                  className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-slate-100 text-slate-600 shadow-sm transition-all hover:bg-rose-500 hover:text-white dark:bg-zinc-700 dark:text-zinc-200"
                   title="Çıkış Yap"
+                  aria-label="Çıkış yap"
                 >
-                  <LogOut size={20} />
+                  <LogOut size={18} />
                 </button>
               </div>
             ) : (
@@ -1171,6 +1289,8 @@ const OrderPage: React.FC = () => {
               settings={state.settings}
               onCountdownEnd={checkOrderingStatus}
               prefillOrder={prefillOrder}
+              coupons={rewardStatus?.coupons ?? []}
+              currentOrder={state.orders.find((order) => order.userId === user?.id) ?? null}
             />
             <Summary orders={state.orders} menu={state.menu} />
           </div>
@@ -1321,6 +1441,27 @@ const OrderPage: React.FC = () => {
         <BossBattleModal
           onDismiss={dismissBossBattle}
           onStart={startBossBattleMission}
+        />
+      )}
+
+
+      {rewardWheelOpen && rewardStatus && (
+        <RewardWheelModal
+          status={rewardStatus}
+          gamesEnabled={Boolean(state.settings?.bossBattleEnabled)}
+          onStatusChange={setRewardStatus}
+          onPlayGames={() => {
+            if (!state.settings?.bossBattleEnabled) return;
+            setRewardWheelOpen(false);
+            setBossBattleAutoHandled(true);
+            setBossBattleOpen(true);
+          }}
+          onClose={() => {
+            setRewardWheelOpen(false);
+            if (window.location.hash === "#reward-wheel") {
+              window.history.replaceState(null, "", window.location.pathname + window.location.search);
+            }
+          }}
         />
       )}
 

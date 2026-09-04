@@ -188,26 +188,12 @@ const NotificationCenter: React.FC<NotificationCenterProps> = ({
   }, [loadNotifications, refreshKey]);
 
   useEffect(() => {
-    if (unreadCount === 0) {
-      document.title = DEFAULT_DOCUMENT_TITLE;
-      return;
-    }
-    const titles = [
-      `🔔 ${unreadCount} yeni bildirimin var!`,
-      "🧾 BORÇ VAR BORÇ!",
-      `📬 ${unreadCount} yeni bildirimin var!`,
-      "🙈 GÖRMEZDEN GELME!",
-      "⏳ HESAP SENİ BEKLİYOR!",
-      "👉 EVET SEN! BİLDİRİMİN VAR!",
-    ];
-    let titleIndex = 0;
-    document.title = titles[titleIndex];
-    const interval = window.setInterval(() => {
-      titleIndex = (titleIndex + 1) % titles.length;
-      document.title = titles[titleIndex];
-    }, 1200);
+    document.title =
+      unreadCount > 0
+        ? `(${unreadCount}) ${DEFAULT_DOCUMENT_TITLE}`
+        : DEFAULT_DOCUMENT_TITLE;
+
     return () => {
-      window.clearInterval(interval);
       document.title = DEFAULT_DOCUMENT_TITLE;
     };
   }, [unreadCount]);
