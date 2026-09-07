@@ -167,6 +167,110 @@
             transform-origin: center;
         }
 
+        @keyframes wheelPointerRattle {
+            0%, 100% { transform: translateX(-50%) rotate(0deg); }
+            25% { transform: translateX(-50%) rotate(-9deg) translateY(2px); }
+            55% { transform: translateX(-50%) rotate(7deg); }
+            78% { transform: translateX(-50%) rotate(-4deg) translateY(1px); }
+        }
+
+        @keyframes wheelCenterCharge {
+            0%, 100% { box-shadow: 0 8px 30px rgba(0,0,0,.55), 0 0 0 0 rgba(251,191,36,.15); }
+            50% { box-shadow: 0 8px 30px rgba(0,0,0,.55), 0 0 42px 16px rgba(251,191,36,.48); }
+        }
+
+        @keyframes wheelLossShake {
+            0%, 100% { transform: translate3d(0,0,0) rotate(0); }
+            10% { transform: translate3d(-12px,2px,0) rotate(-.7deg); }
+            22% { transform: translate3d(10px,-2px,0) rotate(.6deg); }
+            34% { transform: translate3d(-8px,1px,0) rotate(-.45deg); }
+            48% { transform: translate3d(6px,-1px,0) rotate(.35deg); }
+            65% { transform: translate3d(-4px,0,0) rotate(-.2deg); }
+            82% { transform: translate3d(2px,0,0) rotate(.1deg); }
+        }
+
+        @keyframes wheelSadRain {
+            0% { opacity: 0; transform: translateY(-20px) rotate(0deg) scale(.75); }
+            12% { opacity: .85; }
+            100% { opacity: 0; transform: translateY(720px) rotate(160deg) scale(1.1); }
+        }
+
+        @keyframes wheelSadFace {
+            0%, 100% { transform: translateY(0) rotate(0); }
+            35% { transform: translateY(4px) rotate(-7deg); }
+            70% { transform: translateY(2px) rotate(5deg); }
+        }
+
+        @keyframes wheelWinGlow {
+            0%, 100% { box-shadow: 0 30px 120px rgba(0,0,0,.65); }
+            45% { box-shadow: 0 30px 120px rgba(0,0,0,.65), 0 0 80px rgba(52,211,153,.36); }
+        }
+
+        @keyframes wheelCouponGlow {
+            0%, 100% { box-shadow: 0 0 0 rgba(52,211,153,0); }
+            50% { box-shadow: 0 0 42px rgba(52,211,153,.24); }
+        }
+
+        @keyframes wheelPrizePop {
+            0% { opacity: 0; transform: scale(.55) rotate(-3deg); }
+            65% { opacity: 1; transform: scale(1.12) rotate(1deg); }
+            100% { opacity: 1; transform: scale(1) rotate(0); }
+        }
+
+        @keyframes wheelInactiveFloat {
+            0%, 100% { transform: translateX(-50%) translateY(0) rotate(-3deg); }
+            50% { transform: translateX(-50%) translateY(-7px) rotate(3deg); }
+        }
+
+        @keyframes wheelCloudDrift {
+            0%, 100% { transform: translateX(-5px); opacity: .45; }
+            50% { transform: translateX(7px); opacity: .8; }
+        }
+
+        @keyframes wheelZzz {
+            0% { opacity: 0; transform: translate3d(-5px,8px,0) scale(.65); }
+            45% { opacity: 1; }
+            100% { opacity: 0; transform: translate3d(6px,-10px,0) scale(1.15); }
+        }
+
+        @keyframes wheelInactiveSheen {
+            0% { transform: translateX(-125%); }
+            55%, 100% { transform: translateX(125%); }
+        }
+
+        @keyframes wheelInactiveCard {
+            0%, 100% { border-color: rgba(103,232,249,.16); box-shadow: inset 0 1px rgba(255,255,255,.06), 0 16px 45px rgba(2,6,23,.38); }
+            50% { border-color: rgba(103,232,249,.38); box-shadow: inset 0 1px rgba(255,255,255,.08), 0 16px 55px rgba(8,145,178,.16); }
+        }
+
+        @keyframes wheelArcadeAura {
+            from { transform: rotate(0deg) scale(.94); }
+            50% { transform: rotate(180deg) scale(1.06); }
+            to { transform: rotate(360deg) scale(.94); }
+        }
+
+        @keyframes wheelWinStar {
+            0% { opacity: 0; transform: translate(-50%, -50%) scale(.2) rotate(0deg); }
+            24% { opacity: 1; }
+            100% { opacity: 0; transform: translate(calc(-50% + var(--star-x)), calc(-50% + var(--star-y))) scale(1.25) rotate(210deg); }
+        }
+
+        .animate-wheel-pointer-rattle { animation: wheelPointerRattle .16s linear infinite; transform-origin: 50% 0; }
+        .animate-wheel-center-charge { animation: wheelCenterCharge .7s ease-in-out infinite; }
+        .animate-wheel-loss-shake { animation: wheelLossShake .85s cubic-bezier(.36,.07,.19,.97); }
+        .animate-wheel-sad-rain { animation: wheelSadRain 1.8s linear forwards; }
+        .animate-wheel-sad-face { animation: wheelSadFace 1.25s ease-in-out infinite; }
+        .animate-wheel-win-glow { animation: wheelWinGlow 1.2s ease-in-out 2; }
+        .animate-wheel-coupon-glow { animation: wheelCouponGlow 1.15s ease-in-out infinite; }
+        .animate-wheel-prize-pop { animation: wheelPrizePop .65s cubic-bezier(.34,1.56,.64,1) both; }
+        .animate-wheel-inactive-float { animation: wheelInactiveFloat 2.4s ease-in-out infinite; }
+        .animate-wheel-cloud-drift { animation: wheelCloudDrift 3.2s ease-in-out infinite; }
+        .animate-wheel-zzz { animation: wheelZzz 1.8s ease-out infinite; }
+        .animate-wheel-inactive-sheen { animation: wheelInactiveSheen 4s ease-in-out infinite; }
+        .animate-wheel-inactive-card { animation: wheelInactiveCard 2.8s ease-in-out infinite; }
+        .animate-wheel-arcade-aura { animation: wheelArcadeAura .75s linear infinite; }
+        .animate-wheel-win-star { animation: wheelWinStar 1.25s cubic-bezier(.16,.84,.32,1) both; }
+
         @keyframes leaderboardSheetUp {
             from {
                 opacity: 0;
@@ -208,7 +312,22 @@
             .animate-game-damage,
             .animate-game-block,
             .animate-game-impact,
-            .animate-quest-attention {
+            .animate-quest-attention,
+            .animate-wheel-pointer-rattle,
+            .animate-wheel-center-charge,
+            .animate-wheel-loss-shake,
+            .animate-wheel-sad-rain,
+            .animate-wheel-sad-face,
+            .animate-wheel-win-glow,
+            .animate-wheel-coupon-glow,
+            .animate-wheel-prize-pop,
+            .animate-wheel-inactive-float,
+            .animate-wheel-cloud-drift,
+            .animate-wheel-zzz,
+            .animate-wheel-inactive-sheen,
+            .animate-wheel-inactive-card,
+            .animate-wheel-arcade-aura,
+            .animate-wheel-win-star {
                 animation-duration: 0.01ms;
                 animation-iteration-count: 1;
             }

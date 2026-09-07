@@ -94,4 +94,13 @@ export const gameScoreService = {
     if (!response.ok) throw new Error(await errorMessage(response));
     return response.json();
   },
+
+  async awakenReward(): Promise<GameRewardStatus> {
+    const response = await fetch(`${API_BASE_URL}/games/rewards/awaken`, {
+      method: "POST",
+      headers: authHeaders(),
+    });
+    if (!response.ok) throw new Error(await errorMessage(response));
+    return response.json();
+  },
 };

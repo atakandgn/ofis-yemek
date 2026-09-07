@@ -1449,6 +1449,7 @@ const OrderPage: React.FC = () => {
         <RewardWheelModal
           status={rewardStatus}
           gamesEnabled={Boolean(state.settings?.bossBattleEnabled)}
+          isAdmin={user?.role === "admin"}
           onStatusChange={setRewardStatus}
           onPlayGames={() => {
             if (!state.settings?.bossBattleEnabled) return;

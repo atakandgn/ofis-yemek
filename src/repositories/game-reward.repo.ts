@@ -18,6 +18,7 @@ export interface GameRewardSpinRow {
   user_id: number;
   season_id: number;
   score_date: string;
+  spin_round: number;
   outcome_percent: 0 | 10 | 50;
   spun_at: string;
 }
@@ -33,15 +34,51 @@ export const gameRewardRepo = {
     return db
       .prepare(
         `SELECT * FROM game_reward_spins
-         WHERE user_id = ? AND season_id = ? AND score_date = ?`,
+         WHERE user_id = ? AND season_id = ? AND score_date = ?
+         ORDER BY spin_round DESC
+         LIMIT 1`,
       )
       .get(userId, seasonId, scoreDate) as GameRewardSpinRow | undefined;
+  },
+
+  countSpins(userId: number, seasonId: number, scoreDate: string): number {
+    const row = db
+      .prepare(
+        `SELECT COUNT(*) AS count FROM game_reward_spins
+         WHERE user_id = ? AND season_id = ? AND score_date = ?`,
+      )
+      .get(userId, seasonId, scoreDate) as { count: number };
+    return row.count;
+  },
+
+  getAwakenCount(userId: number, seasonId: number, scoreDate: string): number {
+    const row = db
+      .prepare(
+        `SELECT awaken_count FROM game_reward_awakenings
+         WHERE user_id = ? AND season_id = ? AND score_date = ?`,
+      )
+      .get(userId, seasonId, scoreDate) as { awaken_count: number } | undefined;
+    return row?.awaken_count ?? 0;
+  },
+
+  awaken(userId: number, seasonId: number, scoreDate: string, spinCount: number): number {
+    db.prepare(
+      `INSERT INTO game_reward_awakenings
+         (user_id, season_id, score_date, awaken_count)
+       VALUES (?, ?, ?, ?)
+       ON CONFLICT(user_id, season_id, score_date) DO UPDATE SET
+         awaken_count = excluded.awaken_count,
+         updated_at = CURRENT_TIMESTAMP
+       WHERE game_reward_awakenings.awaken_count < excluded.awaken_count`,
+    ).run(userId, seasonId, scoreDate, spinCount);
+    return this.getAwakenCount(userId, seasonId, scoreDate);
   },
 
   createSpinWithCoupon(input: {
     userId: number;
     seasonId: number;
     scoreDate: string;
+    spinRound: number;
     outcomePercent: 0 | 10 | 50;
     expiresOn: string;
     couponCode?: string;
@@ -50,13 +87,14 @@ export const gameRewardRepo = {
       const result = db
         .prepare(
           `INSERT INTO game_reward_spins
-             (user_id, season_id, score_date, outcome_percent)
-           VALUES (?, ?, ?, ?)`,
+             (user_id, season_id, score_date, spin_round, outcome_percent)
+           VALUES (?, ?, ?, ?, ?)`,
         )
         .run(
           input.userId,
           input.seasonId,
           input.scoreDate,
+          input.spinRound,
           input.outcomePercent,
         );
       const spinId = Number(result.lastInsertRowid);

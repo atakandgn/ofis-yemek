@@ -219,9 +219,21 @@ function createTables(): void {
       user_id INTEGER NOT NULL,
       season_id INTEGER NOT NULL,
       score_date TEXT NOT NULL,
+      spin_round INTEGER NOT NULL DEFAULT 0,
       outcome_percent INTEGER NOT NULL CHECK (outcome_percent IN (0, 10, 50)),
       spun_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,
-      UNIQUE(user_id, season_id, score_date),
+      UNIQUE(user_id, season_id, score_date, spin_round),
+      FOREIGN KEY (user_id) REFERENCES users(id) ON DELETE CASCADE,
+      FOREIGN KEY (season_id) REFERENCES game_seasons(id) ON DELETE CASCADE
+    );
+
+    CREATE TABLE IF NOT EXISTS game_reward_awakenings (
+      user_id INTEGER NOT NULL,
+      season_id INTEGER NOT NULL,
+      score_date TEXT NOT NULL,
+      awaken_count INTEGER NOT NULL DEFAULT 0,
+      updated_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,
+      PRIMARY KEY (user_id, season_id, score_date),
       FOREIGN KEY (user_id) REFERENCES users(id) ON DELETE CASCADE,
       FOREIGN KEY (season_id) REFERENCES game_seasons(id) ON DELETE CASCADE
     );
@@ -454,9 +466,21 @@ function runMigrations(): void {
         user_id INTEGER NOT NULL,
         season_id INTEGER NOT NULL,
         score_date TEXT NOT NULL,
+        spin_round INTEGER NOT NULL DEFAULT 0,
         outcome_percent INTEGER NOT NULL CHECK (outcome_percent IN (0, 10, 50)),
         spun_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,
-        UNIQUE(user_id, season_id, score_date),
+        UNIQUE(user_id, season_id, score_date, spin_round),
+        FOREIGN KEY (user_id) REFERENCES users(id) ON DELETE CASCADE,
+        FOREIGN KEY (season_id) REFERENCES game_seasons(id) ON DELETE CASCADE
+      );
+
+      CREATE TABLE IF NOT EXISTS game_reward_awakenings (
+        user_id INTEGER NOT NULL,
+        season_id INTEGER NOT NULL,
+        score_date TEXT NOT NULL,
+        awaken_count INTEGER NOT NULL DEFAULT 0,
+        updated_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,
+        PRIMARY KEY (user_id, season_id, score_date),
         FOREIGN KEY (user_id) REFERENCES users(id) ON DELETE CASCADE,
         FOREIGN KEY (season_id) REFERENCES game_seasons(id) ON DELETE CASCADE
       );
@@ -479,6 +503,92 @@ function runMigrations(): void {
       CREATE INDEX IF NOT EXISTS idx_game_coupons_user
         ON game_coupons (user_id, expires_on DESC);
     `);
+
+    const rewardRoundsMigration = db
+      .prepare(
+        "SELECT name FROM app_migrations WHERE name = 'game_reward_rounds_2026_09'",
+      )
+      .get();
+    if (!rewardRoundsMigration) {
+      const rewardSpinColumns = db
+        .prepare("PRAGMA table_info(game_reward_spins)")
+        .all() as Array<{ name: string }>;
+
+      if (!rewardSpinColumns.some((column) => column.name === "spin_round")) {
+        db.pragma("foreign_keys = OFF");
+        try {
+          db.transaction(() => {
+            db.exec(`
+              CREATE TABLE game_reward_spins_new (
+                id INTEGER PRIMARY KEY AUTOINCREMENT,
+                user_id INTEGER NOT NULL,
+                season_id INTEGER NOT NULL,
+                score_date TEXT NOT NULL,
+                spin_round INTEGER NOT NULL DEFAULT 0,
+                outcome_percent INTEGER NOT NULL CHECK (outcome_percent IN (0, 10, 50)),
+                spun_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,
+                UNIQUE(user_id, season_id, score_date, spin_round),
+                FOREIGN KEY (user_id) REFERENCES users(id) ON DELETE CASCADE,
+                FOREIGN KEY (season_id) REFERENCES game_seasons(id) ON DELETE CASCADE
+              );
+
+              INSERT INTO game_reward_spins_new
+                (id, user_id, season_id, score_date, spin_round, outcome_percent, spun_at)
+              SELECT id, user_id, season_id, score_date, 0, outcome_percent, spun_at
+              FROM game_reward_spins;
+
+              CREATE TABLE game_coupons_new (
+                id INTEGER PRIMARY KEY AUTOINCREMENT,
+                user_id INTEGER NOT NULL,
+                season_id INTEGER NOT NULL,
+                source_spin_id INTEGER NOT NULL UNIQUE,
+                code TEXT NOT NULL UNIQUE,
+                discount_percent INTEGER NOT NULL CHECK (discount_percent IN (10, 50)),
+                expires_on TEXT NOT NULL,
+                applied_order_id INTEGER DEFAULT NULL,
+                used_at TEXT DEFAULT NULL,
+                created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,
+                FOREIGN KEY (user_id) REFERENCES users(id) ON DELETE CASCADE,
+                FOREIGN KEY (season_id) REFERENCES game_seasons(id) ON DELETE CASCADE,
+                FOREIGN KEY (source_spin_id) REFERENCES game_reward_spins_new(id) ON DELETE CASCADE
+              );
+
+              INSERT INTO game_coupons_new
+                (id, user_id, season_id, source_spin_id, code, discount_percent,
+                 expires_on, applied_order_id, used_at, created_at)
+              SELECT id, user_id, season_id, source_spin_id, code, discount_percent,
+                     expires_on, applied_order_id, used_at, created_at
+              FROM game_coupons;
+
+              DROP TABLE game_coupons;
+              DROP TABLE game_reward_spins;
+              ALTER TABLE game_reward_spins_new RENAME TO game_reward_spins;
+              ALTER TABLE game_coupons_new RENAME TO game_coupons;
+              CREATE INDEX idx_game_coupons_user
+                ON game_coupons (user_id, expires_on DESC);
+            `);
+          })();
+        } finally {
+          db.pragma("foreign_keys = ON");
+        }
+      }
+
+      db.exec(`
+        CREATE TABLE IF NOT EXISTS game_reward_awakenings (
+          user_id INTEGER NOT NULL,
+          season_id INTEGER NOT NULL,
+          score_date TEXT NOT NULL,
+          awaken_count INTEGER NOT NULL DEFAULT 0,
+          updated_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,
+          PRIMARY KEY (user_id, season_id, score_date),
+          FOREIGN KEY (user_id) REFERENCES users(id) ON DELETE CASCADE,
+          FOREIGN KEY (season_id) REFERENCES game_seasons(id) ON DELETE CASCADE
+        );
+      `);
+      db.prepare(
+        "INSERT INTO app_migrations (name) VALUES ('game_reward_rounds_2026_09')",
+      ).run();
+    }
 
     const seasonMigration = db
       .prepare(

@@ -64,11 +64,13 @@ export const gameRewardService = {
   getStatus(userId: number, now = new Date()) {
     const rewardContext = context(userId, now);
     const { season, scoreDate, eligible } = rewardContext;
-    const spin = gameRewardRepo.findSpin(userId, season.id, scoreDate);
+    const spinCount = gameRewardRepo.countSpins(userId, season.id, scoreDate);
+    const awakenCount = gameRewardRepo.getAwakenCount(userId, season.id, scoreDate);
+    const allowanceConsumed = spinCount >= 1 + awakenCount;
     return {
-      state: getRewardState(eligible, Boolean(spin)),
+      state: getRewardState(eligible, allowanceConsumed),
       eligible,
-      spunToday: Boolean(spin),
+      spunToday: allowanceConsumed,
       requiredScore: rewardContext.requiredScore,
       completedGames: rewardContext.completedGames,
       todayScores: rewardContext.todayScores,
@@ -85,7 +87,9 @@ export const gameRewardService = {
 
   notifyIfReady(userId: number, now = new Date()) {
     const { season, scoreDate, eligible } = context(userId, now);
-    if (!eligible || gameRewardRepo.findSpin(userId, season.id, scoreDate)) {
+    const spinCount = gameRewardRepo.countSpins(userId, season.id, scoreDate);
+    const awakenCount = gameRewardRepo.getAwakenCount(userId, season.id, scoreDate);
+    if (!eligible || spinCount >= 1 + awakenCount) {
       return null;
     }
     return notificationService.createAutomated({
@@ -102,7 +106,9 @@ export const gameRewardService = {
     if (!eligible) {
       throw { status: 403, message: "Çark için bugün üç oyunun her birinden en az 90 puan almalısın" };
     }
-    if (gameRewardRepo.findSpin(userId, season.id, scoreDate)) {
+    const spinCount = gameRewardRepo.countSpins(userId, season.id, scoreDate);
+    const awakenCount = gameRewardRepo.getAwakenCount(userId, season.id, scoreDate);
+    if (spinCount >= 1 + awakenCount) {
       throw { status: 409, message: "Bugünkü çark hakkını zaten kullandın" };
     }
     const discountPercent = rewardForTicket(randomInt(REWARD_TICKET_COUNT));
@@ -111,6 +117,7 @@ export const gameRewardService = {
         userId,
         seasonId: season.id,
         scoreDate,
+        spinRound: spinCount,
         outcomePercent: discountPercent,
         expiresOn: season.end_date,
         couponCode:
@@ -128,5 +135,19 @@ export const gameRewardService = {
       }
       throw error;
     }
+  },
+
+  awaken(userId: number, now = new Date()) {
+    const { season, scoreDate, eligible } = context(userId, now);
+    if (!eligible) {
+      throw { status: 403, message: "Çarkı uyandırmak için önce günlük oyun hedeflerini tamamlamalısın" };
+    }
+    const spinCount = gameRewardRepo.countSpins(userId, season.id, scoreDate);
+    const awakenCount = gameRewardRepo.getAwakenCount(userId, season.id, scoreDate);
+    if (spinCount < 1 + awakenCount) {
+      throw { status: 409, message: "Çark zaten uyanık ve çevrilmeye hazır" };
+    }
+    gameRewardRepo.awaken(userId, season.id, scoreDate, spinCount);
+    return this.getStatus(userId, now);
   },
 };

@@ -60,4 +60,12 @@ export const gameScoreController = {
       next(error);
     }
   },
+
+  awakenReward(req: Request, res: Response, next: NextFunction): void {
+    try {
+      res.json(gameRewardService.awaken(req.user.id));
+    } catch (error) {
+      next(error);
+    }
+  },
 };
