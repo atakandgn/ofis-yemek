@@ -201,6 +201,26 @@
             70% { transform: translateY(2px) rotate(5deg); }
         }
 
+        @keyframes wheelPassStamp {
+            0% { opacity: 0; transform: scale(2.4) rotate(-24deg); filter: blur(5px); }
+            62% { opacity: 1; transform: scale(.88) rotate(-8deg); filter: blur(0); }
+            78% { transform: scale(1.08) rotate(-14deg); }
+            100% { opacity: 1; transform: scale(1) rotate(-12deg); }
+        }
+
+        @keyframes wheelLossWhisper {
+            0% { opacity: 0; transform: translateY(-5px); filter: blur(3px); }
+            35% { opacity: .45; }
+            100% { opacity: 1; transform: translateY(0); filter: blur(0); }
+        }
+
+        @keyframes wheelRetryReveal {
+            0% { opacity: 0; transform: translateY(14px) scale(.88); filter: blur(5px); }
+            58% { opacity: 1; transform: translateY(-3px) scale(1.04); filter: blur(0); }
+            78% { transform: translateY(1px) scale(.98); }
+            100% { opacity: 1; transform: translateY(0) scale(1); }
+        }
+
         @keyframes wheelWinGlow {
             0%, 100% { box-shadow: 0 30px 120px rgba(0,0,0,.65); }
             45% { box-shadow: 0 30px 120px rgba(0,0,0,.65), 0 0 80px rgba(52,211,153,.36); }
@@ -260,6 +280,9 @@
         .animate-wheel-loss-shake { animation: wheelLossShake .85s cubic-bezier(.36,.07,.19,.97); }
         .animate-wheel-sad-rain { animation: wheelSadRain 1.8s linear forwards; }
         .animate-wheel-sad-face { animation: wheelSadFace 1.25s ease-in-out infinite; }
+        .animate-wheel-pass-stamp { animation: wheelPassStamp .55s cubic-bezier(.2,.85,.3,1.25) both; }
+        .animate-wheel-loss-whisper { animation: wheelLossWhisper .7s ease-out both; }
+        .animate-wheel-retry-reveal { animation: wheelRetryReveal .72s cubic-bezier(.2,.9,.28,1.2) both; }
         .animate-wheel-win-glow { animation: wheelWinGlow 1.2s ease-in-out 2; }
         .animate-wheel-coupon-glow { animation: wheelCouponGlow 1.15s ease-in-out infinite; }
         .animate-wheel-prize-pop { animation: wheelPrizePop .65s cubic-bezier(.34,1.56,.64,1) both; }
@@ -318,6 +341,9 @@
             .animate-wheel-loss-shake,
             .animate-wheel-sad-rain,
             .animate-wheel-sad-face,
+            .animate-wheel-pass-stamp,
+            .animate-wheel-loss-whisper,
+            .animate-wheel-retry-reveal,
             .animate-wheel-win-glow,
             .animate-wheel-coupon-glow,
             .animate-wheel-prize-pop,

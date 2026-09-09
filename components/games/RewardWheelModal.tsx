@@ -45,7 +45,7 @@ const RewardWheelModal: React.FC<RewardWheelModalProps> = ({ status, gamesEnable
   const labels = useMemo(() => SEGMENTS.map((label, index) => ({ label, angle: index * 45 + 22.5 })), []);
   const inactiveView = status.state === "spun" && stage === "idle";
   const readyView = status.state === "ready" && stage === "idle";
-  const rainActive = stage === "loss" || inactiveView;
+  const rainActive = inactiveView;
 
   useEffect(() => {
     if (readyView) audio.startReadyMusic();
@@ -86,17 +86,6 @@ const RewardWheelModal: React.FC<RewardWheelModalProps> = ({ status, gamesEnable
       if (elapsed >= duration - 350) return;
       setActiveLight((current) => (current + 1) % 16);
       audio.playTick(elapsed / duration);
-      confetti({
-        particleCount: 2,
-        spread: 35,
-        startVelocity: 8,
-        gravity: 0.35,
-        ticks: 35,
-        origin: { x: 0.5, y: 0.49 },
-        colors: ["#fbbf24", "#a78bfa", "#22d3ee"],
-        zIndex: 1600,
-        disableForReducedMotion: true,
-      });
       const delay = 65 + Math.round((elapsed / duration) * 135);
       elapsed += delay;
       timerRefs.current.push(window.setTimeout(tick, delay));
@@ -106,22 +95,34 @@ const RewardWheelModal: React.FC<RewardWheelModalProps> = ({ status, gamesEnable
 
   const spin = async () => {
     if (spinning || status.state !== "ready") return;
+    confetti.reset();
     setSpinning(true);
     setStage("spinning");
     setError("");
     try {
       const response = await gameScoreService.spinReward();
-      const target = TARGET_INDEX[response.discountPercent];
+      const wonReward =
+        response.outcome === "discount" &&
+        response.discountPercent > 0 &&
+        response.coupon !== null;
+      const target = wonReward
+        ? TARGET_INDEX[response.discountPercent]
+        : TARGET_INDEX[0];
       const duration = reducedMotion ? 450 : 4400;
-      setRotation(6 * 360 + (360 - (target * 45 + 22.5)));
+      setRotation((currentRotation) => {
+        const currentAngle = ((currentRotation % 360) + 360) % 360;
+        const targetAngle = (360 - (target * 45 + 22.5)) % 360;
+        const alignment = (targetAngle - currentAngle + 360) % 360;
+        return currentRotation + 6 * 360 + alignment;
+      });
       audio.startSpinMusic(duration);
       scheduleSpinEffects(duration);
       timerRefs.current.push(window.setTimeout(() => {
         setResult(response);
         setSpinning(false);
-        setStage(response.discountPercent > 0 ? "win" : "loss");
+        setStage(wonReward ? "win" : "loss");
         onStatusChange(response.status);
-        if (response.discountPercent > 0) {
+        if (wonReward) {
           audio.playWin();
           confetti({
             particleCount: 180,
@@ -144,29 +145,12 @@ const RewardWheelModal: React.FC<RewardWheelModalProps> = ({ status, gamesEnable
             });
           }, 380));
         } else {
+          confetti.reset();
           audio.playLoss();
           setLossMessageSettled(false);
           timerRefs.current.push(window.setTimeout(() => {
             setLossMessageSettled(true);
-          }, reducedMotion ? 0 : 1450));
-          if (!reducedMotion) {
-            [0, 260, 520, 780, 1040, 1300, 1560].forEach((delay) => {
-              timerRefs.current.push(window.setTimeout(() => {
-                confetti({
-                  particleCount: 16,
-                  angle: 270,
-                  spread: 110,
-                  startVelocity: 10,
-                  gravity: 1.35,
-                  ticks: 110,
-                  origin: { x: 0.2 + Math.random() * 0.6, y: 0 },
-                  colors: ["#64748b", "#475569", "#60a5fa", "#94a3b8"],
-                  zIndex: 1600,
-                  disableForReducedMotion: true,
-                });
-              }, delay));
-            });
-          }
+          }, reducedMotion ? 0 : 2750));
         }
       }, duration));
     } catch (caught) {
@@ -183,23 +167,29 @@ const RewardWheelModal: React.FC<RewardWheelModalProps> = ({ status, gamesEnable
     try {
       const nextStatus = await gameScoreService.awakenReward();
       audio.stopInactiveMusic();
+      setResult(null);
+      setStage("idle");
+      setLossMessageSettled(false);
       onStatusChange(nextStatus);
       audio.startReadyMusic();
-      confetti({
-        particleCount: 90,
-        spread: 85,
-        startVelocity: 30,
-        origin: { y: 0.62 },
-        colors: ["#22d3ee", "#fbbf24", "#a78bfa", "#ffffff"],
-        zIndex: 1600,
-        disableForReducedMotion: true,
-      });
     } catch (wakeError) {
       setError(wakeError instanceof Error ? wakeError.message : "Çark uyandırılamadı");
     } finally {
       setWaking(false);
     }
   };
+
+  const awakenButton = isAdmin && status.state === "spun" ? (
+    <button
+      type="button"
+      onClick={awakenWheel}
+      disabled={waking}
+      className="relative mx-auto mt-3 flex items-center justify-center gap-2 rounded-xl border border-amber-200/30 bg-gradient-to-r from-amber-300 via-orange-400 to-rose-400 px-4 py-2.5 text-[10px] font-black uppercase tracking-wider text-slate-950 shadow-lg shadow-orange-950/30 transition hover:-translate-y-0.5 hover:brightness-110 active:translate-y-0 disabled:cursor-wait disabled:opacity-60 motion-reduce:transform-none"
+    >
+      {waking ? <Loader2 className="h-4 w-4 animate-spin" /> : <Sparkles className="h-4 w-4" />}
+      {waking ? "Uyandırılıyor..." : "Çarkı Uyandır"}
+    </button>
+  ) : null;
 
   const copyCode = async () => {
     if (!result?.coupon) return;
@@ -259,7 +249,7 @@ const RewardWheelModal: React.FC<RewardWheelModalProps> = ({ status, gamesEnable
                   animationIterationCount: inactiveView ? "infinite" : 1,
                 }}
               >
-                {stage === "loss" && index % 4 === 0 ? "😢" : index % 3 === 0 ? "💧" : "•"}
+                {index % 3 === 0 ? "💧" : "•"}
               </span>
             ))}
           </div>
@@ -422,13 +412,36 @@ const RewardWheelModal: React.FC<RewardWheelModalProps> = ({ status, gamesEnable
                   </>
                 ) : (
                   <>
-                    <div className="mx-auto flex h-16 w-16 items-center justify-center rounded-3xl bg-slate-800 text-4xl shadow-inner animate-wheel-sad-face motion-reduce:animate-none">😢</div>
+                    <div className="relative mx-auto h-20 w-24" aria-hidden="true">
+                      <div className="absolute left-0 top-1 flex h-16 w-16 items-center justify-center rounded-3xl bg-slate-800 text-4xl shadow-inner animate-wheel-sad-face motion-reduce:animate-none">😢</div>
+                      <span className="absolute bottom-0 right-0 -rotate-12 rounded-lg border-2 border-slate-400 bg-slate-950 px-2.5 py-1 text-sm font-black tracking-[0.16em] text-slate-300 shadow-xl animate-wheel-pass-stamp motion-reduce:animate-none">PAS</span>
+                    </div>
                     <p className="mt-3 text-2xl font-black text-slate-100">Şans bugün izinli</p>
-                    <p className="mt-1 text-xs font-semibold text-slate-400 transition-all duration-500">
-                      {lossMessageSettled
-                        ? "Işıklar söndü ama oyun bitmedi. Yarın yeniden dene!"
-                        : "Bir umut vardı… çark son anda fikrini değiştirdi."}
-                    </p>
+                    <div className="mt-2 flex min-h-[3.5rem] items-center justify-center">
+                      {lossMessageSettled ? (
+                        <div
+                          key="retry-message"
+                          className="animate-wheel-retry-reveal rounded-xl border border-cyan-300/20 bg-gradient-to-r from-cyan-400/10 via-indigo-400/10 to-violet-400/10 px-4 py-2.5 shadow-[0_0_22px_rgba(34,211,238,.08)] motion-reduce:animate-none"
+                        >
+                          <p className="text-[9px] font-black uppercase tracking-[0.2em] text-cyan-300">
+                            Perde kapanmadı
+                          </p>
+                          <p className="mt-0.5 flex items-center justify-center gap-1.5 text-sm font-black text-white">
+                            <span className="animate-spin text-base [animation-duration:3s] motion-reduce:animate-none" aria-hidden="true">↻</span>
+                            Yarın şansını yeniden ateşle!
+                          </p>
+                        </div>
+                      ) : (
+                        <p
+                          key="suspense-message"
+                          className="animate-wheel-loss-whisper text-xs font-semibold italic tracking-wide text-slate-400 motion-reduce:animate-none"
+                        >
+                          Bir umut vardı… çark son anda fikrini değiştirdi
+                          <span className="ml-1 inline-block animate-pulse not-italic text-slate-200 motion-reduce:animate-none">•••</span>
+                        </p>
+                      )}
+                    </div>
+                    {awakenButton}
                   </>
                 )}
               </div>
@@ -451,17 +464,7 @@ const RewardWheelModal: React.FC<RewardWheelModalProps> = ({ status, gamesEnable
                 <div className="relative mx-auto mt-3 inline-flex items-center gap-1.5 rounded-full border border-cyan-300/20 bg-cyan-300/10 px-3 py-1.5 text-[9px] font-black uppercase tracking-[0.16em] text-cyan-200 animate-pulse motion-reduce:animate-none">
                   <Clock3 className="h-3.5 w-3.5" /> Yarın yeniden oyunda
                 </div>
-                {isAdmin && (
-                  <button
-                    type="button"
-                    onClick={awakenWheel}
-                    disabled={waking}
-                    className="relative mx-auto mt-3 flex items-center justify-center gap-2 rounded-xl border border-amber-200/30 bg-gradient-to-r from-amber-300 via-orange-400 to-rose-400 px-4 py-2.5 text-[10px] font-black uppercase tracking-wider text-slate-950 shadow-lg shadow-orange-950/30 transition hover:-translate-y-0.5 hover:brightness-110 active:translate-y-0 disabled:cursor-wait disabled:opacity-60 motion-reduce:transform-none"
-                  >
-                    {waking ? <Loader2 className="h-4 w-4 animate-spin" /> : <Sparkles className="h-4 w-4" />}
-                    {waking ? "Uyandırılıyor..." : "Çarkı Uyandır"}
-                  </button>
-                )}
+                {awakenButton}
               </div>
             ) : (
               <p className="mt-7 text-center text-[10px] font-semibold leading-relaxed text-slate-500">Her çeviriş sürprizlerle dolu. Günlük tek hakkın için bol şans!</p>
