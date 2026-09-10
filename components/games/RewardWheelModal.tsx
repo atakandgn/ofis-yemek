@@ -3,7 +3,8 @@ import ReactDOM from "react-dom";
 import confetti from "canvas-confetti";
 import { Check, Clock3, Copy, Gamepad2, Gift, Loader2, LockKeyhole, Sparkles, Volume2, VolumeX, X } from "lucide-react";
 import { gameScoreService } from "../../services/gameScoreService";
-import type { GameRewardSpinResponse, GameRewardStatus, MiniGameId } from "../../types";
+import type { GameRewardSpinResponse, GameRewardStatus } from "../../types";
+import { GAME_CATALOG, MINI_GAME_IDS } from "./gameCatalog";
 import { useRewardWheelAudio, type WheelVolumeLevel } from "./useRewardWheelAudio";
 
 interface RewardWheelModalProps {
@@ -18,11 +19,6 @@ interface RewardWheelModalProps {
 const SEGMENTS = ["PAS", "%10", "PAS", "%50", "PAS", "%100", "PAS", "%10"];
 const SEGMENT_COLORS = ["#312e81", "#059669", "#6d28d9", "#e11d48", "#4338ca", "#f59e0b", "#7e22ce", "#0d9488"];
 const TARGET_INDEX: Record<0 | 10 | 50, number> = { 0: 0, 10: 1, 50: 3 };
-const GAME_DETAILS: Record<MiniGameId, { name: string; emoji: string; color: string }> = {
-  hunger: { name: "Açlık Canavarı", emoji: "👹", color: "from-rose-500 to-orange-500" },
-  memory: { name: "Hafıza Tepsisi", emoji: "🧠", color: "from-violet-500 to-indigo-500" },
-  tower: { name: "Döner Kulesi", emoji: "🥙", color: "from-amber-400 to-orange-500" },
-};
 const VOLUME_OPTIONS: Array<{ id: WheelVolumeLevel; label: string }> = [
   { id: "low", label: "Düşük" },
   { id: "medium", label: "Orta" },
@@ -46,6 +42,13 @@ const RewardWheelModal: React.FC<RewardWheelModalProps> = ({ status, gamesEnable
   const inactiveView = status.state === "spun" && stage === "idle";
   const readyView = status.state === "ready" && stage === "idle";
   const rainActive = inactiveView;
+  const countedCompletedGames = Math.min(
+    status.completedGames,
+    status.requiredGames,
+  );
+  const completionPercent = Math.round(
+    (countedCompletedGames / status.requiredGames) * 100,
+  );
 
   useEffect(() => {
     if (readyView) audio.startReadyMusic();
@@ -200,7 +203,7 @@ const RewardWheelModal: React.FC<RewardWheelModalProps> = ({ status, gamesEnable
     locked: {
       eyebrow: "Günlük görev devam ediyor",
       title: "Çark seni bekliyor",
-      description: `Üç oyunun her birinde en az ${status.requiredScore} puana ulaş ve bugünkü dönüşünü aç.`,
+      description: `Altı oyundan herhangi üçünde en az ${status.requiredScore} puana ulaş ve bugünkü dönüşünü aç.`,
     },
     ready: {
       eyebrow: "Ödül hakkın hazır",
@@ -319,29 +322,29 @@ const RewardWheelModal: React.FC<RewardWheelModalProps> = ({ status, gamesEnable
             <div className="mt-6 flex items-center justify-between rounded-2xl border border-white/[0.07] bg-white/[0.04] p-4">
               <div>
                 <p className="text-[9px] font-black uppercase tracking-[0.18em] text-slate-500">Bugünkü ilerleme</p>
-                <p className="mt-1 text-lg font-black">{status.completedGames}/3 görev hazır</p>
+                <p className="mt-1 text-lg font-black">{countedCompletedGames}/{status.requiredGames} görev hazır</p>
               </div>
-              <div className="relative h-14 w-14 rounded-full bg-[conic-gradient(#34d399_var(--progress),rgba(255,255,255,.08)_0)] p-1" style={{ "--progress": `${(status.completedGames / 3) * 100}%` } as React.CSSProperties}>
-                <div className="flex h-full w-full items-center justify-center rounded-full bg-[#11142b] text-xs font-black">{Math.round((status.completedGames / 3) * 100)}%</div>
+              <div className="relative h-14 w-14 rounded-full bg-[conic-gradient(#34d399_var(--progress),rgba(255,255,255,.08)_0)] p-1" style={{ "--progress": `${completionPercent}%` } as React.CSSProperties}>
+                <div className="flex h-full w-full items-center justify-center rounded-full bg-[#11142b] text-xs font-black">{completionPercent}%</div>
               </div>
             </div>
 
             <div className="mt-4 space-y-2.5">
-              {(Object.keys(GAME_DETAILS) as MiniGameId[]).map((gameId) => {
-                const game = GAME_DETAILS[gameId];
+              {MINI_GAME_IDS.map((gameId) => {
+                const game = GAME_CATALOG[gameId];
                 const progress = status.progress[gameId];
                 const width = Math.min(100, (progress.score / progress.target) * 100);
                 return (
                   <div key={gameId} className={`relative overflow-hidden rounded-2xl border p-3.5 ${progress.complete ? "border-emerald-400/25 bg-emerald-400/[0.07]" : "border-white/[0.07] bg-white/[0.035]"}`}>
                     <div className="flex items-center gap-3">
-                      <span className={`flex h-10 w-10 items-center justify-center rounded-xl bg-gradient-to-br ${game.color} text-xl shadow-lg`}>{game.emoji}</span>
+                      <span className={`flex h-10 w-10 items-center justify-center rounded-xl bg-gradient-to-br ${game.accent} text-xl shadow-lg`}>{game.emoji}</span>
                       <div className="min-w-0 flex-1">
                         <div className="flex items-center justify-between gap-2">
                           <p className="truncate text-xs font-black">{game.name}</p>
                           <p className={`text-xs font-black tabular-nums ${progress.complete ? "text-emerald-300" : "text-slate-300"}`}>{progress.score}/{progress.target}</p>
                         </div>
                         <div className="mt-2 h-1.5 overflow-hidden rounded-full bg-white/[0.07]">
-                          <div className={`h-full rounded-full bg-gradient-to-r ${progress.complete ? "from-emerald-400 to-cyan-400" : game.color} transition-all duration-700`} style={{ width: `${width}%` }} />
+                          <div className={`h-full rounded-full bg-gradient-to-r ${progress.complete ? "from-emerald-400 to-cyan-400" : game.accent} transition-all duration-700`} style={{ width: `${width}%` }} />
                         </div>
                       </div>
                       {progress.complete && <Check className="h-4 w-4 shrink-0 text-emerald-300" />}
@@ -396,7 +399,7 @@ const RewardWheelModal: React.FC<RewardWheelModalProps> = ({ status, gamesEnable
               </button>
               {status.state === "locked" && (
                 <div className="absolute inset-0 z-10 flex items-center justify-center rounded-full bg-slate-950/25 backdrop-blur-[1px]">
-                  <span className="mt-36 rounded-full border border-white/10 bg-slate-950/80 px-3 py-1.5 text-[9px] font-black uppercase tracking-wider text-slate-300">{status.completedGames}/3 hedef tamamlandı</span>
+                  <span className="mt-36 rounded-full border border-white/10 bg-slate-950/80 px-3 py-1.5 text-[9px] font-black uppercase tracking-wider text-slate-300">{countedCompletedGames}/{status.requiredGames} hedef tamamlandı</span>
                 </div>
               )}
             </div>

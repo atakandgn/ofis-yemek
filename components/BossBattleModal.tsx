@@ -11,105 +11,33 @@ import {
   X,
 } from "lucide-react";
 import HungerBossGame from "./HungerBossGame";
+import CourierRouteGame from "./games/CourierRouteGame";
 import DonerTowerGame from "./games/DonerTowerGame";
 import MemoryTrayGame from "./games/MemoryTrayGame";
-import type { BossBoostId, MiniGameId } from "./games/gameTypes";
+import MenuDetectiveGame from "./games/MenuDetectiveGame";
+import PackingBeltGame from "./games/PackingBeltGame";
+import {
+  BOOST_EFFECTS,
+  BOOSTS,
+  GAME_CATALOG,
+  GAME_OPTIONS,
+  type BoostCatalogEntry,
+} from "./games/gameCatalog";
+import type { MiniGameId, MiniGameProps } from "./games/gameTypes";
 
 interface BossBattleModalProps {
   onDismiss: () => void;
   onStart: () => void;
 }
 
-interface Boost {
-  id: BossBoostId;
-  name: string;
-  emoji: string;
-  tagline: string;
-  result: string;
-  accent: string;
-  selected: string;
-}
-
-interface GameOption {
-  id: MiniGameId;
-  name: string;
-  emoji: string;
-  type: string;
-  duration: string;
-  difficulty: string;
-  description: string;
-  accent: string;
-  glow: string;
-}
-
-const BOOSTS: Boost[] = [
-  {
-    id: "focus",
-    name: "Odak İksiri",
-    emoji: "☕",
-    tagline: "Zihin sisini dağıtır",
-    result: "Oyun kolaylaşır ve pozitif puanlar %20 artar",
-    accent: "from-amber-400 to-orange-500",
-    selected:
-      "border-amber-400 bg-amber-50 ring-4 ring-amber-200/60 dark:bg-amber-950/30 dark:ring-amber-900/40",
-  },
-  {
-    id: "doner",
-    name: "Döner Zırhı",
-    emoji: "🥙",
-    tagline: "Açlık hasarını emer",
-    result: "İlk hatayı emer; Döner Kulesi'nde +1 can verir",
-    accent: "from-rose-500 to-orange-500",
-    selected:
-      "border-rose-400 bg-rose-50 ring-4 ring-rose-200/60 dark:bg-rose-950/30 dark:ring-rose-900/40",
-  },
-  {
-    id: "ayran",
-    name: "Ayran Kalkanı",
-    emoji: "🥛",
-    tagline: "Sersemliği savuşturur",
-    result: "Her oyunun süresine 3 saniye ekler",
-    accent: "from-cyan-400 to-indigo-500",
-    selected:
-      "border-cyan-400 bg-cyan-50 ring-4 ring-cyan-200/60 dark:bg-cyan-950/30 dark:ring-cyan-900/40",
-  },
-];
-
-const GAME_OPTIONS: GameOption[] = [
-  {
-    id: "hunger",
-    name: "Açlık Canavarı",
-    emoji: "👹",
-    type: "Refleks",
-    duration: "12–15 sn",
-    difficulty: "Orta",
-    description: "Yemekleri yakala, ofis tuzaklarından uzak dur.",
-    accent: "from-rose-500 to-orange-500",
-    glow: "hover:border-rose-300 hover:shadow-rose-200/50 dark:hover:border-rose-700",
-  },
-  {
-    id: "memory",
-    name: "Hafıza Tepsisi",
-    emoji: "🧠",
-    type: "Hafıza",
-    duration: "20–23 sn",
-    difficulty: "Orta",
-    description: "Kapalı kartlardaki dört yemek çiftini eşleştir.",
-    accent: "from-violet-500 to-indigo-500",
-    glow: "hover:border-violet-300 hover:shadow-violet-200/50 dark:hover:border-violet-700",
-  },
-  {
-    id: "tower",
-    name: "Döner Kulesi",
-    emoji: "🥙",
-    type: "Zamanlama",
-    duration: "18–21 sn",
-    difficulty: "Zor",
-    description: "Dokuz katlık kuleyi tamamla; Döner Zırhı +1 can verir.",
-    accent: "from-orange-500 to-amber-400",
-    glow: "hover:border-orange-300 hover:shadow-orange-200/50 dark:hover:border-orange-700",
-  },
-];
+const GAME_COMPONENTS: Record<MiniGameId, React.ComponentType<MiniGameProps>> = {
+  hunger: HungerBossGame,
+  memory: MemoryTrayGame,
+  tower: DonerTowerGame,
+  courier: CourierRouteGame,
+  packing: PackingBeltGame,
+  detective: MenuDetectiveGame,
+};
 
 const FOCUSABLE_SELECTOR =
   'button:not([disabled]), [href], input:not([disabled]), select:not([disabled]), textarea:not([disabled]), [tabindex]:not([tabindex="-1"])';
@@ -119,11 +47,11 @@ const BossBattleModal: React.FC<BossBattleModalProps> = ({
   onDismiss,
   onStart,
 }) => {
-  const [selectedBoost, setSelectedBoost] = useState<Boost | null>(null);
+  const [selectedBoost, setSelectedBoost] =
+    useState<BoostCatalogEntry | null>(null);
   const [selectedGame, setSelectedGame] = useState<MiniGameId | null>(null);
-  const [phase, setPhase] = useState<"boost" | "game-select" | "game">(
-    "boost",
-  );
+  const [phase, setPhase] =
+    useState<"game-select" | "boost-select" | "game">("game-select");
   const [soundEnabled, setSoundEnabled] = useState(() => {
     try {
       const savedPreference = window.localStorage.getItem(
@@ -138,6 +66,7 @@ const BossBattleModal: React.FC<BossBattleModalProps> = ({
   const closeButtonRef = useRef<HTMLButtonElement>(null);
   const startButtonRef = useRef<HTMLButtonElement>(null);
   const firstGameButtonRef = useRef<HTMLButtonElement>(null);
+  const firstBoostButtonRef = useRef<HTMLButtonElement>(null);
 
   useEffect(() => {
     const previousOverflow = document.body.style.overflow;
@@ -179,14 +108,16 @@ const BossBattleModal: React.FC<BossBattleModalProps> = ({
   }, [onDismiss]);
 
   useEffect(() => {
-    if (selectedBoost && phase === "boost") {
+    if (selectedBoost && phase === "boost-select") {
       startButtonRef.current?.focus({ preventScroll: true });
     } else if (phase === "game-select") {
       firstGameButtonRef.current?.focus({ preventScroll: true });
+    } else if (phase === "boost-select") {
+      firstBoostButtonRef.current?.focus({ preventScroll: true });
     }
   }, [phase, selectedBoost]);
 
-  const selectBoost = (boost: Boost) => {
+  const selectBoost = (boost: BoostCatalogEntry) => {
     setSelectedBoost(boost);
 
     if (window.matchMedia("(prefers-reduced-motion: reduce)").matches) return;
@@ -213,11 +144,13 @@ const BossBattleModal: React.FC<BossBattleModalProps> = ({
 
   const selectGame = (gameId: MiniGameId) => {
     setSelectedGame(gameId);
-    setPhase("game");
+    setSelectedBoost(null);
+    setPhase("boost-select");
   };
 
   const chooseAnotherGame = () => {
     setSelectedGame(null);
+    setSelectedBoost(null);
     setPhase("game-select");
   };
 
@@ -236,22 +169,25 @@ const BossBattleModal: React.FC<BossBattleModalProps> = ({
     });
   }, []);
 
-  const activeGame = GAME_OPTIONS.find((game) => game.id === selectedGame);
+  const activeGame = selectedGame ? GAME_CATALOG[selectedGame] : null;
+  const ActiveGameComponent = selectedGame
+    ? GAME_COMPONENTS[selectedGame]
+    : null;
 
   const phaseContent = {
-    boost: {
-      eyebrow: "Bölüm 01 · Hazırlık",
-      title: "Mesaiye karşı ekipmanını seç.",
-      description:
-        "Üç güçlendirmeden birini kuşan; ardından oynayacağın görevi belirle.",
-      emoji: "⚔️",
-    },
     "game-select": {
-      eyebrow: "Bölüm 02 · Görev Seçimi",
+      eyebrow: "Bölüm 01 · Görev Seçimi",
       title: "Bugünkü mini görevini seç.",
       description:
-        "Refleks, hafıza veya zamanlama: üç oyundan biriyle mesai modunu aç.",
+        "Altı farklı görevden birini seç; özel gücünü sonraki adımda bilinçli olarak belirle.",
       emoji: "🎮",
+    },
+    "boost-select": {
+      eyebrow: "Bölüm 02 · Özel Güç Seçimi",
+      title: `${activeGame?.name ?? "Görev"} için gücünü seç.`,
+      description:
+        activeGame?.instructions ?? "Her gücün bu oyundaki etkisini karşılaştır.",
+      emoji: activeGame?.emoji ?? "⚔️",
     },
     game: {
       eyebrow: "Bölüm 03 · Oyun Alanı",
@@ -336,13 +272,13 @@ const BossBattleModal: React.FC<BossBattleModalProps> = ({
               >
                 {[
                   {
-                    label: "Buff seç",
-                    state: phase === "boost" ? "active" : "done",
+                    label: "Oyun seç",
+                    state: phase === "game-select" ? "active" : "done",
                   },
                   {
-                    label: "Oyun seç",
+                    label: "Güç seç",
                     state:
-                      phase === "game-select"
+                      phase === "boost-select"
                         ? "active"
                         : phase === "game"
                           ? "done"
@@ -384,155 +320,9 @@ const BossBattleModal: React.FC<BossBattleModalProps> = ({
             </div>
           </div>
 
-          {phase === "boost" ? (
+          {phase === "game-select" ? (
             <div className="px-5 pb-6 pt-5 sm:px-8 sm:pb-8 sm:pt-6">
-              <div className="relative grid gap-3 sm:grid-cols-3">
-                {BOOSTS.map((boost) => {
-                  const isSelected = selectedBoost?.id === boost.id;
-                  return (
-                    <button
-                      key={boost.id}
-                      type="button"
-                      onClick={() => selectBoost(boost)}
-                      aria-pressed={isSelected}
-                      className={`group relative overflow-hidden rounded-2xl border-2 p-4 text-left transition duration-200 focus:outline-none focus:ring-4 focus:ring-indigo-300/60 dark:focus:ring-indigo-700/60 ${
-                        isSelected
-                          ? boost.selected
-                          : "border-slate-100 bg-white hover:-translate-y-1 hover:border-indigo-200 hover:shadow-lg dark:border-zinc-700 dark:bg-zinc-800 dark:hover:border-indigo-700"
-                      }`}
-                    >
-                      <span
-                        className={`mb-3 flex h-12 w-12 items-center justify-center rounded-2xl bg-gradient-to-br ${boost.accent} text-2xl shadow-lg transition-transform group-hover:rotate-3 group-hover:scale-105`}
-                      >
-                        {boost.emoji}
-                      </span>
-                      <span className="block text-sm font-black text-slate-900 dark:text-white sm:text-base">
-                        {boost.name}
-                      </span>
-                      <span className="mt-1 block text-[11px] font-semibold text-slate-500 dark:text-zinc-400">
-                        {boost.tagline}
-                      </span>
-                      {isSelected && (
-                        <span className="absolute right-3 top-3 flex h-6 w-6 items-center justify-center rounded-full bg-emerald-500 text-white">
-                          <Check className="h-4 w-4" />
-                        </span>
-                      )}
-                    </button>
-                  );
-                })}
-              </div>
-
-              <div
-                aria-live="polite"
-                className={`relative mt-5 overflow-hidden transition-all duration-300 ${
-                  selectedBoost
-                    ? "max-h-[28rem] translate-y-0 opacity-100"
-                    : "max-h-0 translate-y-2 opacity-0"
-                }`}
-              >
-                {selectedBoost && (
-                  <div className="relative overflow-hidden rounded-3xl border border-slate-800 bg-slate-950 p-1 shadow-2xl shadow-indigo-950/20 dark:border-white/10">
-                    <div
-                      className={`pointer-events-none absolute inset-x-0 top-0 h-1 bg-gradient-to-r ${selectedBoost.accent}`}
-                    />
-                    <div className="relative p-4 sm:p-5">
-                      <div className="flex items-center gap-4">
-                        <div
-                          className={`flex h-14 w-14 shrink-0 items-center justify-center rounded-2xl bg-gradient-to-br ${selectedBoost.accent} text-3xl shadow-lg shadow-black/30`}
-                        >
-                          {selectedBoost.emoji}
-                        </div>
-                        <div className="min-w-0 flex-1">
-                          <div className="flex flex-wrap items-center gap-2">
-                            <p className="text-[9px] font-black uppercase tracking-[0.2em] text-indigo-300">
-                              Seçili ekipman
-                            </p>
-                            <span className="inline-flex items-center gap-1 rounded-full bg-emerald-400/10 px-2 py-1 text-[8px] font-black uppercase tracking-wider text-emerald-300 ring-1 ring-emerald-400/20">
-                              <span className="h-1.5 w-1.5 rounded-full bg-emerald-300" />
-                              Hazır
-                            </span>
-                          </div>
-                          <p className="mt-1 truncate text-lg font-black text-white">
-                            {selectedBoost.name}
-                          </p>
-                          <p className="text-[11px] font-semibold text-slate-400">
-                            {selectedBoost.tagline}
-                          </p>
-                        </div>
-                      </div>
-
-                      <div className="mt-4 flex items-start gap-3 rounded-2xl border border-white/[0.07] bg-white/[0.04] p-3.5">
-                        <div className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg bg-indigo-500/15 text-indigo-300">
-                          <Sparkles className="h-4 w-4" />
-                        </div>
-                        <div>
-                          <p className="text-[9px] font-black uppercase tracking-[0.16em] text-slate-500">
-                            Ekipman etkisi
-                          </p>
-                          <p className="mt-0.5 text-xs font-bold leading-relaxed text-slate-200 sm:text-sm">
-                            {selectedBoost.result}
-                          </p>
-                        </div>
-                      </div>
-
-                      <button
-                        ref={startButtonRef}
-                        type="button"
-                        onClick={() => setPhase("game-select")}
-                        className="group relative mt-4 w-full overflow-hidden rounded-2xl border border-indigo-400/30 bg-gradient-to-r from-indigo-600 via-violet-600 to-fuchsia-600 p-[1px] text-left shadow-xl shadow-indigo-950/40 transition duration-300 hover:-translate-y-0.5 hover:shadow-indigo-500/25 focus:outline-none focus:ring-4 focus:ring-indigo-400/50 active:translate-y-0 motion-reduce:transform-none"
-                      >
-                        <span className="pointer-events-none absolute inset-0 -translate-x-full bg-gradient-to-r from-transparent via-white/20 to-transparent transition-transform duration-700 group-hover:translate-x-full motion-reduce:hidden" />
-                        <span className="relative flex items-center gap-3 rounded-[15px] bg-slate-950/35 px-3.5 py-3 backdrop-blur-sm sm:gap-4 sm:px-4">
-                          <span className="flex h-11 w-11 shrink-0 items-center justify-center rounded-xl border border-white/15 bg-white/10 text-white shadow-inner transition duration-300 group-hover:rotate-3 group-hover:scale-105 motion-reduce:transform-none">
-                            <Gamepad2 className="h-5 w-5" />
-                          </span>
-
-                          <span className="min-w-0 flex-1">
-                            <span className="flex flex-wrap items-center gap-2">
-                              <span className="text-[9px] font-black uppercase tracking-[0.2em] text-indigo-100">
-                                Sonraki adım
-                              </span>
-                              <span className="rounded-full border border-emerald-300/20 bg-emerald-300/10 px-2 py-0.5 text-[8px] font-black uppercase tracking-wider text-emerald-200">
-                                3 görev hazır
-                              </span>
-                            </span>
-                            <span className="mt-1 block truncate text-sm font-black text-white sm:text-base">
-                              Oyun arenasını seç
-                            </span>
-                          </span>
-
-                          <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-full bg-white text-indigo-700 shadow-lg shadow-indigo-950/20 transition duration-300 group-hover:translate-x-1 group-hover:scale-105 motion-reduce:transform-none">
-                            <ArrowRight className="h-5 w-5" />
-                          </span>
-                        </span>
-                      </button>
-                    </div>
-                  </div>
-                )}
-              </div>
-
-              {!selectedBoost && (
-                <p className="mt-4 text-center text-[11px] font-semibold text-slate-400 dark:text-zinc-500">
-                  Bir güçlendirme kartı seçerek savaşa hazırlan
-                </p>
-              )}
-            </div>
-          ) : phase === "game-select" && selectedBoost ? (
-            <div className="px-5 pb-6 pt-5 sm:px-8 sm:pb-8 sm:pt-6">
-              <div className="mb-4 flex items-center justify-between gap-3">
-                <button
-                  type="button"
-                  onClick={() => setPhase("boost")}
-                  className="inline-flex items-center gap-1.5 rounded-xl px-3 py-2 text-xs font-extrabold text-slate-500 transition hover:bg-slate-100 hover:text-indigo-600 focus:outline-none focus:ring-4 focus:ring-indigo-200 dark:text-zinc-400 dark:hover:bg-zinc-800 dark:hover:text-indigo-300"
-                >
-                  <ArrowLeft className="h-4 w-4" /> Buff'a Dön
-                </button>
-                <span className="rounded-full bg-indigo-50 px-3 py-1.5 text-[10px] font-black text-indigo-600 dark:bg-indigo-950/50 dark:text-indigo-300">
-                  {selectedBoost.emoji} {selectedBoost.name}
-                </span>
-              </div>
-
-              <div className="grid gap-3 sm:grid-cols-3">
+              <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
                 {GAME_OPTIONS.map((game, index) => (
                   <button
                     key={game.id}
@@ -563,33 +353,126 @@ const BossBattleModal: React.FC<BossBattleModalProps> = ({
                   </button>
                 ))}
               </div>
+              <p className="mt-4 text-center text-[11px] font-semibold text-slate-400 dark:text-zinc-500">
+                Önce görevini seç; güçlerin bu oyundaki gerçek etkilerini sonraki adımda karşılaştır.
+              </p>
             </div>
-          ) : phase === "game" && selectedBoost && selectedGame ? (
-            selectedGame === "hunger" ? (
-              <HungerBossGame
+          ) : phase === "boost-select" && activeGame ? (
+            <div className="px-5 pb-6 pt-5 sm:px-8 sm:pb-8 sm:pt-6">
+              <div className="mb-4 flex flex-wrap items-center justify-between gap-3">
+                <button
+                  type="button"
+                  onClick={chooseAnotherGame}
+                  className="inline-flex items-center gap-1.5 rounded-xl px-3 py-2 text-xs font-extrabold text-slate-500 transition hover:bg-slate-100 hover:text-indigo-600 focus:outline-none focus:ring-4 focus:ring-indigo-200 dark:text-zinc-400 dark:hover:bg-zinc-800 dark:hover:text-indigo-300"
+                >
+                  <ArrowLeft className="h-4 w-4" /> Oyunlara Dön
+                </button>
+                <span className="rounded-full bg-indigo-50 px-3 py-1.5 text-[10px] font-black text-indigo-600 dark:bg-indigo-950/50 dark:text-indigo-300">
+                  {activeGame.emoji} Seçili oyun: {activeGame.name}
+                </span>
+              </div>
+
+              <div className="rounded-2xl border border-indigo-100 bg-indigo-50/70 p-3.5 dark:border-indigo-900/60 dark:bg-indigo-950/25">
+                <p className="text-[9px] font-black uppercase tracking-[0.17em] text-indigo-500 dark:text-indigo-300">
+                  Nasıl oynanır?
+                </p>
+                <p className="mt-1 text-xs font-bold leading-relaxed text-slate-700 dark:text-zinc-200">
+                  {activeGame.instructions}
+                </p>
+              </div>
+
+              <div className="relative mt-4 grid gap-3 sm:grid-cols-3">
+                {BOOSTS.map((boost, index) => {
+                  const isSelected = selectedBoost?.id === boost.id;
+                  return (
+                    <button
+                      key={boost.id}
+                      ref={index === 0 ? firstBoostButtonRef : undefined}
+                      type="button"
+                      onClick={() => selectBoost(boost)}
+                      aria-pressed={isSelected}
+                      className={`group relative overflow-hidden rounded-2xl border-2 p-4 text-left transition duration-200 focus:outline-none focus:ring-4 focus:ring-indigo-300/60 dark:focus:ring-indigo-700/60 ${
+                        isSelected
+                          ? boost.selected
+                          : "border-slate-100 bg-white hover:-translate-y-1 hover:border-indigo-200 hover:shadow-lg dark:border-zinc-700 dark:bg-zinc-800 dark:hover:border-indigo-700"
+                      }`}
+                    >
+                      <span className={`mb-3 flex h-11 w-11 items-center justify-center rounded-2xl bg-gradient-to-br ${boost.accent} text-2xl shadow-lg transition-transform group-hover:rotate-3 group-hover:scale-105`}>
+                        {boost.emoji}
+                      </span>
+                      <span className="inline-flex rounded-full bg-slate-100 px-2 py-1 text-[8px] font-black uppercase tracking-wider text-slate-500 dark:bg-zinc-900 dark:text-zinc-400">
+                        {boost.strategy}
+                      </span>
+                      <span className="mt-2 block text-sm font-black text-slate-900 dark:text-white sm:text-base">
+                        {boost.name}
+                      </span>
+                      <span className="mt-1 block text-[10px] font-semibold leading-relaxed text-slate-500 dark:text-zinc-400">
+                        {boost.tagline}
+                      </span>
+                      <span className="mt-3 block border-t border-slate-200/70 pt-3 text-[11px] font-bold leading-relaxed text-slate-700 dark:border-zinc-700 dark:text-zinc-200">
+                        {BOOST_EFFECTS[activeGame.id][boost.id]}
+                      </span>
+                      {isSelected && (
+                        <span className="absolute right-3 top-3 flex h-6 w-6 items-center justify-center rounded-full bg-emerald-500 text-white">
+                          <Check className="h-4 w-4" />
+                        </span>
+                      )}
+                    </button>
+                  );
+                })}
+              </div>
+
+              <div aria-live="polite" className={`relative mt-5 overflow-hidden transition-all duration-300 ${selectedBoost ? "max-h-80 translate-y-0 opacity-100" : "max-h-0 translate-y-2 opacity-0"}`}>
+                {selectedBoost && (
+                  <div className="relative overflow-hidden rounded-3xl border border-slate-800 bg-slate-950 p-4 shadow-2xl shadow-indigo-950/20 dark:border-white/10 sm:p-5">
+                    <div className={`pointer-events-none absolute inset-x-0 top-0 h-1 bg-gradient-to-r ${selectedBoost.accent}`} />
+                    <div className="flex items-start gap-3">
+                      <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-indigo-500/15 text-indigo-300">
+                        <Sparkles className="h-4 w-4" />
+                      </div>
+                      <div>
+                        <p className="text-[9px] font-black uppercase tracking-[0.16em] text-indigo-300">
+                          {activeGame.name} üzerindeki etkisi
+                        </p>
+                        <p className="mt-1 text-xs font-bold leading-relaxed text-slate-200 sm:text-sm">
+                          {BOOST_EFFECTS[activeGame.id][selectedBoost.id]}
+                        </p>
+                      </div>
+                    </div>
+                    <button
+                      ref={startButtonRef}
+                      type="button"
+                      onClick={() => setPhase("game")}
+                      className="group mt-4 flex w-full items-center justify-between gap-3 rounded-2xl bg-gradient-to-r from-indigo-600 via-violet-600 to-fuchsia-600 px-4 py-3.5 text-left text-white shadow-xl shadow-indigo-950/40 transition hover:-translate-y-0.5 focus:outline-none focus:ring-4 focus:ring-indigo-400/50 active:translate-y-0 motion-reduce:transform-none"
+                    >
+                      <span>
+                        <span className="block text-[9px] font-black uppercase tracking-[0.18em] text-indigo-100">
+                          {selectedBoost.emoji} {selectedBoost.name} hazır
+                        </span>
+                        <span className="mt-0.5 block text-sm font-black sm:text-base">
+                          Bu güçle oyuna başla
+                        </span>
+                      </span>
+                      <ArrowRight className="h-5 w-5 transition-transform group-hover:translate-x-1" />
+                    </button>
+                  </div>
+                )}
+              </div>
+
+              {!selectedBoost && (
+                <p className="mt-4 text-center text-[11px] font-semibold text-slate-400 dark:text-zinc-500">
+                  Etkileri karşılaştır ve oyun tarzına uygun özel gücü seç.
+                </p>
+              )}
+            </div>
+          ) : phase === "game" && selectedBoost && ActiveGameComponent ? (
+              <ActiveGameComponent
                 boostId={selectedBoost.id}
                 soundEnabled={soundEnabled}
                 onToggleSound={toggleSound}
                 onChooseGame={chooseAnotherGame}
                 onGoToOrder={onStart}
               />
-            ) : selectedGame === "memory" ? (
-              <MemoryTrayGame
-                boostId={selectedBoost.id}
-                soundEnabled={soundEnabled}
-                onToggleSound={toggleSound}
-                onChooseGame={chooseAnotherGame}
-                onGoToOrder={onStart}
-              />
-            ) : (
-              <DonerTowerGame
-                boostId={selectedBoost.id}
-                soundEnabled={soundEnabled}
-                onToggleSound={toggleSound}
-                onChooseGame={chooseAnotherGame}
-                onGoToOrder={onStart}
-              />
-            )
           ) : null}
         </div>
       </div>

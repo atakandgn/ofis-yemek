@@ -1,6 +1,8 @@
 import type { DailyGameScoreRow } from "../repositories/game-season.repo.js";
 import type { BoostId, GameId } from "../repositories/game-score.repo.js";
 import type { GameBadgeCode } from "./gameBadges.js";
+import { BOOST_IDS, GAME_IDS, emptyGameScores } from "./gameRules.js";
+import { selectCountedDailyRows } from "./gameSeasonRules.js";
 
 export interface BadgeMetrics {
   todayScores: Record<GameId, number>;
@@ -26,6 +28,9 @@ export const ACHIEVEMENT_RULES: ReadonlyArray<{
   { code: "hunger_hero", target: 100, progress: (m) => m.todayScores.hunger },
   { code: "memory_master", target: 100, progress: (m) => m.todayScores.memory },
   { code: "tower_architect", target: 100, progress: (m) => m.todayScores.tower },
+  { code: "courier_master", target: 100, progress: (m) => m.todayScores.courier },
+  { code: "packing_professional", target: 100, progress: (m) => m.todayScores.packing },
+  { code: "flavor_detective", target: 100, progress: (m) => m.todayScores.detective },
   { code: "focus_master", target: 90, progress: (m) => m.boostScores.focus },
   { code: "doner_power", target: 90, progress: (m) => m.boostScores.doner },
   { code: "ayran_power", target: 90, progress: (m) => m.boostScores.ayran },
@@ -41,13 +46,12 @@ export const ACHIEVEMENT_RULES: ReadonlyArray<{
   { code: "score_legend", target: 3000, progress: (m) => m.seasonScore },
 ];
 
-const GAME_IDS: GameId[] = ["hunger", "memory", "tower"];
-const BOOST_IDS: BoostId[] = ["focus", "doner", "ayran"];
-
 export function buildBadgeMetrics(rows: DailyGameScoreRow[], today: string, currentStreak: number): BadgeMetrics {
   const todayRows = rows.filter((row) => row.score_date === today);
-  const todayScores = Object.fromEntries(GAME_IDS.map((id) => [id, 0])) as Record<GameId, number>;
+  const todayScores = emptyGameScores();
   const boostScores = Object.fromEntries(BOOST_IDS.map((id) => [id, 0])) as Record<BoostId, number>;
+  const countedTodayRows = selectCountedDailyRows(todayRows);
+  const countedSeasonRows = selectCountedDailyRows(rows);
 
   for (const row of todayRows) todayScores[row.game_id] = Math.max(todayScores[row.game_id], row.best_league_score);
   for (const row of rows) boostScores[row.boost_id] = Math.max(boostScores[row.boost_id], row.best_league_score);
@@ -55,8 +59,8 @@ export function buildBadgeMetrics(rows: DailyGameScoreRow[], today: string, curr
   return {
     todayScores,
     todayGames: todayRows.length,
-    todayTotal: todayRows.reduce((sum, row) => sum + row.best_league_score, 0),
-    seasonScore: rows.reduce((sum, row) => sum + row.best_league_score, 0),
+    todayTotal: countedTodayRows.reduce((sum, row) => sum + row.best_league_score, 0),
+    seasonScore: countedSeasonRows.reduce((sum, row) => sum + row.best_league_score, 0),
     activeDays: new Set(rows.map((row) => row.score_date)).size,
     currentStreak,
     attempts: rows.reduce((sum, row) => sum + row.attempts, 0),

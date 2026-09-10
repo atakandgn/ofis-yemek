@@ -17,13 +17,13 @@ import {
   buildSeasonRankingRows,
   calculateStreak,
   getSeasonBounds,
+  selectCountedDailyRows,
 } from "../utils/gameSeasonRules.js";
 import {
   achievementProgress,
   buildBadgeMetrics,
 } from "../utils/gameBadgeRules.js";
-
-const GAME_IDS: GameId[] = ["hunger", "memory", "tower"];
+import { emptyGameScores } from "../utils/gameRules.js";
 
 const LEGACY_ACHIEVEMENT_KEYS: Partial<Record<GameBadgeCode, string>> = {
   triple_menu: "triple-menu",
@@ -176,11 +176,7 @@ export const gameSeasonService = {
     const todayRows = rows.filter((row) => row.score_date === today);
     const rankings = this.getRankings(season);
     const entry = rankings.find((item) => item.userId === userId);
-    const todayBestScores: Record<GameId, number> = {
-      hunger: 0,
-      memory: 0,
-      tower: 0,
-    };
+    const todayBestScores = emptyGameScores();
     todayRows.forEach((row) => {
       todayBestScores[row.game_id] = row.best_league_score;
     });
@@ -188,7 +184,10 @@ export const gameSeasonService = {
       overallRank: entry?.rank ?? null,
       hasPlayedToday: todayRows.length > 0,
       seasonScore: entry?.totalScore ?? 0,
-      todayScore: todayRows.reduce((sum, row) => sum + row.best_league_score, 0),
+      todayScore: selectCountedDailyRows(todayRows).reduce(
+        (sum, row) => sum + row.best_league_score,
+        0,
+      ),
       activeDays: new Set(rows.map((row) => row.score_date)).size,
       currentStreak: calculateStreak(
         rows.map((row) => row.score_date),

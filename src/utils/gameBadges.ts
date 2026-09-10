@@ -57,7 +57,7 @@ export const BADGE_DEFINITIONS = {
   },
   triple_menu: {
     name: "Üçlü Menü", emoji: "🍱", tone: "violet", rarity: "rare", category: "daily",
-    description: "Üç oyunu da aynı gün tamamladın.", requirement: "Üç oyunu aynı gün oyna",
+    description: "Altı oyundan üçünü aynı gün tamamladın.", requirement: "Altı oyundan üçünü aynı gün oyna",
   },
   perfect_service: {
     name: "Kusursuz Servis", emoji: "🌟", tone: "amber", rarity: "legendary", category: "daily",
@@ -74,6 +74,18 @@ export const BADGE_DEFINITIONS = {
   tower_architect: {
     name: "Kule Mimarı", emoji: "🏗️", tone: "sky", rarity: "epic", category: "mastery",
     description: "Tepsi Kulesi'nde kusursuz denge kurdun.", requirement: "Tepsi Kulesi'nde 100 puan al",
+  },
+  courier_master: {
+    name: "Kurye Ustası", emoji: "🛵", tone: "emerald", rarity: "epic", category: "mastery",
+    description: "Kurye Rotası'nı kusursuz teslimatlarla tamamladın.", requirement: "Kurye Rotası'nda 100 puan al",
+  },
+  packing_professional: {
+    name: "Paketleme Profesörü", emoji: "📦", tone: "blue", rarity: "epic", category: "mastery",
+    description: "Paketleme Bandı'ndaki her siparişi doğru hazırladın.", requirement: "Paketleme Bandı'nda 100 puan al",
+  },
+  flavor_detective: {
+    name: "Lezzet Dedektifi", emoji: "🕵️", tone: "fuchsia", rarity: "epic", category: "mastery",
+    description: "Menü Dedektifi'ndeki bütün lezzet ipuçlarını çözdün.", requirement: "Menü Dedektifi'nde 100 puan al",
   },
   focus_master: {
     name: "Odak Ustası", emoji: "🎯", tone: "cyan", rarity: "rare", category: "mastery",

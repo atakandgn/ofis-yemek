@@ -818,32 +818,9 @@ const OrderPage: React.FC = () => {
               title={isDark ? "Aydınlık Moda Geç" : "Karanlık Moda Geç"}
             >
               {isDark ? (
-                <svg
-                  xmlns="http://www.w3.org/2000/svg"
-                  className="h-5 w-5 transition-transform group-hover:rotate-45"
-                  viewBox="0 0 24 24"
-                  fill="none"
-                  stroke="currentColor"
-                  strokeWidth={2}
-                  strokeLinecap="round"
-                  strokeLinejoin="round"
-                >
-                  <circle cx="12" cy="12" r="4" />
-                  <path d="M12 2v2M12 20v2M4.93 4.93l1.41 1.41M17.66 17.66l1.41 1.41M2 12h2M20 12h2M6.34 17.66l-1.41 1.41M19.07 4.93l-1.41 1.41" />
-                </svg>
+                <svg xmlns="http://www.w3.org/2000/svg" fill="none" stroke="currentColor" strokeLinecap="round" strokeLinejoin="round" className="h-5 w-5 transition-transform group-hover:rotate-45" strokeWidth={2} viewBox="0 0 24 24"><circle cx="12" cy="12" r="4"/><path d="M12 2v2m0 16v2M4.93 4.93l1.41 1.41m11.32 11.32 1.41 1.41M2 12h2m16 0h2M6.34 17.66l-1.41 1.41M19.07 4.93l-1.41 1.41"/></svg>
               ) : (
-                <svg
-                  xmlns="http://www.w3.org/2000/svg"
-                  className="h-5 w-5 transition-transform group-hover:-rotate-12"
-                  viewBox="0 0 24 24"
-                  fill="none"
-                  stroke="currentColor"
-                  strokeWidth={2}
-                  strokeLinecap="round"
-                  strokeLinejoin="round"
-                >
-                  <path d="M21 12.79A9 9 0 1111.21 3a7 7 0 009.79 9.79z" />
-                </svg>
+                <svg xmlns="http://www.w3.org/2000/svg" fill="none" stroke="currentColor" strokeLinecap="round" strokeLinejoin="round" className="h-5 w-5 transition-transform group-hover:-rotate-12" strokeWidth={2} viewBox="0 0 24 24"><path d="M21 12.79A9 9 0 1 1 11.21 3 7 7 0 0 0 21 12.79"/></svg>
               )}
             </button> */}
 
@@ -1428,7 +1405,7 @@ const OrderPage: React.FC = () => {
             onClick={() => setShowLeaderboard(false)}
             className="absolute inset-0 h-full w-full cursor-default bg-slate-950/45 backdrop-blur-sm animate-backdrop-fade"
           />
-          <div className="leaderboard-drawer absolute inset-x-0 bottom-0 h-[92dvh] overflow-hidden rounded-t-[2rem] border border-white/10 bg-slate-50 shadow-2xl dark:bg-zinc-950 sm:left-auto sm:right-0 sm:top-0 sm:h-full sm:w-[540px] sm:max-w-[92vw] sm:rounded-none sm:rounded-l-[2rem]">
+          <div className="leaderboard-drawer absolute inset-x-0 bottom-0 h-[92dvh] overflow-hidden rounded-t-[2rem] border border-white/10 bg-slate-50 shadow-2xl dark:bg-zinc-950 sm:left-auto sm:right-0 sm:top-0 sm:h-full sm:w-[600 px] sm:max-w-[92vw] sm:rounded-none sm:rounded-l-[2rem]">
             <Leaderboard
               onClose={() => setShowLeaderboard(false)}
               gameRefreshKey={gameLeaderboardRefreshKey}

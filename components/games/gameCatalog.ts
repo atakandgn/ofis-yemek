@@ -1,0 +1,186 @@
+import type { BossBoostId, MiniGameId } from "../../types";
+
+export interface GameCatalogEntry {
+  id: MiniGameId;
+  name: string;
+  shortName: string;
+  emoji: string;
+  type: string;
+  duration: string;
+  difficulty: string;
+  description: string;
+  instructions: string;
+  accent: string;
+  glow: string;
+}
+
+export interface BoostCatalogEntry {
+  id: BossBoostId;
+  name: string;
+  emoji: string;
+  tagline: string;
+  strategy: string;
+  accent: string;
+  selected: string;
+}
+
+export const MINI_GAME_IDS: readonly MiniGameId[] = [
+  "hunger",
+  "memory",
+  "tower",
+  "courier",
+  "packing",
+  "detective",
+];
+
+export const BOOSTS: readonly BoostCatalogEntry[] = [
+  {
+    id: "focus",
+    name: "Odak İksiri",
+    emoji: "☕",
+    tagline: "Daha rahat hedefleme, daha yüksek puan",
+    strategy: "Puan avantajı",
+    accent: "from-amber-400 to-orange-500",
+    selected:
+      "border-amber-400 bg-amber-50 ring-4 ring-amber-200/60 dark:bg-amber-950/30 dark:ring-amber-900/40",
+  },
+  {
+    id: "doner",
+    name: "Döner Zırhı",
+    emoji: "🥙",
+    tagline: "Bir hatayı telafi ederek devam et",
+    strategy: "Hata koruması",
+    accent: "from-rose-500 to-orange-500",
+    selected:
+      "border-rose-400 bg-rose-50 ring-4 ring-rose-200/60 dark:bg-rose-950/30 dark:ring-rose-900/40",
+  },
+  {
+    id: "ayran",
+    name: "Ayran Kalkanı",
+    emoji: "🥛",
+    tagline: "Karar vermek için üç saniye daha kazan",
+    strategy: "Ek süre",
+    accent: "from-cyan-400 to-indigo-500",
+    selected:
+      "border-cyan-400 bg-cyan-50 ring-4 ring-cyan-200/60 dark:bg-cyan-950/30 dark:ring-cyan-900/40",
+  },
+];
+
+export const GAME_CATALOG: Record<MiniGameId, GameCatalogEntry> = {
+  hunger: {
+    id: "hunger",
+    name: "Açlık Canavarı",
+    shortName: "Açlık",
+    emoji: "👹",
+    type: "Refleks",
+    duration: "12–15 sn",
+    difficulty: "Orta",
+    description: "Yemekleri yakala, ofis tuzaklarından uzak dur.",
+    instructions: "Canavarı yenmek için yemeklere dokun; e-posta, toplantı ve bug tuzaklarına dokunma.",
+    accent: "from-rose-500 to-orange-500",
+    glow: "hover:border-rose-300 hover:shadow-rose-200/50 dark:hover:border-rose-700",
+  },
+  memory: {
+    id: "memory",
+    name: "Hafıza Tepsisi",
+    shortName: "Hafıza",
+    emoji: "🧠",
+    type: "Hafıza",
+    duration: "20–23 sn",
+    difficulty: "Orta",
+    description: "Kapalı kartlardaki dört yemek çiftini eşleştir.",
+    instructions: "Kartlar kapanmadan yerlerini ezberle ve aynı yemekleri ikişer ikişer aç.",
+    accent: "from-violet-500 to-indigo-500",
+    glow: "hover:border-violet-300 hover:shadow-violet-200/50 dark:hover:border-violet-700",
+  },
+  tower: {
+    id: "tower",
+    name: "Döner Kulesi",
+    shortName: "Kule",
+    emoji: "🥙",
+    type: "Zamanlama",
+    duration: "18–21 sn",
+    difficulty: "Zor",
+    description: "Hareketli döner katlarını doğru anda üst üste bırak.",
+    instructions: "Dokuz katı tamamlamak için blok merkezdeyken dokun veya boşluk tuşuna bas.",
+    accent: "from-orange-500 to-amber-400",
+    glow: "hover:border-orange-300 hover:shadow-orange-200/50 dark:hover:border-orange-700",
+  },
+  courier: {
+    id: "courier",
+    name: "Kurye Rotası",
+    shortName: "Kurye",
+    emoji: "🛵",
+    type: "Rota",
+    duration: "18–21 sn",
+    difficulty: "Orta",
+    description: "Üç şeritte siparişleri topla, trafik engellerinden kaç.",
+    instructions: "Şeride dokun veya yön tuşlarını kullan; 10 siparişi toplayarak rotayı tamamla.",
+    accent: "from-emerald-500 to-cyan-500",
+    glow: "hover:border-emerald-300 hover:shadow-emerald-200/50 dark:hover:border-emerald-700",
+  },
+  packing: {
+    id: "packing",
+    name: "Paketleme Bandı",
+    shortName: "Paketleme",
+    emoji: "📦",
+    type: "Dikkat",
+    duration: "20–23 sn",
+    difficulty: "Orta",
+    description: "Sipariş fişindeki doğru ürünü paketle, bandı kaçırma.",
+    instructions: "Fişteki ürünü sürükleyip pakete bırak veya doğru ürün düğmesine dokun; 10 fişi tamamla.",
+    accent: "from-sky-500 to-indigo-500",
+    glow: "hover:border-sky-300 hover:shadow-sky-200/50 dark:hover:border-sky-700",
+  },
+  detective: {
+    id: "detective",
+    name: "Menü Dedektifi",
+    shortName: "Dedektif",
+    emoji: "🕵️",
+    type: "Bilgi",
+    duration: "20–23 sn",
+    difficulty: "Orta",
+    description: "50 soruluk rastgele havuzdan gelen yemek ipuçlarını çöz.",
+    instructions: "Her tur havuzdan seçilen on farklı ipucunu oku; doğru yemeğe dokun veya 1, 2, 3 tuşlarından birini kullan.",
+    accent: "from-fuchsia-500 to-violet-500",
+    glow: "hover:border-fuchsia-300 hover:shadow-fuchsia-200/50 dark:hover:border-fuchsia-700",
+  },
+};
+
+export const GAME_OPTIONS = MINI_GAME_IDS.map((id) => GAME_CATALOG[id]);
+
+export const BOOST_EFFECTS: Record<
+  MiniGameId,
+  Record<BossBoostId, string>
+> = {
+  hunger: {
+    focus: "Hedefler 850 ms yerine 1200 ms görünür; her yemek 10 yerine 12 puan kazandırır.",
+    doner: "Dokunduğun ilk ofis engelinin puan cezasını tamamen engeller.",
+    ayran: "Oyun süresini 12 saniyeden 15 saniyeye çıkarır.",
+  },
+  memory: {
+    focus: "Kart ön izlemesini 1,6 saniyeden 2,8 saniyeye çıkarır; eşleşmeler 25 yerine 30 puan verir.",
+    doner: "İlk yanlış eşleşmenin 5 puanlık cezasını engeller.",
+    ayran: "Eşleştirme süresini 20 saniyeden 23 saniyeye çıkarır.",
+  },
+  tower: {
+    focus: "Hareketli blokları %20 yavaşlatır ve başarılı yerleştirme puanlarını %20 artırır.",
+    doner: "Başlangıç canını 2'den 3'e çıkarır; bir hataya daha dayanırsın.",
+    ayran: "Kule kurma süresini 18 saniyeden 21 saniyeye çıkarır.",
+  },
+  courier: {
+    focus: "Yoldaki nesneleri %20 yavaşlatır; her teslimat 10 yerine 12 puan kazandırır.",
+    doner: "İlk trafik engeli çarpışmasının 10 puanlık cezasını engeller.",
+    ayran: "Teslimat süresini 18 saniyeden 21 saniyeye çıkarır.",
+  },
+  packing: {
+    focus: "Paketleme bandını %20 yavaşlatır; doğru ürün 10 yerine 12 puan kazandırır.",
+    doner: "İlk yanlış veya süresi geçen ürünün 5 puanlık cezasını engeller.",
+    ayran: "Paketleme süresini 20 saniyeden 23 saniyeye çıkarır.",
+  },
+  detective: {
+    focus: "Her ipucunun süresini 2 saniyeden 2,5 saniyeye çıkarır; doğru cevap 10 yerine 12 puan kazandırır.",
+    doner: "İlk yanlış veya süresi geçen cevabın 5 puanlık cezasını engeller.",
+    ayran: "Toplam soru çözme süresini 20 saniyeden 23 saniyeye çıkarır.",
+  },
+};

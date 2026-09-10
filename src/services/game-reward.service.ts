@@ -72,6 +72,7 @@ export const gameRewardService = {
       eligible,
       spunToday: allowanceConsumed,
       requiredScore: rewardContext.requiredScore,
+      requiredGames: rewardContext.requiredGames,
       completedGames: rewardContext.completedGames,
       todayScores: rewardContext.todayScores,
       progress: rewardContext.progress,
@@ -94,7 +95,7 @@ export const gameRewardService = {
     }
     return notificationService.createAutomated({
       title: "Çark hakkın hazır 🎁",
-      message: "Üç oyundaki günlük hedefi tamamladın. Ödül çarkı seni bekliyor!",
+      message: "Altı oyundan üçünde günlük hedefi tamamladın. Ödül çarkı seni bekliyor!",
       type: "result",
       targetUserId: userId,
       automationKey: rewardReadyNotificationKey(userId, scoreDate),
@@ -104,7 +105,7 @@ export const gameRewardService = {
   spin(userId: number, now = new Date()) {
     const { season, scoreDate, eligible } = context(userId, now);
     if (!eligible) {
-      throw { status: 403, message: "Çark için bugün üç oyunun her birinden en az 90 puan almalısın" };
+      throw { status: 403, message: "Çark için bugün altı oyundan herhangi üçünde en az 90 puan almalısın" };
     }
     const spinCount = gameRewardRepo.countSpins(userId, season.id, scoreDate);
     const awakenCount = gameRewardRepo.getAwakenCount(userId, season.id, scoreDate);

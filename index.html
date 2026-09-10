@@ -152,6 +152,31 @@
             animation: gameImpactFlash 0.46s ease-out forwards;
         }
 
+        @keyframes courierRoadObject {
+            0% { transform: translateY(-30px) scale(.82); opacity: .45; }
+            12% { opacity: 1; }
+            100% { transform: translateY(205px) scale(1.08); opacity: 1; }
+        }
+
+        .animate-courier-road-object {
+            animation: courierRoadObject 1.4s linear forwards;
+        }
+
+        @keyframes packingTicketProgress {
+            from { transform: scaleX(1); }
+            to { transform: scaleX(0); }
+        }
+
+        .animate-packing-ticket-progress {
+            transform-origin: left;
+            animation: packingTicketProgress 1.8s linear forwards;
+        }
+
+        .animate-detective-question-progress {
+            transform-origin: left;
+            animation: packingTicketProgress 2s linear forwards;
+        }
+
         @keyframes questAttentionShake {
             0%, 7%, 100% { transform: translate3d(0, 0, 0) rotate(0); }
             1% { transform: translate3d(-2px, 0, 0) rotate(-3deg); }
@@ -335,6 +360,9 @@
             .animate-game-damage,
             .animate-game-block,
             .animate-game-impact,
+            .animate-courier-road-object,
+            .animate-packing-ticket-progress,
+            .animate-detective-question-progress,
             .animate-quest-attention,
             .animate-wheel-pointer-rattle,
             .animate-wheel-center-charge,

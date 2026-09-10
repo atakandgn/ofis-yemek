@@ -1,6 +1,11 @@
 import type { DailyGameScoreRow } from "../repositories/game-season.repo.js";
 import type { GameId } from "../repositories/game-score.repo.js";
 import { getZonedDateParts } from "./notificationSchedule.js";
+import {
+  DAILY_COUNTED_GAME_LIMIT,
+  GAME_IDS,
+  emptyGameScores,
+} from "./gameRules.js";
 
 export interface SeasonRankingEntryBase {
   userId: number;
@@ -42,9 +47,32 @@ export function calculateStreak(scoreDates: string[], today: string): number {
   return streak;
 }
 
+export function selectCountedDailyRows(
+  rows: DailyGameScoreRow[],
+): DailyGameScoreRow[] {
+  const groupedRows = new Map<string, DailyGameScoreRow[]>();
+  for (const row of rows) {
+    const key = `${row.user_id}:${row.score_date}`;
+    const dailyRows = groupedRows.get(key) ?? [];
+    dailyRows.push(row);
+    groupedRows.set(key, dailyRows);
+  }
+
+  return Array.from(groupedRows.values()).flatMap((dailyRows) =>
+    [...dailyRows]
+      .sort(
+        (a, b) =>
+          b.best_league_score - a.best_league_score ||
+          GAME_IDS.indexOf(a.game_id) - GAME_IDS.indexOf(b.game_id),
+      )
+      .slice(0, DAILY_COUNTED_GAME_LIMIT),
+  );
+}
+
 export function buildSeasonRankingRows(
   rows: DailyGameScoreRow[],
 ): SeasonRankingEntryBase[] {
+  const countedRows = selectCountedDailyRows(rows);
   const users = new Map<
     number,
     {
@@ -57,13 +85,13 @@ export function buildSeasonRankingRows(
     }
   >();
 
-  for (const row of rows) {
+  for (const row of countedRows) {
     const current = users.get(row.user_id) ?? {
       username: row.username,
       totalScore: 0,
       dates: new Set<string>(),
       playedGameDays: 0,
-      bestScores: { hunger: 0, memory: 0, tower: 0 },
+      bestScores: emptyGameScores(),
       lastScoreAt: row.achieved_at,
     };
     current.totalScore += row.best_league_score;

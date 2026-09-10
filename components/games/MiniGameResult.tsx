@@ -84,7 +84,7 @@ const MiniGameResult: React.FC<MiniGameResultProps> = ({
               </div>
               <div className="text-right text-[10px] font-bold text-slate-500 dark:text-zinc-400">
                 <p>Bugünkü en iyi: {submission.data.dailyBest}</p>
-                <p>Bugün / sezon: {submission.data.dailyTotal} / {submission.data.seasonScore}</p>
+                <p>Bugün (en iyi 3) / sezon: {submission.data.dailyTotal} / {submission.data.seasonScore}</p>
                 <p>Seri: {submission.data.currentStreak} gün 🔥</p>
                 <p>Oyun sırası: #{submission.data.gameRank ?? "–"}</p>
                 <p>Genel sıra: #{submission.data.overallRank ?? "–"}</p>

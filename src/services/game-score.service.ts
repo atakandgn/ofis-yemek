@@ -10,18 +10,23 @@ import { formatBadge, getBadgeDefinition } from "../utils/gameBadges.js";
 import { publish } from "../realtime/sseHub.js";
 import { gameSeasonService } from "./game-season.service.js";
 import { gameRewardService } from "./game-reward.service.js";
+import { BOOST_IDS, GAME_IDS } from "../utils/gameRules.js";
 
-const GAME_IDS: GameId[] = ["hunger", "memory", "tower"];
-const BOOST_IDS: BoostId[] = ["focus", "doner", "ayran"];
 const BASE_MAX_SCORE: Record<GameId, number> = {
   hunger: 100,
   memory: 100,
   tower: 180,
+  courier: 100,
+  packing: 100,
+  detective: 100,
 };
 const RAW_MAX_SCORE: Record<GameId, Record<BoostId, number>> = {
   hunger: { focus: 120, doner: 100, ayran: 100 },
   memory: { focus: 120, doner: 100, ayran: 100 },
   tower: { focus: 216, doner: 180, ayran: 180 },
+  courier: { focus: 120, doner: 100, ayran: 100 },
+  packing: { focus: 120, doner: 100, ayran: 100 },
+  detective: { focus: 120, doner: 100, ayran: 100 },
 };
 
 function buildGameRanking(
@@ -107,6 +112,9 @@ function buildLeaderboard(userId: number, requestedSeason?: unknown) {
     hunger: buildGameRanking(season.id, "hunger"),
     memory: buildGameRanking(season.id, "memory"),
     tower: buildGameRanking(season.id, "tower"),
+    courier: buildGameRanking(season.id, "courier"),
+    packing: buildGameRanking(season.id, "packing"),
+    detective: buildGameRanking(season.id, "detective"),
   };
   const stats = gameSeasonService.getUserStats(userId, season);
   return {
@@ -119,6 +127,9 @@ function buildLeaderboard(userId: number, requestedSeason?: unknown) {
         hunger: games.hunger.find((entry) => entry.userId === userId)?.rank ?? null,
         memory: games.memory.find((entry) => entry.userId === userId)?.rank ?? null,
         tower: games.tower.find((entry) => entry.userId === userId)?.rank ?? null,
+        courier: games.courier.find((entry) => entry.userId === userId)?.rank ?? null,
+        packing: games.packing.find((entry) => entry.userId === userId)?.rank ?? null,
+        detective: games.detective.find((entry) => entry.userId === userId)?.rank ?? null,
       },
     },
   };

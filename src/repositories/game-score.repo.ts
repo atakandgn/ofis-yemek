@@ -1,6 +1,12 @@
 import { db } from "../db/index.js";
 
-export type GameId = "hunger" | "memory" | "tower";
+export type GameId =
+  | "hunger"
+  | "memory"
+  | "tower"
+  | "courier"
+  | "packing"
+  | "detective";
 export type BoostId = "focus" | "doner" | "ayran";
 
 export interface GameScoreRow {

@@ -153,7 +153,7 @@ function createTables(): void {
 
     CREATE TABLE IF NOT EXISTS game_scores (
       user_id INTEGER NOT NULL,
-      game_id TEXT NOT NULL CHECK (game_id IN ('hunger', 'memory', 'tower')),
+      game_id TEXT NOT NULL CHECK (game_id IN ('hunger', 'memory', 'tower', 'courier', 'packing', 'detective')),
       best_raw_score INTEGER NOT NULL DEFAULT 0,
       best_league_score INTEGER NOT NULL DEFAULT 0,
       boost_id TEXT NOT NULL CHECK (boost_id IN ('focus', 'doner', 'ayran')),
@@ -183,7 +183,7 @@ function createTables(): void {
       user_id INTEGER NOT NULL,
       season_id INTEGER NOT NULL,
       score_date TEXT NOT NULL,
-      game_id TEXT NOT NULL CHECK (game_id IN ('hunger', 'memory', 'tower')),
+      game_id TEXT NOT NULL CHECK (game_id IN ('hunger', 'memory', 'tower', 'courier', 'packing', 'detective')),
       best_raw_score INTEGER NOT NULL DEFAULT 0,
       best_league_score INTEGER NOT NULL DEFAULT 0,
       boost_id TEXT NOT NULL CHECK (boost_id IN ('focus', 'doner', 'ayran')),
@@ -404,7 +404,7 @@ function runMigrations(): void {
     db.exec(`
       CREATE TABLE IF NOT EXISTS game_scores (
         user_id INTEGER NOT NULL,
-        game_id TEXT NOT NULL CHECK (game_id IN ('hunger', 'memory', 'tower')),
+        game_id TEXT NOT NULL CHECK (game_id IN ('hunger', 'memory', 'tower', 'courier', 'packing', 'detective')),
         best_raw_score INTEGER NOT NULL DEFAULT 0,
         best_league_score INTEGER NOT NULL DEFAULT 0,
         boost_id TEXT NOT NULL CHECK (boost_id IN ('focus', 'doner', 'ayran')),
@@ -433,7 +433,7 @@ function runMigrations(): void {
         user_id INTEGER NOT NULL,
         season_id INTEGER NOT NULL,
         score_date TEXT NOT NULL,
-        game_id TEXT NOT NULL CHECK (game_id IN ('hunger', 'memory', 'tower')),
+        game_id TEXT NOT NULL CHECK (game_id IN ('hunger', 'memory', 'tower', 'courier', 'packing', 'detective')),
         best_raw_score INTEGER NOT NULL DEFAULT 0,
         best_league_score INTEGER NOT NULL DEFAULT 0,
         boost_id TEXT NOT NULL CHECK (boost_id IN ('focus', 'doner', 'ayran')),
@@ -512,6 +512,172 @@ function runMigrations(): void {
       CREATE INDEX IF NOT EXISTS idx_game_coupons_user
         ON game_coupons (user_id, expires_on DESC);
     `);
+
+    const fiveGamesMigration = db
+      .prepare(
+        "SELECT name FROM app_migrations WHERE name = 'game_catalog_five_games_2026_09'",
+      )
+      .get();
+    if (!fiveGamesMigration) {
+      db.pragma("foreign_keys = OFF");
+      try {
+        db.transaction(() => {
+          db.exec(`
+            CREATE TABLE game_scores_new (
+              user_id INTEGER NOT NULL,
+              game_id TEXT NOT NULL CHECK (game_id IN ('hunger', 'memory', 'tower', 'courier', 'packing', 'detective')),
+              best_raw_score INTEGER NOT NULL DEFAULT 0,
+              best_league_score INTEGER NOT NULL DEFAULT 0,
+              boost_id TEXT NOT NULL CHECK (boost_id IN ('focus', 'doner', 'ayran')),
+              attempts INTEGER NOT NULL DEFAULT 1,
+              achieved_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,
+              last_played_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,
+              PRIMARY KEY (user_id, game_id),
+              FOREIGN KEY (user_id) REFERENCES users(id) ON DELETE CASCADE
+            );
+
+            INSERT INTO game_scores_new
+              (user_id, game_id, best_raw_score, best_league_score, boost_id,
+               attempts, achieved_at, last_played_at)
+            SELECT user_id, game_id, best_raw_score, best_league_score, boost_id,
+                   attempts, achieved_at, last_played_at
+            FROM game_scores;
+
+            CREATE TABLE game_daily_scores_new (
+              id INTEGER PRIMARY KEY AUTOINCREMENT,
+              user_id INTEGER NOT NULL,
+              season_id INTEGER NOT NULL,
+              score_date TEXT NOT NULL,
+              game_id TEXT NOT NULL CHECK (game_id IN ('hunger', 'memory', 'tower', 'courier', 'packing', 'detective')),
+              best_raw_score INTEGER NOT NULL DEFAULT 0,
+              best_league_score INTEGER NOT NULL DEFAULT 0,
+              boost_id TEXT NOT NULL CHECK (boost_id IN ('focus', 'doner', 'ayran')),
+              attempts INTEGER NOT NULL DEFAULT 1,
+              achieved_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,
+              last_played_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,
+              UNIQUE(user_id, season_id, score_date, game_id),
+              FOREIGN KEY (user_id) REFERENCES users(id) ON DELETE CASCADE,
+              FOREIGN KEY (season_id) REFERENCES game_seasons(id) ON DELETE CASCADE
+            );
+
+            INSERT INTO game_daily_scores_new
+              (id, user_id, season_id, score_date, game_id, best_raw_score,
+               best_league_score, boost_id, attempts, achieved_at, last_played_at)
+            SELECT id, user_id, season_id, score_date, game_id, best_raw_score,
+                   best_league_score, boost_id, attempts, achieved_at, last_played_at
+            FROM game_daily_scores;
+
+            DROP TABLE game_daily_scores;
+            DROP TABLE game_scores;
+            ALTER TABLE game_scores_new RENAME TO game_scores;
+            ALTER TABLE game_daily_scores_new RENAME TO game_daily_scores;
+            CREATE INDEX idx_game_scores_game_league
+              ON game_scores (game_id, best_league_score DESC);
+            CREATE INDEX idx_daily_scores_season_user
+              ON game_daily_scores (season_id, user_id, score_date);
+            INSERT INTO app_migrations (name)
+              VALUES ('game_catalog_five_games_2026_09');
+          `);
+        })();
+      } finally {
+        db.pragma("foreign_keys = ON");
+      }
+    }
+
+    const sixGamesMigration = db
+      .prepare(
+        "SELECT name FROM app_migrations WHERE name = 'game_catalog_six_games_2026_09'",
+      )
+      .get();
+    if (!sixGamesMigration) {
+      const scoreTableSql = (
+        db
+          .prepare(
+            "SELECT sql FROM sqlite_master WHERE type = 'table' AND name = 'game_scores'",
+          )
+          .get() as { sql?: string } | undefined
+      )?.sql;
+      const dailyScoreTableSql = (
+        db
+          .prepare(
+            "SELECT sql FROM sqlite_master WHERE type = 'table' AND name = 'game_daily_scores'",
+          )
+          .get() as { sql?: string } | undefined
+      )?.sql;
+      const alreadyAcceptsDetective =
+        scoreTableSql?.includes("'detective'") === true &&
+        dailyScoreTableSql?.includes("'detective'") === true;
+
+      if (alreadyAcceptsDetective) {
+        db.prepare(
+          "INSERT INTO app_migrations (name) VALUES ('game_catalog_six_games_2026_09')",
+        ).run();
+      } else {
+        db.pragma("foreign_keys = OFF");
+        try {
+          db.transaction(() => {
+            db.exec(`
+              CREATE TABLE game_scores_six_new (
+                user_id INTEGER NOT NULL,
+                game_id TEXT NOT NULL CHECK (game_id IN ('hunger', 'memory', 'tower', 'courier', 'packing', 'detective')),
+                best_raw_score INTEGER NOT NULL DEFAULT 0,
+                best_league_score INTEGER NOT NULL DEFAULT 0,
+                boost_id TEXT NOT NULL CHECK (boost_id IN ('focus', 'doner', 'ayran')),
+                attempts INTEGER NOT NULL DEFAULT 1,
+                achieved_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,
+                last_played_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,
+                PRIMARY KEY (user_id, game_id),
+                FOREIGN KEY (user_id) REFERENCES users(id) ON DELETE CASCADE
+              );
+
+              INSERT INTO game_scores_six_new
+                (user_id, game_id, best_raw_score, best_league_score, boost_id,
+                 attempts, achieved_at, last_played_at)
+              SELECT user_id, game_id, best_raw_score, best_league_score, boost_id,
+                     attempts, achieved_at, last_played_at
+              FROM game_scores;
+
+              CREATE TABLE game_daily_scores_six_new (
+                id INTEGER PRIMARY KEY AUTOINCREMENT,
+                user_id INTEGER NOT NULL,
+                season_id INTEGER NOT NULL,
+                score_date TEXT NOT NULL,
+                game_id TEXT NOT NULL CHECK (game_id IN ('hunger', 'memory', 'tower', 'courier', 'packing', 'detective')),
+                best_raw_score INTEGER NOT NULL DEFAULT 0,
+                best_league_score INTEGER NOT NULL DEFAULT 0,
+                boost_id TEXT NOT NULL CHECK (boost_id IN ('focus', 'doner', 'ayran')),
+                attempts INTEGER NOT NULL DEFAULT 1,
+                achieved_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,
+                last_played_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,
+                UNIQUE(user_id, season_id, score_date, game_id),
+                FOREIGN KEY (user_id) REFERENCES users(id) ON DELETE CASCADE,
+                FOREIGN KEY (season_id) REFERENCES game_seasons(id) ON DELETE CASCADE
+              );
+
+              INSERT INTO game_daily_scores_six_new
+                (id, user_id, season_id, score_date, game_id, best_raw_score,
+                 best_league_score, boost_id, attempts, achieved_at, last_played_at)
+              SELECT id, user_id, season_id, score_date, game_id, best_raw_score,
+                     best_league_score, boost_id, attempts, achieved_at, last_played_at
+              FROM game_daily_scores;
+
+              DROP TABLE game_daily_scores;
+              DROP TABLE game_scores;
+              ALTER TABLE game_scores_six_new RENAME TO game_scores;
+              ALTER TABLE game_daily_scores_six_new RENAME TO game_daily_scores;
+              CREATE INDEX idx_game_scores_game_league
+                ON game_scores (game_id, best_league_score DESC);
+              CREATE INDEX idx_daily_scores_season_user
+                ON game_daily_scores (season_id, user_id, score_date);
+              INSERT INTO app_migrations (name)
+                VALUES ('game_catalog_six_games_2026_09');
+            `);
+          })();
+        } finally {
+          db.pragma("foreign_keys = ON");
+        }
+      }
+    }
 
     const rewardRoundsMigration = db
       .prepare(

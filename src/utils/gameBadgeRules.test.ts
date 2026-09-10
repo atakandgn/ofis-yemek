@@ -8,7 +8,7 @@ import {
 } from "./engagementBadgeRules.js";
 
 const metrics: BadgeMetrics = {
-  todayScores: { hunger: 100, memory: 92, tower: 80 },
+  todayScores: { hunger: 100, memory: 92, tower: 80, courier: 100, packing: 75, detective: 100 },
   todayGames: 3,
   todayTotal: 272,
   seasonScore: 1_600,
@@ -20,12 +20,15 @@ const metrics: BadgeMetrics = {
 
 const progress = new Map(achievementProgress(metrics).map((item) => [item.code, item]));
 
-assert.equal(Object.keys(BADGE_DEFINITIONS).length, 44, "Rozet kataloğu eksik olmamalı");
-assert.equal(ACHIEVEMENT_RULES.length, 21, "Tüm başarım rozetlerinin kuralı olmalı");
+assert.equal(Object.keys(BADGE_DEFINITIONS).length, 47, "Rozet kataloğu eksik olmamalı");
+assert.equal(ACHIEVEMENT_RULES.length, 24, "Tüm başarım rozetlerinin kuralı olmalı");
 assert.equal(progress.get("triple_menu")?.complete, true);
 assert.equal(progress.get("perfect_service")?.complete, false);
 assert.equal(progress.get("hunger_hero")?.complete, true);
 assert.equal(progress.get("tower_architect")?.current, 80);
+assert.equal(progress.get("courier_master")?.complete, true);
+assert.equal(progress.get("packing_professional")?.current, 75);
+assert.equal(progress.get("flavor_detective")?.complete, true);
 assert.equal(progress.get("flaming_streak")?.complete, true);
 assert.equal(progress.get("unstoppable_streak")?.complete, false);
 assert.equal(progress.get("score_hunter")?.complete, true);

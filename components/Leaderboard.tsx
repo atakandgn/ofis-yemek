@@ -21,6 +21,7 @@ import type {
 } from "../types";
 import { API_BASE_URL } from "../constants";
 import { gameScoreService } from "../services/gameScoreService";
+import { GAME_CATALOG, MINI_GAME_IDS } from "./games/gameCatalog";
 
 interface LeaderboardProps {
   onClose?: () => void;
@@ -83,9 +84,11 @@ const PODIUM_DECORATIONS = [
 
 const GAME_FILTERS: Array<{ id: GameFilter; label: string; emoji: string }> = [
   { id: "overall", label: "Genel", emoji: "🏆" },
-  { id: "hunger", label: "Açlık", emoji: "👹" },
-  { id: "memory", label: "Hafıza", emoji: "🧠" },
-  { id: "tower", label: "Kule", emoji: "🥙" },
+  ...MINI_GAME_IDS.map((id) => ({
+    id,
+    label: GAME_CATALOG[id].shortName,
+    emoji: GAME_CATALOG[id].emoji,
+  })),
 ];
 
 const authHeaders = (): Record<string, string> => {
@@ -160,7 +163,9 @@ const Leaderboard: React.FC<LeaderboardProps> = ({
         username: entry.username,
         score: entry.totalScore,
         subtitle: `${entry.activeDays} aktif gün`,
-        detail: `👹 ${entry.bestScores.hunger}  🧠 ${entry.bestScores.memory}  🥙 ${entry.bestScores.tower}`,
+        detail: MINI_GAME_IDS.map(
+          (id) => `${GAME_CATALOG[id].emoji} ${entry.bestScores[id]}`,
+        ).join("  "),
         equippedBadge: entry.equippedBadge,
       }));
     }
@@ -269,16 +274,16 @@ const Leaderboard: React.FC<LeaderboardProps> = ({
           {games && (
             <div className="mb-3 grid grid-cols-4 gap-1.5">
               {[
-                [games.currentUser.todayScore, "Bugün"],
+                [games.currentUser.todayScore, "Bugün · En iyi 3"],
                 [games.currentUser.seasonScore, "Sezon"],
                 [games.currentUser.activeDays, "Aktif gün"],
                 [`${games.currentUser.currentStreak} 🔥`, "Seri"],
               ].map(([value, label]) => <div key={label} className="rounded-xl bg-slate-50 p-2 text-center dark:bg-zinc-800"><p className="text-sm font-black text-indigo-600 dark:text-indigo-300">{value}</p><p className="text-[8px] font-bold uppercase text-slate-400">{label}</p></div>)}
             </div>
           )}
-          <div className="grid grid-cols-4 gap-1 rounded-xl bg-slate-100 p-1 dark:bg-zinc-800">
+          <div className="flex gap-1 overflow-x-auto rounded-xl bg-slate-100 p-1 dark:bg-zinc-800">
             {GAME_FILTERS.map((filter) => (
-              <button key={filter.id} type="button" onClick={() => setGameFilter(filter.id)} className={`rounded-lg px-1 py-2 text-[9px] font-black transition sm:text-[10px] ${gameFilter === filter.id ? "bg-white text-indigo-600 shadow-sm dark:bg-zinc-700 dark:text-indigo-300" : "text-slate-500 dark:text-zinc-400"}`}>
+              <button key={filter.id} type="button" onClick={() => setGameFilter(filter.id)} className={`min-w-[4.5rem] flex-1 whitespace-nowrap rounded-lg px-2 py-2 text-[9px] font-black transition sm:text-[10px] ${gameFilter === filter.id ? "bg-white text-indigo-600 shadow-sm dark:bg-zinc-700 dark:text-indigo-300" : "text-slate-500 dark:text-zinc-400"}`}>
                 <span className="mr-1" aria-hidden="true">{filter.emoji}</span>{filter.label}
               </button>
             ))}
@@ -345,7 +350,7 @@ const Leaderboard: React.FC<LeaderboardProps> = ({
                 {displayEntries.slice(3).map((entry) => (
                   <article key={entry.username} className="flex items-center gap-3 rounded-2xl border border-slate-200/80 bg-white p-3 dark:border-zinc-800 dark:bg-zinc-900">
                     <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-slate-100 text-xs font-black text-slate-500 dark:bg-zinc-800 dark:text-zinc-400">{entry.equippedBadge?.emoji ?? `#${entry.rank}`}</div>
-                    <div className="min-w-0 flex-1"><h4 className="truncate text-sm font-extrabold text-slate-800 dark:text-zinc-100">{entry.username}</h4><p className="mt-0.5 truncate text-[10px] font-medium text-slate-400">{entry.detail}</p></div>
+                    <div className="min-w-0 flex-1"><h4 className="truncate text-sm font-extrabold text-slate-800 dark:text-zinc-100">{entry.username}</h4><p className="mt-0.5 text-[10px] font-medium leading-relaxed text-slate-400">{entry.detail}</p></div>
                     <div className="text-right"><div className="text-base font-black text-indigo-600 dark:text-indigo-400">{entry.score}</div><div className="text-[10px] font-bold text-slate-400">{entry.subtitle}</div></div>
                   </article>
                 ))}

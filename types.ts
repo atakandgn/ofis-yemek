@@ -148,7 +148,13 @@ export interface LeaderboardEntry {
   score: number;
 }
 
-export type MiniGameId = "hunger" | "memory" | "tower";
+export type MiniGameId =
+  | "hunger"
+  | "memory"
+  | "tower"
+  | "courier"
+  | "packing"
+  | "detective";
 export type BossBoostId = "focus" | "doner" | "ayran";
 
 export interface GameLeaderboardEntry {
@@ -234,6 +240,7 @@ export interface GameRewardStatus {
   eligible: boolean;
   spunToday: boolean;
   requiredScore: number;
+  requiredGames: number;
   completedGames: number;
   todayScores: Record<MiniGameId, number>;
   progress: Record<

@@ -23,10 +23,23 @@ assert.throws(() => rewardForTicket(REWARD_TICKET_COUNT));
 assert.equal(buildRewardProgress({ hunger: 90, memory: 90, tower: 90 }).eligible, true);
 assert.equal(buildRewardProgress({ hunger: 100, memory: 89, tower: 100 }).eligible, false);
 assert.equal(buildRewardProgress({ hunger: 100, memory: 100 }).completedGames, 2);
+assert.equal(
+  buildRewardProgress({ hunger: 20, memory: 90, courier: 95, detective: 100 }).eligible,
+  true,
+  "Altı oyundan herhangi üçü hedefe ulaştığında çark açılmalı",
+);
+assert.equal(
+  buildRewardProgress({ hunger: 90, memory: 90, tower: 90, courier: 90 }).completedGames,
+  4,
+);
+assert.equal(buildRewardProgress({}).requiredGames, 3);
 assert.deepEqual(buildRewardProgress({ hunger: 91, memory: 88, tower: 95 }).todayScores, {
   hunger: 91,
   memory: 88,
   tower: 95,
+  courier: 0,
+  packing: 0,
+  detective: 0,
 });
 assert.equal(getRewardState(false, false), "locked");
 assert.equal(getRewardState(true, false), "ready");
