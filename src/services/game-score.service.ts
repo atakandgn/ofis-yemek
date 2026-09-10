@@ -6,7 +6,7 @@ import {
 } from "../repositories/game-score.repo.js";
 import { gameSeasonRepo } from "../repositories/game-season.repo.js";
 import { zonedDateKey } from "../utils/notificationSchedule.js";
-import { formatBadge } from "../utils/gameBadges.js";
+import { formatBadge, getBadgeDefinition } from "../utils/gameBadges.js";
 import { publish } from "../realtime/sseHub.js";
 import { gameSeasonService } from "./game-season.service.js";
 import { gameRewardService } from "./game-reward.service.js";
@@ -173,7 +173,7 @@ export const gameScoreService = {
       validRawScore,
       leagueScore,
     );
-    gameSeasonService.evaluateAchievements(userId, season);
+    const newBadgeCodes = gameSeasonService.evaluateAchievements(userId, season);
     gameRewardService.notifyIfReady(userId);
     const leaderboard = buildLeaderboard(userId, season.season_key);
 
@@ -197,6 +197,7 @@ export const gameScoreService = {
       overallRank: leaderboard.currentUser.overallRank,
       gameRank: leaderboard.currentUser.gameRanks[validGameId],
       topFive: leaderboard.games[validGameId].slice(0, 5),
+      newBadges: newBadgeCodes.map((code) => ({ code, ...getBadgeDefinition(code) })),
       rewardStatus: gameRewardService.getStatus(userId),
     };
   },

@@ -5,10 +5,10 @@ import type {
   GameScoreSubmissionResponse,
   MiniGameId,
   GameSeasonSummary,
-  GameBadge,
   EquippedBadge,
   GameRewardStatus,
   GameRewardSpinResponse,
+  BadgeCollectionResponse,
 } from "../types";
 
 const authHeaders = (): Record<string, string> => {
@@ -60,7 +60,7 @@ export const gameScoreService = {
     return response.json();
   },
 
-  async getBadges(): Promise<{ badges: GameBadge[]; equippedBadge: EquippedBadge | null }> {
+  async getBadges(): Promise<BadgeCollectionResponse> {
     const response = await fetch(`${API_BASE_URL}/games/badges/me`, {
       headers: authHeaders(),
     });

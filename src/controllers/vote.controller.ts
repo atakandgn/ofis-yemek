@@ -2,6 +2,7 @@ import type { Request, Response, NextFunction } from "express";
 import { voteRepo } from "../repositories/vote.repo.js";
 import { restaurantRepo } from "../repositories/restaurant.repo.js";
 import { publish } from "../realtime/sseHub.js";
+import { gameBadgeService } from "../services/game-badge.service.js";
 
 function buildPayload() {
   const votes = voteRepo.getVoteCounts();
@@ -33,6 +34,7 @@ export const voteController = {
         customName?: string;
       };
       const userId = req.user.id;
+      const previousVote = voteRepo.getUserVote(userId);
 
       // If customName is provided, it's an "other" suggestion (no restaurantId needed)
       if (customName !== undefined) {
@@ -41,6 +43,7 @@ export const voteController = {
           return;
         }
         voteRepo.vote(userId, null, customName.trim());
+        voteRepo.recordSuggestion(userId);
       } else {
         if (!restaurantId || typeof restaurantId !== "number") {
           res.status(400).json({ error: "Geçerli bir restoran ID gerekli" });
@@ -53,6 +56,9 @@ export const voteController = {
         }
         voteRepo.vote(userId, restaurantId);
       }
+
+      if (!previousVote) voteRepo.recordParticipation(userId);
+      gameBadgeService.evaluateEngagementAchievements(userId);
 
       const payload = buildPayload();
       publish("votesUpdated", JSON.parse(JSON.stringify(payload)));

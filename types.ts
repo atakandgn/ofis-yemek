@@ -21,6 +21,16 @@ export interface Order {
   equippedBadge: EquippedBadge | null;
 }
 
+export type BadgeCategory =
+  | "daily"
+  | "mastery"
+  | "streak"
+  | "season"
+  | "order"
+  | "community"
+  | "league";
+export type BadgeRarity = "common" | "rare" | "epic" | "legendary";
+
 export interface EquippedBadge {
   id: number;
   code: string;
@@ -29,6 +39,10 @@ export interface EquippedBadge {
   tone: string;
   seasonKey: string;
   seasonLabel: string;
+  description?: string;
+  requirement?: string;
+  category?: BadgeCategory;
+  rarity?: BadgeRarity;
 }
 
 export interface GameBadge extends EquippedBadge {
@@ -36,6 +50,27 @@ export interface GameBadge extends EquippedBadge {
   rank: number | null;
   awardedAt: string;
   isEquipped: boolean;
+}
+
+export interface BadgeCatalogItem {
+  code: string;
+  name: string;
+  emoji: string;
+  tone: string;
+  description: string;
+  requirement: string;
+  category: BadgeCategory;
+  rarity: BadgeRarity;
+  unlocked: boolean;
+  current: number;
+  target: number;
+}
+
+export interface BadgeCollectionResponse {
+  badges: GameBadge[];
+  equippedBadge: EquippedBadge | null;
+  catalog: BadgeCatalogItem[];
+  stats: { unlocked: number; total: number; completionPercent: number };
 }
 
 export interface User {
@@ -176,6 +211,12 @@ export interface GameScoreSubmissionResponse {
   overallRank: number | null;
   gameRank: number | null;
   topFive: GameLeaderboardEntry[];
+  newBadges: Array<{
+    code: string;
+    name: string;
+    emoji: string;
+    rarity: BadgeRarity;
+  }>;
   rewardStatus: GameRewardStatus;
 }
 

@@ -1475,13 +1475,13 @@ const OrderPage: React.FC = () => {
       )}
 
       {/* Float Payment Button */}
-      <FloatPayment
+      {/* <FloatPayment
         orders={state.orders}
         menu={state.menu}
         currentUser={user?.username}
         currentUserId={user?.id}
         onUpdatePayment={handleUpdatePayment}
-      />
+      /> */}
       {/* Live Chat */}
       <LiveChat sseMessages={chatMessages} />
 

@@ -90,6 +90,18 @@ const MiniGameResult: React.FC<MiniGameResultProps> = ({
                 <p>Genel sıra: #{submission.data.overallRank ?? "–"}</p>
               </div>
             </div>
+            {submission.data.newBadges.length > 0 && (
+              <div className="mt-3 rounded-2xl border border-amber-200 bg-gradient-to-r from-amber-50 to-yellow-50 p-3 text-left dark:border-amber-900/60 dark:from-amber-950/30 dark:to-yellow-950/20">
+                <p className="text-[9px] font-black uppercase tracking-[0.16em] text-amber-600 dark:text-amber-300">Yeni rozet kazandın!</p>
+                <div className="mt-2 flex flex-wrap gap-2">
+                  {submission.data.newBadges.map((badge) => (
+                    <span key={badge.code} className="inline-flex items-center gap-1.5 rounded-full bg-white px-3 py-1.5 text-xs font-black text-amber-800 shadow-sm dark:bg-zinc-900 dark:text-amber-200">
+                      <span className="text-base">{badge.emoji}</span> {badge.name}
+                    </span>
+                  ))}
+                </div>
+              </div>
+            )}
             {submission.data.topFive.length > 0 && (
               <div className="mt-3 border-t border-slate-100 pt-3 dark:border-zinc-800">
                 <p className="mb-2 flex items-center gap-1 text-[9px] font-black uppercase tracking-wider text-slate-400">

@@ -68,17 +68,26 @@ export const userRepo = {
   },
 
   delete(id: number): void {
-    db.prepare("DELETE FROM user_badge_equipment WHERE user_id = ?").run(id);
-    db.prepare("DELETE FROM game_badges WHERE user_id = ?").run(id);
-    db.prepare("DELETE FROM game_daily_scores WHERE user_id = ?").run(id);
-    db.prepare("DELETE FROM notification_reads WHERE user_id = ?").run(id);
-    db.prepare("DELETE FROM notifications WHERE target_user_id = ?").run(id);
-    db.prepare(
-      "UPDATE notifications SET created_by_user_id = NULL WHERE created_by_user_id = ?",
-    ).run(id);
-    db.prepare("DELETE FROM favorite_orders WHERE user_id = ?").run(id);
-    db.prepare("DELETE FROM game_scores WHERE user_id = ?").run(id);
-    db.prepare("DELETE FROM users WHERE id = ?").run(id);
+    db.transaction(() => {
+      // These older tables were created without ON DELETE CASCADE. They must be
+      // cleared before the user row or SQLite rejects the deletion.
+      db.prepare("DELETE FROM orders WHERE user_id = ?").run(id);
+      db.prepare("DELETE FROM chat_messages WHERE user_id = ?").run(id);
+      db.prepare("DELETE FROM restaurant_votes WHERE user_id = ?").run(id);
+      db.prepare("DELETE FROM user_engagement_stats WHERE user_id = ?").run(id);
+
+      db.prepare("DELETE FROM user_badge_equipment WHERE user_id = ?").run(id);
+      db.prepare("DELETE FROM game_badges WHERE user_id = ?").run(id);
+      db.prepare("DELETE FROM game_daily_scores WHERE user_id = ?").run(id);
+      db.prepare("DELETE FROM notification_reads WHERE user_id = ?").run(id);
+      db.prepare("DELETE FROM notifications WHERE target_user_id = ?").run(id);
+      db.prepare(
+        "UPDATE notifications SET created_by_user_id = NULL WHERE created_by_user_id = ?",
+      ).run(id);
+      db.prepare("DELETE FROM favorite_orders WHERE user_id = ?").run(id);
+      db.prepare("DELETE FROM game_scores WHERE user_id = ?").run(id);
+      db.prepare("DELETE FROM users WHERE id = ?").run(id);
+    })();
   },
 
   updateUsername(id: number, newUsername: string): void {

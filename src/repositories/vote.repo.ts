@@ -13,6 +13,44 @@ export interface SuggestionGroup {
 }
 
 export const voteRepo = {
+  getEngagementStats(userId: number): {
+    votesCast: number;
+    hasSuggestedRestaurant: number;
+  } {
+    const row = db
+      .prepare(
+        `SELECT votes_cast AS votesCast,
+                has_suggested_restaurant AS hasSuggestedRestaurant
+         FROM user_engagement_stats
+         WHERE user_id = ?`,
+      )
+      .get(userId) as
+      | { votesCast: number; hasSuggestedRestaurant: number }
+      | undefined;
+    return row ?? { votesCast: 0, hasSuggestedRestaurant: 0 };
+  },
+
+  recordParticipation(userId: number): void {
+    db.prepare(
+      `INSERT INTO user_engagement_stats (user_id, votes_cast)
+       VALUES (?, 1)
+       ON CONFLICT(user_id) DO UPDATE SET
+         votes_cast = votes_cast + 1,
+         updated_at = CURRENT_TIMESTAMP`,
+    ).run(userId);
+  },
+
+  recordSuggestion(userId: number): void {
+    db.prepare(
+      `INSERT INTO user_engagement_stats
+         (user_id, votes_cast, has_suggested_restaurant)
+       VALUES (?, 0, 1)
+       ON CONFLICT(user_id) DO UPDATE SET
+         has_suggested_restaurant = 1,
+         updated_at = CURRENT_TIMESTAMP`,
+    ).run(userId);
+  },
+
   getVoteCounts(): VoteCount[] {
     const rows = db
       .prepare(

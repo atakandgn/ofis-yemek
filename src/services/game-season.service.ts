@@ -18,8 +18,18 @@ import {
   calculateStreak,
   getSeasonBounds,
 } from "../utils/gameSeasonRules.js";
+import {
+  achievementProgress,
+  buildBadgeMetrics,
+} from "../utils/gameBadgeRules.js";
 
 const GAME_IDS: GameId[] = ["hunger", "memory", "tower"];
+
+const LEGACY_ACHIEVEMENT_KEYS: Partial<Record<GameBadgeCode, string>> = {
+  triple_menu: "triple-menu",
+  perfect_service: "perfect-service",
+  flaming_streak: "flaming-streak",
+};
 
 export interface SeasonRankingEntry {
   userId: number;
@@ -193,40 +203,20 @@ export const gameSeasonService = {
       .getScores(season.id)
       .filter((row) => row.user_id === userId);
     const today = zonedDateKey(now, APP_TIMEZONE);
-    const todayRows = rows.filter((row) => row.score_date === today);
+    const currentStreak = calculateStreak(rows.map((row) => row.score_date), today);
+    const progress = achievementProgress(buildBadgeMetrics(rows, today, currentStreak));
     const awarded: string[] = [];
-    if (new Set(todayRows.map((row) => row.game_id)).size === GAME_IDS.length) {
-      if (
-        award(
-          userId,
-          season,
-          "triple_menu",
-          "achievement",
-          `season:${season.season_key}:user:${userId}:triple-menu`,
-        )
-      ) awarded.push("triple_menu");
-    }
-    if (todayRows.reduce((sum, row) => sum + row.best_league_score, 0) >= 300) {
-      if (
-        award(
-          userId,
-          season,
-          "perfect_service",
-          "achievement",
-          `season:${season.season_key}:user:${userId}:perfect-service`,
-        )
-      ) awarded.push("perfect_service");
-    }
-    if (calculateStreak(rows.map((row) => row.score_date), today) >= 7) {
-      if (
-        award(
-          userId,
-          season,
-          "flaming_streak",
-          "achievement",
-          `season:${season.season_key}:user:${userId}:flaming-streak`,
-        )
-      ) awarded.push("flaming_streak");
+    for (const achievement of progress) {
+      if (!achievement.complete) continue;
+      if (award(
+        userId,
+        season,
+        achievement.code,
+        "achievement",
+        `season:${season.season_key}:user:${userId}:${LEGACY_ACHIEVEMENT_KEYS[achievement.code] ?? achievement.code}`,
+      )) {
+        awarded.push(achievement.code);
+      }
     }
     return awarded;
   },

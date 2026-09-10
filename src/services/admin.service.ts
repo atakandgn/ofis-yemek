@@ -1,5 +1,4 @@
 import { userRepo } from "../repositories/user.repo.js";
-import { orderRepo } from "../repositories/order.repo.js";
 import { historyRepo } from "../repositories/history.repo.js";
 import { hashPassword } from "../utils/password.js";
 import { notificationService } from "./notification.service.js";
@@ -47,7 +46,6 @@ export const adminService = {
     if (user.role === "admin")
       throw { status: 400, message: "Admin kullanıcı silinemez" };
     userRepo.delete(userId);
-    orderRepo.deleteByUserId(userId);
   },
 
   updateUser(

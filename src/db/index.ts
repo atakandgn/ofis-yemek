@@ -127,7 +127,7 @@ function createTables(): void {
       coupon_id INTEGER DEFAULT NULL,
       created_at TEXT DEFAULT CURRENT_TIMESTAMP,
       updated_at TEXT DEFAULT CURRENT_TIMESTAMP,
-      FOREIGN KEY (user_id) REFERENCES users(id)
+      FOREIGN KEY (user_id) REFERENCES users(id) ON DELETE CASCADE
     );
 
     CREATE TABLE IF NOT EXISTS order_history (
@@ -265,6 +265,15 @@ function createTables(): void {
       FOREIGN KEY (badge_id) REFERENCES game_badges(id) ON DELETE CASCADE
     );
 
+    CREATE TABLE IF NOT EXISTS user_engagement_stats (
+      user_id INTEGER PRIMARY KEY,
+      votes_cast INTEGER NOT NULL DEFAULT 0 CHECK (votes_cast >= 0),
+      has_suggested_restaurant INTEGER NOT NULL DEFAULT 0
+        CHECK (has_suggested_restaurant IN (0, 1)),
+      updated_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,
+      FOREIGN KEY (user_id) REFERENCES users(id) ON DELETE CASCADE
+    );
+
     CREATE TABLE IF NOT EXISTS settings (
       id INTEGER PRIMARY KEY CHECK (id = 1),
       order_start_time TEXT DEFAULT '09:00',
@@ -281,7 +290,7 @@ function createTables(): void {
       message TEXT NOT NULL,
       created_at TEXT DEFAULT CURRENT_TIMESTAMP,
       is_edited INTEGER DEFAULT 0,
-      FOREIGN KEY (user_id) REFERENCES users(id)
+      FOREIGN KEY (user_id) REFERENCES users(id) ON DELETE CASCADE
     );
 
     CREATE TABLE IF NOT EXISTS restaurants (
@@ -774,7 +783,7 @@ function runMigrations(): void {
         restaurant_id INTEGER DEFAULT NULL,
         custom_name TEXT DEFAULT NULL,
         created_at TEXT DEFAULT CURRENT_TIMESTAMP,
-        FOREIGN KEY (user_id) REFERENCES users(id),
+        FOREIGN KEY (user_id) REFERENCES users(id) ON DELETE CASCADE,
         FOREIGN KEY (restaurant_id) REFERENCES restaurants(id)
       )
     `);
@@ -791,6 +800,29 @@ function runMigrations(): void {
     /* already exists */
   }
 
+  // Lifetime community badge progress. An existing active vote counts as the
+  // user's first participation when this feature is introduced.
+  try {
+    db.exec(`
+      CREATE TABLE IF NOT EXISTS user_engagement_stats (
+        user_id INTEGER PRIMARY KEY,
+        votes_cast INTEGER NOT NULL DEFAULT 0 CHECK (votes_cast >= 0),
+        has_suggested_restaurant INTEGER NOT NULL DEFAULT 0
+          CHECK (has_suggested_restaurant IN (0, 1)),
+        updated_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,
+        FOREIGN KEY (user_id) REFERENCES users(id) ON DELETE CASCADE
+      );
+      INSERT OR IGNORE INTO user_engagement_stats
+        (user_id, votes_cast, has_suggested_restaurant)
+      SELECT user_id,
+             1,
+             CASE WHEN custom_name IS NOT NULL THEN 1 ELSE 0 END
+      FROM restaurant_votes;
+    `);
+  } catch (error) {
+    console.error("Topluluk rozeti ilerlemesi oluşturulurken hata:", error);
+  }
+
   // restaurant_votes.restaurant_id NOT NULL kısıtlamasını kaldır (NULL = "Diğer" oyu)
   try {
     const cols = db.prepare("PRAGMA table_info(restaurant_votes)").all() as Array<{ name: string; notnull: number }>;
@@ -803,7 +835,7 @@ function runMigrations(): void {
           restaurant_id INTEGER DEFAULT NULL,
           custom_name TEXT DEFAULT NULL,
           created_at TEXT DEFAULT CURRENT_TIMESTAMP,
-          FOREIGN KEY (user_id) REFERENCES users(id),
+          FOREIGN KEY (user_id) REFERENCES users(id) ON DELETE CASCADE,
           FOREIGN KEY (restaurant_id) REFERENCES restaurants(id)
         );
         INSERT INTO restaurant_votes_new (id, user_id, restaurant_id, custom_name, created_at)

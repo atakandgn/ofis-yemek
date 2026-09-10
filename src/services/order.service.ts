@@ -14,6 +14,7 @@ import { notificationService } from "./notification.service.js";
 import { notificationSettingsService } from "./notification-settings.service.js";
 import { restaurantRepo } from "../repositories/restaurant.repo.js";
 import { syncOrderLeaguePodiumBadges } from "./order-league-badge.service.js";
+import { gameBadgeService } from "./game-badge.service.js";
 import { db } from "../db/index.js";
 import { gameRewardRepo } from "../repositories/game-reward.repo.js";
 import { APP_TIMEZONE } from "../config/env.js";
@@ -150,6 +151,7 @@ export const orderService = {
       userRepo.updateScore(userId, newScore);
     })();
     syncOrderLeaguePodiumBadges();
+    gameBadgeService.evaluateEngagementAchievements(userId);
 
     const orders = orderRepo.getAll();
     publish("orderSaved", { orders, savedBy: username });
@@ -234,6 +236,7 @@ export const orderService = {
       note?.trim().slice(0, 200) || null,
       favoriteFingerprint(validChoices),
     );
+    gameBadgeService.evaluateEngagementAchievements(userId);
     return favoriteOrderRepo.getByUserId(userId);
   },
 
@@ -263,6 +266,7 @@ export const orderService = {
     }
     const wasPaid = existingOrder.is_paid === 1;
     orderRepo.updatePaymentStatus(targetUserId, isPaid ? 1 : 0);
+    if (isPaid) gameBadgeService.evaluateEngagementAchievements(targetUserId);
     const orders = orderRepo.getAll();
     publish("paymentStatusUpdated", { orders, updatedUserId: targetUserId, isPaid });
 

@@ -40,6 +40,14 @@ import { validatePersonName } from "../src/utils/personName";
 
 const API_URL = API_BASE_URL;
 
+function isOptionalIdentityValid(name: string, surname: string): boolean {
+  if (!name.trim() && !surname.trim()) return true;
+  return (
+    validatePersonName(name, "Ad").valid &&
+    validatePersonName(surname, "Soyad").valid
+  );
+}
+
 interface PendingUser {
   id: number;
   username: string;
@@ -399,11 +407,25 @@ const AdminPage: React.FC = () => {
       toast.error("Kullanıcı adı en az 2 karakter olmalıdır");
       return;
     }
-    const validName = validatePersonName(editingUser.name, "Ad");
-    const validSurname = validatePersonName(editingUser.surname, "Soyad");
-    if (validName.valid === false || validSurname.valid === false) {
+    const hasIdentityInput = Boolean(
+      editingUser.name.trim() || editingUser.surname.trim(),
+    );
+    const validName = hasIdentityInput
+      ? validatePersonName(editingUser.name, "Ad")
+      : null;
+    const validSurname = hasIdentityInput
+      ? validatePersonName(editingUser.surname, "Soyad")
+      : null;
+    if (
+      (validName && validName.valid === false) ||
+      (validSurname && validSurname.valid === false)
+    ) {
       toast.error(
-        validName.valid === false ? validName.error : validSurname.valid === false ? validSurname.error : "Ad-soyad geçersiz",
+        validName?.valid === false
+          ? validName.error
+          : validSurname?.valid === false
+            ? validSurname.error
+            : "Ad-soyad geçersiz",
       );
       return;
     }
@@ -418,10 +440,11 @@ const AdminPage: React.FC = () => {
         headers: authHeaders,
         body: JSON.stringify({
           username: normalizedUsername,
-          name: validName.value,
-          surname: validSurname.value,
           approved: editingUser.approved,
           role: editingUser.role,
+          ...(validName?.valid && validSurname?.valid
+            ? { name: validName.value, surname: validSurname.value }
+            : {}),
         }),
       });
       if (!res.ok) {
@@ -2303,7 +2326,7 @@ const AdminPage: React.FC = () => {
                       className="w-full rounded-2xl border border-slate-200 bg-slate-50 px-4 py-3.5 text-sm font-bold text-slate-900 outline-none transition placeholder:text-slate-400 hover:border-slate-300 focus:border-indigo-400 focus:bg-white focus:ring-4 focus:ring-indigo-500/10 dark:border-zinc-700 dark:bg-zinc-800 dark:text-white dark:focus:border-indigo-500 dark:focus:bg-zinc-900"
                     />
                   </div>
-                  <p className="-mt-2 text-[10px] font-medium text-slate-400 sm:col-span-2">Yalnızca harf ve kelimeler arasında tek boşluk kullanılabilir.</p>
+                  <p className="-mt-2 text-[10px] font-medium text-slate-400 sm:col-span-2">Ad ve soyad birlikte girilmelidir. İkisi de boşsa rol, durum ve şifre yine güncellenebilir.</p>
                 </div>
 
                 <fieldset>
@@ -2400,7 +2423,7 @@ const AdminPage: React.FC = () => {
                 <button
                   type="button"
                   onClick={() => void updateUser()}
-                  disabled={userUpdateSaving || editingUser.username.trim().length < 2 || !editingUser.name.trim() || !editingUser.surname.trim() || Boolean(editingUser.newPassword && editingUser.newPassword.trim().length < 4)}
+                  disabled={userUpdateSaving || editingUser.username.trim().length < 2 || !isOptionalIdentityValid(editingUser.name, editingUser.surname) || Boolean(editingUser.newPassword && editingUser.newPassword.trim().length < 4)}
                   className="flex flex-[1.5] items-center justify-center gap-2 rounded-xl bg-indigo-600 px-4 py-3 text-sm font-black text-white shadow-lg shadow-indigo-600/20 transition hover:bg-indigo-700 hover:shadow-indigo-600/30 focus:outline-none focus-visible:ring-2 focus-visible:ring-indigo-500 focus-visible:ring-offset-2 disabled:cursor-not-allowed disabled:opacity-50 dark:focus-visible:ring-offset-zinc-900"
                 >
                   <Save className={`h-4 w-4 ${userUpdateSaving ? "animate-pulse" : ""}`} />

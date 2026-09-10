@@ -10,7 +10,7 @@
     "client": "vite",
     "build": "vite build",
     "test:notifications": "node --import tsx src/services/notification-scheduler.test.ts",
-    "test:seasons": "node --import tsx src/services/game-season.test.ts",
+    "test:seasons": "node --import tsx src/services/game-season.test.ts && node --import tsx src/utils/gameBadgeRules.test.ts",
     "test:rewards": "node --import tsx src/utils/gameRewardRules.test.ts && node --import tsx components/games/useRewardWheelAudio.test.ts",
     "test:admin": "node --import tsx src/services/admin-dashboard.test.ts",
     "test:profile": "node --import tsx src/utils/personName.test.ts && node --import tsx src/services/auth-identity.test.ts",

@@ -3,6 +3,8 @@ import type { Server } from "node:http";
 import app from "../app.js";
 import { db, initializeDatabase } from "../db/index.js";
 import { hashPassword } from "../utils/password.js";
+import { voteRepo } from "../repositories/vote.repo.js";
+import { gameBadgeService } from "./game-badge.service.js";
 
 initializeDatabase();
 
@@ -141,7 +143,50 @@ try {
   assert.equal(updatedMe.name, "Ayşe");
   assert.equal(updatedMe.surname, "Öztürk");
 
-  console.log("✅ Profil kimliği auth API testleri başarılı");
+  const targetUserId = Number(createdUser.lastInsertRowid);
+  db.prepare(
+    "INSERT INTO orders (user_id, username, choices) VALUES (?, ?, '[]')",
+  ).run(targetUserId, username);
+  db.prepare(
+    "INSERT INTO chat_messages (user_id, username, message) VALUES (?, ?, 'test')",
+  ).run(targetUserId, username);
+  db.prepare(
+    "INSERT INTO restaurant_votes (user_id, restaurant_id, custom_name) VALUES (?, NULL, 'Test')",
+  ).run(targetUserId);
+  db.prepare("UPDATE users SET total_orders = 1 WHERE id = ?").run(targetUserId);
+  voteRepo.recordParticipation(targetUserId);
+  voteRepo.recordSuggestion(targetUserId);
+  const engagementBadges = gameBadgeService.evaluateEngagementAchievements(
+    targetUserId,
+  );
+  assert.ok(engagementBadges.includes("first_order"));
+  assert.ok(engagementBadges.includes("first_vote"));
+  assert.ok(engagementBadges.includes("suggestion_pioneer"));
+
+  const deleteResponse = await fetch(`${api}/admin/user/${targetUserId}`, {
+    method: "DELETE",
+    headers: { Authorization: `Bearer ${adminLogin.token}` },
+  });
+  assert.equal(deleteResponse.status, 200);
+  assert.equal(
+    db.prepare("SELECT id FROM users WHERE id = ?").get(targetUserId),
+    undefined,
+  );
+  for (const table of [
+    "orders",
+    "chat_messages",
+    "restaurant_votes",
+    "user_engagement_stats",
+  ]) {
+    const row = db
+      .prepare(`SELECT COUNT(*) AS count FROM ${table} WHERE user_id = ?`)
+      .get(targetUserId) as { count: number };
+    assert.equal(row.count, 0, `${table} kullanıcıyla birlikte temizlenmeli`);
+  }
+
+  console.log(
+    "✅ Profil kimliği ve bağlı kayıtlarla kullanıcı silme testleri başarılı",
+  );
 } finally {
   if (server?.listening) {
     await new Promise<void>((resolve, reject) =>
