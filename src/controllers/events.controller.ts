@@ -1,6 +1,10 @@
 import type { Request, Response } from "express";
 import { verifyToken } from "../utils/jwt.js";
-import { addClient, removeClient } from "../realtime/sseHub.js";
+import {
+  addClient,
+  createClientId,
+  removeClient,
+} from "../realtime/sseHub.js";
 import { orderRepo } from "../repositories/order.repo.js";
 import { menuRepo } from "../repositories/menu.repo.js";
 import { settingsRepo } from "../repositories/settings.repo.js";
@@ -43,8 +47,9 @@ export const eventsController = {
     res.setHeader("Cache-Control", "no-cache");
     res.setHeader("Connection", "keep-alive");
     res.setHeader("Access-Control-Allow-Origin", "*");
+    res.flushHeaders();
 
-    const clientId = Date.now();
+    const clientId = createClientId();
     addClient({
       id: clientId,
       res,
@@ -58,7 +63,7 @@ export const eventsController = {
       `data: ${JSON.stringify({
         type: "init",
         orders: orderRepo.getAll(),
-        menu: menuRepo.getAll(true),
+        menu: menuRepo.getByActiveRestaurant(),
         settings: {
           orderStartTime: settings.order_start_time,
           orderEndTime: settings.order_end_time,
@@ -71,7 +76,13 @@ export const eventsController = {
       })}\n\n`,
     );
 
+    // Proxy veya tarayıcı boşta kalan bağlantıyı kapatmasın.
+    const heartbeat = setInterval(() => {
+      res.write(": keep-alive\n\n");
+    }, 25000);
+
     req.on("close", () => {
+      clearInterval(heartbeat);
       removeClient(clientId, currentUser.username);
     });
   },

@@ -1,4 +1,5 @@
 import type { BossBoostId } from "../../types";
+import { DETECTIVE_RECIPES } from "./detectiveRecipeClues";
 
 export interface DetectiveFood {
   id: string;
@@ -8,6 +9,8 @@ export interface DetectiveFood {
 
 export interface DetectiveClue extends DetectiveFood {
   clue: string;
+  answerId?: string;
+  kind?: "ingredients" | "recipe";
 }
 
 export interface DetectiveQuestion {
@@ -15,6 +18,7 @@ export interface DetectiveQuestion {
   clue: string;
   answerId: string;
   options: DetectiveFood[];
+  kind: "clue" | "ingredients" | "recipe";
 }
 
 export const DETECTIVE_QUESTION_COUNT = 10;
@@ -70,6 +74,10 @@ export const DETECTIVE_CLUES: readonly DetectiveClue[] = [
   { id: "hotdog", name: "Hot Dog", emoji: "🌭", clue: "Uzun sandviç ekmeğinin içine sosis konur, hardal ve ketçapla tamamlanır." },
   { id: "pancake", name: "Pancake", emoji: "🥞", clue: "Tavada pişen küçük yuvarlak hamurlar üst üste dizilip şurupla servis edilir." },
   { id: "tiramisu", name: "Tiramisu", emoji: "🍰", clue: "Kahveyle ıslatılmış kedi dili, mascarpone kreması ve kakaoyla katmanlanır." },
+  ...DETECTIVE_RECIPES.flatMap(([id, name, emoji, ingredients, recipe]): DetectiveClue[] => [
+    { id: `${id}:ingredients`, answerId: id, name, emoji, kind: "ingredients", clue: `${ingredients} = ?` },
+    { id: `${id}:recipe`, answerId: id, name, emoji, kind: "recipe", clue: recipe },
+  ]),
 ];
 
 export const DETECTIVE_POOL_SIZE = DETECTIVE_CLUES.length;
@@ -85,20 +93,43 @@ function shuffle<T>(items: readonly T[], random: () => number): T[] {
 
 export function buildDetectiveQuestions(
   random: () => number = Math.random,
+  seenQuestionIds: readonly string[] = [],
 ): DetectiveQuestion[] {
-  return shuffle(DETECTIVE_CLUES, random)
-    .slice(0, DETECTIVE_QUESTION_COUNT)
+  const seen = new Map(seenQuestionIds.map((id, index) => [id, index]));
+  // Görülmemiş sorular önce; havuz bitince en uzun süredir görülmeyenler.
+  const candidates = shuffle(DETECTIVE_CLUES, random).sort(
+    (a, b) => (seen.get(a.id) ?? -1) - (seen.get(b.id) ?? -1),
+  );
+  const foods = Array.from(new Map(DETECTIVE_CLUES.map((entry) => {
+    const id = entry.answerId ?? entry.id;
+    return [id, { id, name: entry.name, emoji: entry.emoji }] as const;
+  })).values());
+  const selected: DetectiveClue[] = [];
+  const usedAnswers = new Set<string>();
+  const kinds = shuffle(["clue", "ingredients", "recipe"] as const, random);
+  for (let index = 0; index < DETECTIVE_QUESTION_COUNT; index += 1) {
+    const available = candidates.filter((entry) => !usedAnswers.has(entry.answerId ?? entry.id));
+    const unseen = available.filter((entry) => !seen.has(entry.id));
+    const pool = unseen.length ? unseen : available;
+    const next = pool.find((entry) => (entry.kind ?? "clue") === kinds[index % kinds.length]) ?? pool[0];
+    if (!next) break;
+    selected.push(next);
+    usedAnswers.add(next.answerId ?? next.id);
+  }
+  return selected
     .map((answer) => {
+      const answerId = answer.answerId ?? answer.id;
       const distractors = shuffle(
-        DETECTIVE_CLUES.filter((candidate) => candidate.id !== answer.id),
+        foods.filter((candidate) => candidate.id !== answerId),
         random,
       ).slice(0, 2);
       return {
         id: answer.id,
         clue: answer.clue,
-        answerId: answer.id,
+        answerId,
+        kind: answer.kind ?? "clue",
         options: shuffle(
-          [answer, ...distractors].map(({ id, name, emoji }) => ({
+          [{ ...answer, id: answerId }, ...distractors].map(({ id, name, emoji }) => ({
             id,
             name,
             emoji,
@@ -111,8 +142,8 @@ export function buildDetectiveQuestions(
 
 export function getDetectiveConfig(boostId: BossBoostId) {
   return {
-    durationMs: boostId === "ayran" ? 23_000 : 20_000,
-    questionDurationMs: boostId === "focus" ? 2_500 : 2_000,
+    durationMs: boostId === "ayran" ? 28_000 : 25_000,
+    questionDurationMs: boostId === "focus" ? 3_000 : 2_500,
     correctPoints: boostId === "focus" ? 12 : 10,
     maxScore: boostId === "focus" ? 120 : 100,
   };

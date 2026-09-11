@@ -304,12 +304,13 @@ export function useGameFeedback(
     return () => {
       if (impactTimeoutRef.current !== null) {
         window.clearTimeout(impactTimeoutRef.current);
+        impactTimeoutRef.current = null;
       }
-      if (audioContextRef.current?.state !== "closed") {
-        const context = audioContextRef.current;
-        audioContextRef.current = null;
-        stopMusic();
-        stopOscillators(effectOscillatorsRef.current);
+      const context = audioContextRef.current;
+      audioContextRef.current = null;
+      stopMusic();
+      stopOscillators(effectOscillatorsRef.current);
+      if (context && context.state !== "closed") {
         void context.close().catch(() => undefined);
       }
     };

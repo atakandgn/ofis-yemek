@@ -20,6 +20,49 @@ import { gameRewardRepo } from "../repositories/game-reward.repo.js";
 import { APP_TIMEZONE } from "../config/env.js";
 import { zonedDateKey } from "../utils/notificationSchedule.js";
 
+function normalizeActiveOrderChoices(
+  choices: OrderItem[],
+  menu: Array<{ name: string; price: number }>,
+): OrderItem[] {
+  if (!Array.isArray(choices)) return [];
+
+  const menuByName = new Map(menu.map((item) => [item.name, item]));
+  const grouped = new Map<string, OrderItem>();
+
+  for (const choice of choices) {
+    const requestedName =
+      typeof choice?.item === "string" ? choice.item.trim() : "";
+    const quantity = Number(choice?.quantity);
+    const menuItem = menuByName.get(requestedName);
+
+    if (
+      !menuItem ||
+      !Number.isInteger(quantity) ||
+      quantity <= 0 ||
+      quantity > 99
+    ) {
+      continue;
+    }
+
+    const current = grouped.get(menuItem.name);
+    const nextQuantity = (current?.quantity ?? 0) + quantity;
+    if (nextQuantity > 99) {
+      throw {
+        status: 400,
+        message: `${menuItem.name} adedi en fazla 99 olabilir`,
+      };
+    }
+
+    grouped.set(menuItem.name, {
+      item: menuItem.name,
+      quantity: nextQuantity,
+      price: menuItem.price,
+    });
+  }
+
+  return Array.from(grouped.values());
+}
+
 function favoriteFingerprint(choices: OrderItem[]): string {
   const grouped = new Map<string, number>();
 
@@ -79,18 +122,14 @@ export const orderService = {
       throw { status: 400, message: "En az bir ürün seçmelisiniz" };
     }
 
-    const allMenu = menuRepo.getAll(false);
+    const allMenu = menuRepo.getByActiveRestaurant();
     const now = new Date().toISOString();
 
-    let subtotalPrice = 0;
-    const validChoices = choices
-      .filter((c) => c.item && c.quantity > 0)
-      .map((c) => {
-        const menuItem = allMenu.find((m) => m.name === c.item);
-        const price = menuItem ? menuItem.price : 0;
-        subtotalPrice += price * c.quantity;
-        return { ...c, price };
-      });
+    const validChoices = normalizeActiveOrderChoices(choices, allMenu);
+    const subtotalPrice = validChoices.reduce(
+      (total, choice) => total + (choice.price ?? 0) * choice.quantity,
+      0,
+    );
 
     if (validChoices.length === 0) {
       throw { status: 400, message: "Geçerli bir ürün seçmelisiniz" };

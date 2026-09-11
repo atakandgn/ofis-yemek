@@ -1,7 +1,6 @@
 import React, { useMemo, useState } from "react";
 import { MessageSquareText, X } from "lucide-react";
 import { Order, MenuItem } from "../types";
-import { MENU_OPTIONS } from "../constants";
 
 interface SummaryProps {
   orders: Order[];
@@ -11,19 +10,23 @@ interface SummaryProps {
 const Summary: React.FC<SummaryProps> = ({ orders, menu = [] }) => {
   const [showNotes, setShowNotes] = useState(false);
 
-  // Menü öğelerini al
+  // Özet yalnızca sipariş edilen ürünleri, her ürün için tek satırda gösterir.
   const menuItems = useMemo(() => {
-    if (menu && menu.length > 0) {
-      return menu;
+    const items = new Map<string, MenuItem>();
+    for (const order of orders) {
+      for (const choice of order.choices) {
+        if (choice.quantity <= 0 || items.has(choice.item)) continue;
+        const currentItem = menu.find((item) => item.name === choice.item);
+        items.set(choice.item, currentItem ?? {
+          id: items.size,
+          name: choice.item,
+          price: choice.price ?? 0,
+          active: true,
+        });
+      }
     }
-
-    return MENU_OPTIONS.map((name, index) => ({
-      id: index,
-      name,
-      price: 0,
-      active: true,
-    }));
-  }, [menu]);
+    return Array.from(items.values());
+  }, [menu, orders]);
 
   const allMenuNames = menuItems.map((m) => m.name);
 

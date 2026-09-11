@@ -8,6 +8,11 @@ interface SseClient {
 }
 
 let clients: SseClient[] = [];
+let nextClientId = 1;
+
+export function createClientId(): number {
+  return nextClientId++;
+}
 
 export function addClient(client: SseClient): void {
   clients.push(client);

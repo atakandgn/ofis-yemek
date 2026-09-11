@@ -138,9 +138,9 @@ export const GAME_CATALOG: Record<MiniGameId, GameCatalogEntry> = {
     shortName: "Dedektif",
     emoji: "🕵️",
     type: "Bilgi",
-    duration: "20–23 sn",
+    duration: "25–28 sn",
     difficulty: "Orta",
-    description: "50 soruluk rastgele havuzdan gelen yemek ipuçlarını çöz.",
+    description: "170 soruluk havuzdan malzeme denklemlerini, tarifleri ve yemek ipuçlarını çöz.",
     instructions: "Her tur havuzdan seçilen on farklı ipucunu oku; doğru yemeğe dokun veya 1, 2, 3 tuşlarından birini kullan.",
     accent: "from-fuchsia-500 to-violet-500",
     glow: "hover:border-fuchsia-300 hover:shadow-fuchsia-200/50 dark:hover:border-fuchsia-700",
@@ -179,8 +179,8 @@ export const BOOST_EFFECTS: Record<
     ayran: "Paketleme süresini 20 saniyeden 23 saniyeye çıkarır.",
   },
   detective: {
-    focus: "Her ipucunun süresini 2 saniyeden 2,5 saniyeye çıkarır; doğru cevap 10 yerine 12 puan kazandırır.",
+    focus: "Her ipucunun süresini 2,5 saniyeden 3 saniyeye çıkarır; doğru cevap 10 yerine 12 puan kazandırır.",
     doner: "İlk yanlış veya süresi geçen cevabın 5 puanlık cezasını engeller.",
-    ayran: "Toplam soru çözme süresini 20 saniyeden 23 saniyeye çıkarır.",
+    ayran: "Toplam soru çözme süresini 25 saniyeden 28 saniyeye çıkarır.",
   },
 };

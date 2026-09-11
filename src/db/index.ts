@@ -903,6 +903,56 @@ function runMigrations(): void {
     /* already exists */
   }
 
+  // Her kullanıcının yalnızca bir aktif siparişi olabilir. Eski sürümlerde bu
+  // garanti olmadığı için oluşmuş tekrarları en güncel kaydı koruyarak temizle.
+  try {
+    const ensureSingleActiveOrder = db.transaction(() => {
+      const duplicateUsers = db
+        .prepare(
+          `SELECT user_id
+           FROM orders
+           GROUP BY user_id
+           HAVING COUNT(*) > 1`,
+        )
+        .all() as Array<{ user_id: number }>;
+
+      const duplicateRows = db.prepare(
+        `SELECT id, coupon_id
+         FROM orders
+         WHERE user_id = ?
+         ORDER BY datetime(updated_at) DESC, id DESC`,
+      );
+      const reconcileAppliedCoupon = db.prepare(
+        `UPDATE game_coupons
+         SET applied_order_id = CASE WHEN id = ? THEN ? ELSE NULL END
+         WHERE applied_order_id = ?`,
+      );
+      const deleteOrder = db.prepare("DELETE FROM orders WHERE id = ?");
+
+      for (const { user_id } of duplicateUsers) {
+        const rows = duplicateRows.all(user_id) as Array<{
+          id: number;
+          coupon_id: number | null;
+        }>;
+        const keepId = rows[0]?.id;
+        if (!keepId) continue;
+
+        for (const duplicate of rows.slice(1)) {
+          reconcileAppliedCoupon.run(rows[0].coupon_id, keepId, duplicate.id);
+          deleteOrder.run(duplicate.id);
+        }
+      }
+
+      db.exec(
+        "CREATE UNIQUE INDEX IF NOT EXISTS idx_orders_single_active_user ON orders (user_id)",
+      );
+    });
+
+    ensureSingleActiveOrder();
+  } catch (error) {
+    console.error("Aktif sipariş tekilleştirme migrasyonu başarısız:", error);
+  }
+
   // menu.restaurant_id – create default restaurant first, then assign
   try {
     const menuCols = db.prepare("PRAGMA table_info(menu)").all() as Array<{
