@@ -1,4 +1,5 @@
 import React, { useCallback, useEffect, useMemo, useState } from "react";
+import type { LucideIcon } from "lucide-react";
 import {
   Award,
   Crown,
@@ -191,7 +192,7 @@ const Leaderboard: React.FC<LeaderboardProps> = ({
         ? "mx-auto max-w-[360px] grid-cols-2"
         : "grid-cols-3";
   const orderHeaderStats: Array<{
-    Icon: React.ElementType;
+    Icon: LucideIcon;
     value: React.ReactNode;
     label: string;
   }> = [

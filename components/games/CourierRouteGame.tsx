@@ -1,346 +1,211 @@
-import React, { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import React, { Component, Suspense, lazy, useCallback, useEffect, useRef, useState } from "react";
 import confetti from "canvas-confetti";
-import { Clock3, Navigation, ShieldCheck, SkipForward, Trophy } from "lucide-react";
-import GameImpactOverlay from "./GameImpactOverlay";
+import { ArrowLeft, ArrowRight, Pause, Play, Snowflake } from "lucide-react";
 import GameSoundButton from "./GameSoundButton";
 import MiniGameResult from "./MiniGameResult";
 import type { MiniGameProps } from "./gameTypes";
 import { useGameFeedback } from "./useGameFeedback";
 import { useGameScoreSubmission } from "./useGameScoreSubmission";
+import { createCourierRun, courierObstaclePose, courierSpeedAt, freezeCourierTraffic, moveCourier, ROUTE_LENGTH, ROUTE_SECONDS, type CourierRun } from "./courierRules";
 
-interface RouteWave {
-  id: number;
-  orderLane: number;
-  hazardLane: number;
-  orderEmoji: string;
-  hazardEmoji: string;
+const CourierScene = lazy(() => import("./CourierScene"));
+class SceneBoundary extends Component<{ children: React.ReactNode; onError: () => void }, { failed: boolean }> {
+  state = { failed: false };
+  static getDerivedStateFromError() { return { failed: true }; }
+  componentDidCatch() { this.props.onError(); }
+  render() { return this.state.failed ? null : this.props.children; }
 }
-
-const LANES = [0, 1, 2] as const;
-const ORDER_EMOJIS = ["🥙", "🍕", "🍔", "🌯", "🍱"];
-const HAZARD_EMOJIS = ["🚧", "🚕", "🕳️", "📧"];
-const TARGET_DELIVERIES = 10;
-
-const randomItem = <T,>(items: readonly T[]): T =>
-  items[Math.floor(Math.random() * items.length)];
-
-function createWave(id: number): RouteWave {
-  const orderLane = Math.floor(Math.random() * LANES.length);
-  const otherLanes = LANES.filter((lane) => lane !== orderLane);
+function snapshot(run: CourierRun) {
+  const upcoming = run.obstacles.find((obstacle) => {
+    const ahead = courierObstaclePose(obstacle, run.routeTime).distance - run.distance;
+    return !obstacle.resolved && ["pedestrian", "oncoming"].includes(obstacle.kind) && ahead > 0 && ahead < 85;
+  });
   return {
-    id,
-    orderLane,
-    hazardLane: randomItem(otherLanes),
-    orderEmoji: randomItem(ORDER_EMOJIS),
-    hazardEmoji: randomItem(HAZARD_EMOJIS),
+    phase: run.phase, paused: run.paused, countdown: Math.max(1, 4 - Math.floor(run.phaseTime)),
+    score: run.score, distance: run.distance, shield: run.shield,
+    freezeAvailable: run.freezeAvailable, frozen: run.freezeRemaining > 0,
+    remaining: Math.ceil((ROUTE_SECONDS - run.routeTime) / (run.boostId === "focus" ? 0.8 : 1)),
+    delivered: run.phaseTime >= 2.4,
+    speed: run.phase === "playing" && !run.paused && run.freezeRemaining <= 0 ? Math.round(courierSpeedAt(run.routeTime) * 3.6 * (run.boostId === "focus" ? 0.8 : 1)) : 0,
+    stage: run.routeTime < 18 ? "ŞEHİR İÇİ" : run.routeTime < 38 ? "YOĞUN TRAFİK" : "YOĞUN SAAT",
+    agility: Math.ceil(run.agilityRemaining), streak: run.streak, collected: run.collected,
+    warning: upcoming?.kind === "pedestrian" ? "🚶 Yaya geçidi — dikkat!" : upcoming?.kind === "oncoming" ? "🚘 Karşıdan araç geliyor!" : null,
   };
 }
 
-const CourierRouteGame: React.FC<MiniGameProps> = ({
-  boostId,
-  soundEnabled,
-  onToggleSound,
-  onChooseGame,
-  onGoToOrder,
-}) => {
-  const durationMs = boostId === "ayran" ? 21_000 : 18_000;
-  const waveDurationMs = boostId === "focus" ? 1_750 : 1_400;
-  const deliveryPoints = boostId === "focus" ? 12 : 10;
-
-  const [runId, setRunId] = useState(0);
-  const [phase, setPhase] = useState<"playing" | "result">("playing");
-  const [score, setScore] = useState(0);
-  const [deliveries, setDeliveries] = useState(0);
-  const [courierLane, setCourierLane] = useState(1);
-  const [wave, setWave] = useState<RouteWave>(() => createWave(1));
-  const [remainingMs, setRemainingMs] = useState(durationMs);
-  const [shieldAvailable, setShieldAvailable] = useState(boostId === "doner");
-  const [won, setWon] = useState(false);
-  const [feedback, setFeedback] = useState("Sipariş şeridine geç, engellerden kaç!");
-
+function CourierRunGame({ onRetry, ...props }: MiniGameProps & { onRetry: () => void }) {
+  const { boostId, soundEnabled, onToggleSound, onChooseGame, onGoToOrder } = props;
+  const [run] = useState(() => createCourierRun(boostId));
+  const [view, setView] = useState(() => snapshot(run));
+  const [supported, setSupported] = useState<boolean | null>(null);
+  const [failed, setFailed] = useState(false);
+  const [reducedMotion, setReducedMotion] = useState(false);
+  const [feedback, setFeedback] = useState("Trafiği oku, güçleri topla, paketi teslim et!");
+  const [pickupNotice, setPickupNotice] = useState<{ label: string; until: number } | null>(null);
   const arenaRef = useRef<HTMLDivElement>(null);
-  const timerIntervalRef = useRef<number | null>(null);
-  const waveTimeoutRef = useRef<number | null>(null);
-  const focusTimeoutRef = useRef<number | null>(null);
-  const deadlineRef = useRef(0);
-  const waveIdRef = useRef(1);
-  const scoreRef = useRef(0);
-  const deliveriesRef = useRef(0);
-  const shieldAvailableRef = useRef(boostId === "doner");
-  const resolvedRef = useRef(false);
-  const gameEndedRef = useRef(false);
-  const spawnWaveRef = useRef<() => void>(() => undefined);
-  const { impact, triggerDamage, playSuccess, clearImpact } =
-    useGameFeedback(soundEnabled, "courier", phase === "playing");
-  const {
-    submission,
-    submit: submitScore,
-    retry: retryScore,
-    reset: resetScoreSubmission,
-  } = useGameScoreSubmission("courier", boostId);
+  const touchRef = useRef<{ id: number; x: number; y: number } | null>(null);
+  const submittedRef = useRef(false);
+  const { triggerDamage, playSuccess } = useGameFeedback(soundEnabled, "courier", view.phase === "playing" && !view.paused && !failed);
+  const { submission, submit, retry } = useGameScoreSubmission("courier", boostId);
 
-  const clearTimers = useCallback(() => {
-    if (timerIntervalRef.current !== null) window.clearInterval(timerIntervalRef.current);
-    if (waveTimeoutRef.current !== null) window.clearTimeout(waveTimeoutRef.current);
-    if (focusTimeoutRef.current !== null) window.clearTimeout(focusTimeoutRef.current);
-    timerIntervalRef.current = null;
-    waveTimeoutRef.current = null;
-    focusTimeoutRef.current = null;
+  useEffect(() => {
+    const preference = window.matchMedia("(prefers-reduced-motion: reduce)");
+    const changed = () => setReducedMotion(preference.matches);
+    changed();
+    preference.addEventListener("change", changed);
+    try {
+      const context = document.createElement("canvas").getContext("webgl2");
+      setSupported(Boolean(context));
+      context?.getExtension("WEBGL_lose_context")?.loseContext();
+    } catch { setSupported(false); }
+    return () => preference.removeEventListener("change", changed);
   }, []);
-
-  const finishGame = useCallback(
-    (didWin: boolean) => {
-      if (gameEndedRef.current) return;
-      gameEndedRef.current = true;
-      clearTimers();
-      setWon(didWin);
-      setPhase("result");
-      void submitScore(scoreRef.current);
-      if (didWin && !window.matchMedia("(prefers-reduced-motion: reduce)").matches) {
-        confetti({
-          particleCount: 100,
-          spread: 90,
-          origin: { x: 0.5, y: 0.58 },
-          colors: ["#10b981", "#06b6d4", "#6366f1", "#f59e0b"],
-          zIndex: 1400,
-          disableForReducedMotion: true,
-        });
-      }
-    },
-    [clearTimers, submitScore],
-  );
-
-  const spawnWave = useCallback(() => {
-    if (gameEndedRef.current) return;
-    resolvedRef.current = false;
-    waveIdRef.current += 1;
-    setWave(createWave(waveIdRef.current));
-    if (waveTimeoutRef.current !== null) window.clearTimeout(waveTimeoutRef.current);
-    waveTimeoutRef.current = window.setTimeout(() => {
-      if (gameEndedRef.current || resolvedRef.current) return;
-      resolvedRef.current = true;
-      setFeedback("💨 Sipariş geçti; yeni rota geliyor.");
-      waveTimeoutRef.current = window.setTimeout(
-        () => spawnWaveRef.current(),
-        220,
-      );
-    }, waveDurationMs);
-  }, [waveDurationMs]);
-
-  useEffect(() => {
-    spawnWaveRef.current = spawnWave;
-  }, [spawnWave]);
-
-  useEffect(() => {
-    clearTimers();
-    clearImpact();
-    resetScoreSubmission();
-    gameEndedRef.current = false;
-    resolvedRef.current = false;
-    waveIdRef.current = 1;
-    scoreRef.current = 0;
-    deliveriesRef.current = 0;
-    shieldAvailableRef.current = boostId === "doner";
-    setPhase("playing");
-    setScore(0);
-    setDeliveries(0);
-    setCourierLane(1);
-    setWave(createWave(1));
-    setRemainingMs(durationMs);
-    setShieldAvailable(boostId === "doner");
-    setWon(false);
-    setFeedback("Sipariş şeridine geç, engellerden kaç!");
-
-    deadlineRef.current = Date.now() + durationMs;
-    timerIntervalRef.current = window.setInterval(() => {
-      const nextRemaining = Math.max(0, deadlineRef.current - Date.now());
-      setRemainingMs(nextRemaining);
-      if (nextRemaining <= 0) finishGame(false);
-    }, 100);
-    waveTimeoutRef.current = window.setTimeout(() => {
-      if (gameEndedRef.current || resolvedRef.current) return;
-      resolvedRef.current = true;
-      setFeedback("💨 Sipariş geçti; yeni rota geliyor.");
-      waveTimeoutRef.current = window.setTimeout(
-        () => spawnWaveRef.current(),
-        220,
-      );
-    }, waveDurationMs);
-    focusTimeoutRef.current = window.setTimeout(() => {
-      arenaRef.current?.focus({ preventScroll: true });
-      focusTimeoutRef.current = null;
-    }, 0);
-
-    return () => {
-      gameEndedRef.current = true;
-      clearTimers();
-    };
-  }, [boostId, clearImpact, clearTimers, durationMs, finishGame, resetScoreSubmission, runId, waveDurationMs]);
-
-  const chooseLane = (lane: number) => {
-    if (gameEndedRef.current || resolvedRef.current) return;
-    resolvedRef.current = true;
-    setCourierLane(lane);
-    if (waveTimeoutRef.current !== null) window.clearTimeout(waveTimeoutRef.current);
-
-    if (lane === wave.orderLane) {
-      const nextDeliveries = deliveriesRef.current + 1;
-      const nextScore = Math.min(
-        boostId === "focus" ? 120 : 100,
-        scoreRef.current + deliveryPoints,
-      );
-      deliveriesRef.current = nextDeliveries;
-      scoreRef.current = nextScore;
-      setDeliveries(nextDeliveries);
-      setScore(nextScore);
-      setFeedback(`${wave.orderEmoji} Teslimat alındı! +${deliveryPoints} puan`);
-      playSuccess();
-      if (nextDeliveries === TARGET_DELIVERIES) {
-        finishGame(true);
-        return;
-      }
-    } else if (lane === wave.hazardLane) {
-      if (boostId === "doner" && shieldAvailableRef.current) {
-        shieldAvailableRef.current = false;
-        setShieldAvailable(false);
-        setFeedback("🛡️ Döner Zırhı ilk çarpışmayı engelledi!");
-        triggerDamage(true);
-      } else {
-        const nextScore = Math.max(0, scoreRef.current - 10);
-        scoreRef.current = nextScore;
-        setScore(nextScore);
-        setFeedback(`${wave.hazardEmoji} Çarpışma! 10 puan gitti.`);
-        triggerDamage(false);
-      }
-    } else {
-      setFeedback("✅ Şerit temiz; yeni teslimata hazırlan.");
-    }
-
-    waveTimeoutRef.current = window.setTimeout(() => spawnWaveRef.current(), 260);
+  const refresh = useCallback(() => setView(snapshot(run)), [run]);
+  const pause = useCallback(() => {
+    run.paused = true;
+    run.accumulator = 0;
+    touchRef.current = null;
+    refresh();
+  }, [run, refresh]);
+  const resume = () => {
+    if (document.hidden || !document.hasFocus()) return;
+    run.paused = false;
+    run.accumulator = 0;
+    refresh();
+    arenaRef.current?.focus({ preventScroll: true });
   };
+  useEffect(() => {
+    const visibility = () => { if (document.hidden) pause(); };
+    if (document.hidden) pause();
+    document.addEventListener("visibilitychange", visibility);
+    window.addEventListener("blur", pause);
+    return () => {
+      document.removeEventListener("visibilitychange", visibility);
+      window.removeEventListener("blur", pause);
+    };
+  }, [pause]);
+  const onReady = useCallback(() => {
+    if (run.phase === "loading") {
+      run.phase = "ready";
+      run.phaseTime = 0;
+      refresh();
+      arenaRef.current?.focus({ preventScroll: true });
+    }
+  }, [run, refresh]);
+  const onSceneError = useCallback(() => { run.paused = true; setFailed(true); }, [run]);
+  const onTick = useCallback(() => {
+    for (const event of run.events.splice(0)) {
+      if (event === "shield") { triggerDamage(true); setFeedback("🛡️ Zırh çarpışmayı kurtardı! Artık dikkatli ol."); }
+      if (event === "crash") { triggerDamage(false); setFeedback("Çarpışma! Teslimat başarısız."); }
+      if (event === "freeze") { playSuccess(); setFeedback("❄️ Trafik 3 saniye dondu. Güvenli şeride geç!"); }
+      if (event === "arrival") { playSuccess(); setFeedback("Adrese ulaştın! Paket teslim ediliyor…"); }
+      if (event.startsWith("pickup-")) {
+        const label = event === "pickup-shield" ? "🛡️ KALKAN KAZANDIN!" : event === "pickup-freeze" ? "❄️ DONDURMA YÜKLENDİ!" : "⚡ ÇEVİKLİK · 6 SANİYE!";
+        playSuccess();
+        setFeedback(event === "pickup-agility" ? "Şerit geçişleri 6 saniye boyunca iki kat hızlı!" : event === "pickup-freeze" ? "Boşluk tuşuyla veya Dondur düğmesiyle kullan." : "Yeni kalkanın bir çarpışmadan korur.");
+        setPickupNotice({ label, until: run.phaseTime + 1.6 });
+      }
+      if (event === "streak") { playSuccess(); setFeedback(`🔥 ${run.streak} engellik seri! Tempoyu koru.`); }
+      if (event === "finished" && !submittedRef.current) {
+        submittedRef.current = true;
+        void submit(run.score);
+        if (run.won) {
+          playSuccess();
+          if (!reducedMotion) confetti({ particleCount: 90, spread: 80, origin: { x: 0.5, y: 0.6 }, zIndex: 1400, disableForReducedMotion: true });
+        }
+      }
+    }
+    refresh();
+  }, [run, triggerDamage, playSuccess, submit, reducedMotion, refresh]);
+  const move = (direction: -1 | 1) => { moveCourier(run, direction); arenaRef.current?.focus({ preventScroll: true }); };
+  const freeze = () => { freezeCourierTraffic(run); refresh(); arenaRef.current?.focus({ preventScroll: true }); };
+  const progress = Math.min(100, Math.floor(view.distance / ROUTE_LENGTH * 100));
+  const playing = view.phase === "playing" && !view.paused;
 
-  const rank = useMemo(() => {
-    if (won) return { emoji: "🏁", title: "Kurye Ustası", message: "On sipariş de zamanında; rota kusursuz tamamlandı." };
-    if (deliveries >= 7) return { emoji: "🛵", title: "Rota Uzmanı", message: "Trafik yoğundu ama siparişlerin çoğu güvende." };
-    if (deliveries >= 4) return { emoji: "🗺️", title: "Mahalle Kuryesi", message: "Rotayı öğrendin; sonraki tur çok daha hızlı olacak." };
-    return { emoji: "🚦", title: "Kurye Adayı", message: "Navigasyonu açtık; bir sonraki rota seni bekliyor." };
-  }, [deliveries, won]);
-
-  if (phase === "result") {
-    return (
-      <MiniGameResult
-        emoji={rank.emoji}
-        title={rank.title}
-        message={rank.message}
-        stats={[
-          { label: "Ham Puan", value: score, tone: "emerald" },
-          { label: "Teslimat", value: `${deliveries}/${TARGET_DELIVERIES}`, tone: "indigo" },
-        ]}
-        boostId={boostId}
-        submission={submission}
-        onRetryScore={retryScore}
-        onRetry={() => setRunId((current) => current + 1)}
-        onChooseGame={onChooseGame}
-        onGoToOrder={onGoToOrder}
-      />
-    );
-  }
-
-  return (
-    <div className="px-4 pb-5 pt-4 sm:px-7 sm:pb-7">
-      <div className="mb-3 grid grid-cols-3 gap-2">
-        {[
-          { Icon: Clock3, value: Math.ceil(remainingMs / 1000), label: "Saniye", tone: "text-amber-500" },
-          { Icon: Trophy, value: score, label: "Puan", tone: "text-indigo-500" },
-          { Icon: Navigation, value: `${deliveries}/${TARGET_DELIVERIES}`, label: "Teslimat", tone: "text-emerald-500" },
-        ].map(({ Icon, value, label, tone }) => (
-          <div key={label} className="rounded-xl border border-slate-200 bg-white/90 p-2.5 text-center dark:border-zinc-700 dark:bg-zinc-800/90">
-            <Icon className={`mx-auto mb-1 h-4 w-4 ${tone}`} />
-            <p className="text-lg font-black tabular-nums text-slate-900 dark:text-white">{value}</p>
-            <p className="text-[9px] font-bold uppercase tracking-wider text-slate-400">{label}</p>
-          </div>
-        ))}
-      </div>
-
-      <div className="mb-3 flex min-h-9 items-center justify-between gap-3 rounded-xl border border-emerald-100 bg-emerald-50/80 px-3 py-2 dark:border-emerald-900/50 dark:bg-emerald-950/30">
-        <p aria-live="polite" className="text-[10px] font-bold text-emerald-700 dark:text-emerald-300 sm:text-xs">{feedback}</p>
-        <div className="flex shrink-0 items-center gap-2">
-          {boostId === "doner" && (
-            <span className={`inline-flex items-center gap-1 rounded-full px-2 py-1 text-[8px] font-black uppercase ${shieldAvailable ? "bg-emerald-100 text-emerald-700" : "bg-slate-100 text-slate-400"}`}>
-              <ShieldCheck className="h-3 w-3" /> {shieldAvailable ? "Zırh hazır" : "Zırh kullanıldı"}
-            </span>
-          )}
-          <GameSoundButton enabled={soundEnabled} onToggle={onToggleSound} />
-        </div>
-      </div>
-
-      <div
-        ref={arenaRef}
-        tabIndex={0}
-        onKeyDown={(event) => {
-          if (event.key === "ArrowLeft") {
-            event.preventDefault();
-            chooseLane(Math.max(0, courierLane - 1));
-          } else if (event.key === "ArrowRight") {
-            event.preventDefault();
-            chooseLane(Math.min(2, courierLane + 1));
-          } else if (["1", "2", "3"].includes(event.key)) {
-            event.preventDefault();
-            chooseLane(Number(event.key) - 1);
-          }
-        }}
-        aria-label="Kurye Rotası oyun alanı. Şerit seçmek için yön tuşlarını veya 1, 2, 3 tuşlarını kullanın."
-        className="relative h-[clamp(270px,40vh,340px)] overflow-hidden rounded-3xl border-2 border-emerald-200 bg-gradient-to-b from-sky-200 via-slate-100 to-emerald-100 outline-none ring-emerald-300 focus:ring-4 dark:border-emerald-900/60 dark:from-slate-950 dark:via-zinc-900 dark:to-emerald-950 dark:focus:ring-emerald-800"
-      >
-        <div key={impact?.id ?? "stable-route"} className={`absolute inset-0 ${impact ? impact.blocked ? "animate-game-block" : "animate-game-damage" : ""}`}>
-          <div className="pointer-events-none absolute inset-0 grid grid-cols-3">
-            {LANES.map((lane) => <span key={lane} className="border-r-2 border-dashed border-white/70 last:border-0 dark:border-white/10" />)}
-          </div>
-          {LANES.map((lane) => (
-            <button
-              key={lane}
-              type="button"
-              onClick={() => chooseLane(lane)}
-              aria-label={`${lane + 1}. şeride geç`}
-              className="absolute inset-y-0 z-10 focus:outline-none focus:ring-4 focus:ring-inset focus:ring-emerald-300/70"
-              style={{ left: `${lane * 33.333}%`, width: "33.333%" }}
-            />
-          ))}
-          <div
-            key={wave.id}
-            className="pointer-events-none absolute inset-x-0 top-10 grid grid-cols-3 text-center text-4xl animate-courier-road-object"
-            style={{ animationDuration: `${waveDurationMs}ms` }}
-          >
-            {LANES.map((lane) => (
-              <span key={lane} aria-hidden="true">
-                {lane === wave.orderLane ? wave.orderEmoji : lane === wave.hazardLane ? wave.hazardEmoji : ""}
-              </span>
-            ))}
-          </div>
-          <div className="pointer-events-none absolute inset-x-0 bottom-8 grid grid-cols-3 text-center">
-            {LANES.map((lane) => <span key={lane} className={`text-4xl transition duration-200 ${courierLane === lane ? "translate-y-0 opacity-100" : "translate-y-2 opacity-20"}`}>{courierLane === lane ? "🛵" : "·"}</span>)}
-          </div>
-          <GameImpactOverlay impact={impact} damageLabel="-10 Puan" />
-        </div>
-      </div>
-
-      <div className="mt-3 grid grid-cols-3 gap-2">
-        {LANES.map((lane) => (
-          <button key={lane} type="button" onClick={() => chooseLane(lane)} className="rounded-xl bg-gradient-to-r from-emerald-500 to-cyan-500 px-3 py-3 text-xs font-black text-white shadow-md transition hover:brightness-105 focus:outline-none focus:ring-4 focus:ring-emerald-300 dark:focus:ring-emerald-900">
-            Şerit {lane + 1}
-          </button>
-        ))}
-      </div>
-      <div className="mt-2 flex items-center justify-between gap-3">
-        <p className="hidden text-[10px] font-semibold text-slate-400 dark:text-zinc-500 sm:block">
-          {boostId === "focus" ? "Odak: rota %20 daha yavaş, teslimatlar +12" : boostId === "ayran" ? "Ayran: +3 saniye" : "Döner: ilk çarpışma engellenir"}
-        </p>
-        <button type="button" onClick={onGoToOrder} className="ml-auto inline-flex items-center gap-1.5 rounded-xl px-3 py-2 text-xs font-extrabold text-slate-500 transition hover:bg-slate-100 hover:text-indigo-600 focus:outline-none focus:ring-4 focus:ring-indigo-200 dark:text-zinc-400 dark:hover:bg-zinc-800">
-          Oyunu Geç <SkipForward className="h-4 w-4" />
-        </button>
-      </div>
+  if (failed || supported === false) return <div className="p-8 text-center text-slate-700 dark:text-slate-200" role="alert">
+    <p className="text-xl font-black">3D oyun açılamadı</p>
+    <p className="mt-3 text-sm">WebGL2 desteği veya grafik bağlantısı kullanılamıyor. Donanım hızlandırmasını kontrol edip tekrar deneyebilirsin.</p>
+    <div className="mt-5 flex justify-center gap-3">
+      <button type="button" onClick={onRetry} className="rounded-xl bg-emerald-600 px-4 py-3 font-bold text-white">Tekrar dene</button>
+      <button type="button" onClick={onChooseGame} className="rounded-xl border px-4 py-3 font-bold">Diğer oyunlar</button>
     </div>
-  );
-};
+  </div>;
+  if (view.phase === "result") return <MiniGameResult
+    emoji={run.won ? "🏁" : "🚧"} title={run.won ? "Teslim edildi!" : "Teslimat başarısız"}
+    message={run.won ? "Adrese ulaştın; yemek sıcak, müşteri mutlu. Harika sürüş!" : "Motor engele çarptı. Yeni bir rotada tekrar deneyebilirsin."}
+    stats={[{ label: "Ham Puan", value: view.score, tone: "emerald" }, { label: "En iyi seri", value: run.bestStreak, tone: "indigo" }, { label: "Toplanan güç", value: run.collected, tone: "amber" }]}
+    boostId={boostId} submission={submission} onRetryScore={retry} onRetry={onRetry} onChooseGame={onChooseGame} onGoToOrder={onGoToOrder}
+  />;
 
-export default CourierRouteGame;
+  return <div className="px-4 pb-5 pt-3 sm:px-7">
+    <div className="mb-3 flex items-center justify-between gap-2">
+      <div><p className="text-[10px] font-black uppercase tracking-widest text-emerald-600 dark:text-emerald-400">Foody Express · {view.stage}</p><p className="text-sm font-bold text-slate-700 dark:text-slate-200">Trafiği aş. Gücünü topla. Teslim et.</p></div>
+      <div className="flex gap-2"><GameSoundButton enabled={soundEnabled} onToggle={onToggleSound} /><button type="button" aria-label="Oyunu duraklat" onClick={pause} className="rounded-lg border border-slate-300 p-2 text-slate-600 dark:text-slate-200"><Pause size={16} /></button></div>
+    </div>
+    <div className="mb-3 grid grid-cols-4 gap-2 text-center">
+      {[{ label: "km/sa", value: view.speed }, { label: "Sürüş", value: `${view.remaining} sn` }, { label: "Puan", value: view.score }, { label: "Seri", value: `🔥 ${view.streak}` }].map(({ label, value }) => <div key={label} className="rounded-xl border border-emerald-100 bg-emerald-50 p-2 dark:border-emerald-900 dark:bg-emerald-950/30"><p className="text-lg font-black tabular-nums text-slate-800 dark:text-white">{value}</p><p className="text-[9px] font-bold uppercase text-slate-500 dark:text-slate-400">{label}</p></div>)}
+    </div>
+    <div ref={arenaRef} tabIndex={0} role="group"
+      aria-label="Kurye sürüş alanı. Sağ ve sol oklarla şerit değiştir. Dondurma gücü için boşluk tuşuna bas."
+      className="relative overflow-hidden rounded-2xl border-2 border-emerald-300 bg-sky-100 outline-none focus-visible:ring-4 focus-visible:ring-emerald-300"
+      style={{ height: "clamp(300px, 48dvh, 520px)", touchAction: "none" }}
+      onKeyDown={(event) => {
+        if (["ArrowLeft", "ArrowRight", " "].includes(event.key)) {
+          event.preventDefault();
+          if (event.repeat) return;
+          if (event.key === "ArrowLeft") move(-1);
+          else if (event.key === "ArrowRight") move(1);
+          else freeze();
+        }
+      }}
+      onPointerDown={(event) => {
+        if (event.pointerType === "mouse" || !playing) return;
+        touchRef.current = { id: event.pointerId, x: event.clientX, y: event.clientY };
+        event.currentTarget.setPointerCapture(event.pointerId);
+      }}
+      onPointerUp={(event) => {
+        const touch = touchRef.current;
+        touchRef.current = null;
+        if (!touch || touch.id !== event.pointerId) return;
+        const dx = event.clientX - touch.x;
+        if (Math.abs(dx) >= 24 && Math.abs(dx) > Math.abs(event.clientY - touch.y)) move(dx > 0 ? 1 : -1);
+      }}
+      onPointerCancel={() => { touchRef.current = null; }}
+    >
+      {supported && <SceneBoundary onError={onSceneError}><Suspense fallback={null}><CourierScene run={run} onReady={onReady} onTick={onTick} onContextLost={onSceneError} reducedMotion={reducedMotion} /></Suspense></SceneBoundary>}
+      <div className="pointer-events-none absolute inset-x-3 top-3 flex flex-wrap justify-between gap-2 text-[10px] font-black">
+        <span className="rounded-full bg-slate-950/75 px-3 py-2 text-white">📍 TESLİMAT ADRESİ · %{progress}</span>
+        {view.shield && <span className="rounded-full bg-cyan-100 px-3 py-2 text-cyan-900">🛡️ Zırh hazır</span>}
+        {view.frozen && <span className="rounded-full bg-cyan-100 px-3 py-2 text-cyan-900">❄️ Trafik dondu</span>}
+        {view.agility > 0 && <span className="rounded-full bg-violet-600 px-3 py-2 text-white">⚡ Çeviklik · {view.agility} sn</span>}
+      </div>
+      {playing && view.warning && <div role="status" className="pointer-events-none absolute inset-x-4 bottom-4 rounded-xl bg-amber-300/95 px-3 py-2 text-center text-xs font-black text-amber-950">{view.warning}</div>}
+      {playing && pickupNotice && run.phaseTime < pickupNotice.until && <div role="status" className="pointer-events-none absolute left-1/2 top-20 w-max max-w-[90%] -translate-x-1/2 rounded-xl border border-white/50 bg-violet-700/95 px-3 py-2 text-center text-sm font-black text-white shadow-xl">{pickupNotice.label}</div>}
+      {view.frozen && <div className="pointer-events-none absolute inset-0 rounded-2xl border-4 border-cyan-300 bg-cyan-300/10" />}
+      {(view.phase === "loading" || view.phase === "ready" || view.paused || view.phase === "crashed" || view.phase === "delivering") && <div className={`absolute inset-0 flex flex-col items-center justify-center p-5 text-center ${view.phase === "delivering" ? "pointer-events-none bg-transparent" : "bg-slate-950/60 backdrop-blur-sm"}`}>
+        {view.paused ? <><p className="text-3xl font-black text-white">Mola verildi</p><button type="button" onClick={resume} className="mt-5 flex items-center gap-2 rounded-xl bg-emerald-500 px-6 py-3 font-black text-white"><Play size={18} /> Devam et</button></>
+          : view.phase === "loading" ? <p className="text-lg font-black text-white" role="status">3D şehir hazırlanıyor…</p>
+          : view.phase === "ready" ? <div role="status" aria-live="polite" aria-atomic="true"><p key={view.countdown} className="text-6xl font-black text-white sm:text-7xl">{view.countdown === 4 ? "HAZIR" : view.countdown}</p><p className="mt-5 text-sm font-bold text-emerald-200">← → Trafikten kaç · Parlayan güçleri topla!</p></div>
+          : view.phase === "crashed" ? <div role="status"><p className="text-5xl">🚧</p><p className="mt-3 text-3xl font-black text-rose-200">ÇARPIŞMA!</p><p className="mt-2 font-bold text-white">Teslimat başarısız</p></div>
+          : <div role="status" className="absolute inset-x-4 bottom-5 rounded-2xl bg-emerald-900/90 p-4 text-white"><p className="text-2xl font-black">{view.delivered ? "✓ TESLİM EDİLDİ!" : "📦 Adrese ulaştın!"}</p><p className="mt-1 text-sm">{view.delivered ? "Afiyet olsun!" : "Paket müşteriye teslim ediliyor…"}</p></div>}
+      </div>}
+    </div>
+    <div className="mt-2 h-1.5 overflow-hidden rounded-full bg-slate-200 dark:bg-zinc-700"><div className="h-full bg-emerald-500" style={{ width: `${progress}%` }} /></div>
+    <p role="status" className="mt-2 min-h-8 text-center text-xs font-bold text-emerald-700 dark:text-emerald-300">{!view.frozen && feedback.startsWith("❄️") ? "Yol yeniden açıldı. Engellere dikkat!" : feedback}</p>
+    <div className="mt-2 flex gap-3">
+      <button type="button" aria-label="Sol şeride geç" disabled={!playing} onClick={() => move(-1)} className="flex flex-1 items-center justify-center gap-2 rounded-xl bg-emerald-600 py-3 font-black text-white disabled:opacity-40"><ArrowLeft size={22} /> Sol</button>
+      <button type="button" disabled={!playing || !view.freezeAvailable || view.frozen} onClick={freeze} className="flex items-center gap-1 rounded-xl bg-cyan-600 px-3 py-3 text-xs font-black text-white disabled:opacity-40"><Snowflake size={20} /> {view.freezeAvailable ? "Dondur · 3 sn" : "Güç topla"}</button>
+      <button type="button" aria-label="Sağ şeride geç" disabled={!playing} onClick={() => move(1)} className="flex flex-1 items-center justify-center gap-2 rounded-xl bg-emerald-600 py-3 font-black text-white disabled:opacity-40">Sağ <ArrowRight size={22} /></button>
+    </div>
+    <p className="mt-3 text-center text-[10px] font-semibold text-slate-500 dark:text-slate-400">🛡️ Kalkan · ❄️ Dondurma yükü · ⚡ 6 sn hızlı şerit geçişi</p>
+    <div className="mt-3 flex items-center justify-between gap-3 text-[10px] font-semibold text-slate-500 dark:text-slate-400">
+      <span>{boostId === "focus" ? "Odak: %20 yavaş sürüş · %20 puan bonusu" : boostId === "doner" ? "Döner: ilk çarpışmada koruma" : "Ayran: boşluk tuşuyla trafiği dondur"}</span>
+      <button type="button" onClick={onGoToOrder} className="shrink-0 rounded-lg px-3 py-2 font-bold hover:bg-slate-100 dark:hover:bg-zinc-800">Oyunu Geç</button>
+    </div>
+  </div>;
+}
+
+export default function CourierRouteGame(props: MiniGameProps) {
+  const [attempt, setAttempt] = useState(0);
+  return <CourierRunGame key={`${props.boostId}:${attempt}`} {...props} onRetry={() => setAttempt((value) => value + 1)} />;
+}

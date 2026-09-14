@@ -1,4 +1,5 @@
 import React, { useEffect, useState } from "react";
+import type { LucideIcon } from "lucide-react";
 import {
   BarChart3,
   BellRing,
@@ -39,7 +40,7 @@ const NAV_ITEMS: Array<{
   id: AdminSection;
   label: string;
   description: string;
-  icon: React.ElementType;
+  icon: LucideIcon;
 }> = [
   { id: "overview", label: "Genel Bakış", description: "Canlı operasyon", icon: LayoutDashboard },
   { id: "users", label: "Kullanıcılar", description: "Ekip ve yetkiler", icon: Users },

@@ -10,7 +10,7 @@ import { formatBadge, getBadgeDefinition } from "../utils/gameBadges.js";
 import { publish } from "../realtime/sseHub.js";
 import { gameSeasonService } from "./game-season.service.js";
 import { gameRewardService } from "./game-reward.service.js";
-import { BOOST_IDS, GAME_IDS } from "../utils/gameRules.js";
+import { BOOST_IDS, GAME_IDS, calculateLeagueScore } from "../utils/gameRules.js";
 
 const BASE_MAX_SCORE: Record<GameId, number> = {
   hunger: 100,
@@ -162,9 +162,11 @@ export const gameScoreService = {
       throw { status: 400, message: "Skor oyun sınırını aşıyor" };
     }
 
-    const leagueScore = Math.min(
-      100,
-      Math.round((validRawScore / BASE_MAX_SCORE[validGameId]) * 100),
+    const leagueScore = calculateLeagueScore(
+      validGameId,
+      validBoostId,
+      validRawScore,
+      BASE_MAX_SCORE[validGameId],
     );
     const season = gameSeasonService.ensureCurrent();
     const scoreDate = zonedDateKey(new Date(), APP_TIMEZONE);
