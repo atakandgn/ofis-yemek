@@ -148,11 +148,22 @@ const ChallengeCenter: React.FC<ChallengeCenterProps> = ({ refreshKey }) => {
         }}
         aria-label={currentChallenge ? "Aktif meydan okumayı aç" : "Arkadaşına meydan oku"}
         title={currentChallenge ? "Meydan okumaya dön" : "Arkadaşına meydan oku"}
-        className="fixed bottom-24 right-5 z-[900] flex h-12 w-12 items-center justify-center rounded-2xl border border-white/60 bg-rose-600 text-white shadow-xl shadow-rose-900/25 transition hover:-translate-y-1 hover:bg-rose-700 focus:outline-none focus:ring-4 focus:ring-rose-300"
+        className="challenge-cta group fixed bottom-24 right-5 z-[900] flex h-14 items-center gap-3 rounded-2xl border border-white/70 bg-gradient-to-r from-rose-600 via-red-600 to-orange-500 px-4 text-white shadow-[0_12px_36px_rgba(225,29,72,0.42)] outline-none transition duration-300 hover:-translate-y-1 hover:scale-[1.035] hover:shadow-[0_16px_44px_rgba(225,29,72,0.55)] focus-visible:ring-4 focus-visible:ring-rose-300 active:translate-y-0 active:scale-[0.98] motion-reduce:transform-none sm:right-6 sm:px-5"
       >
-        {currentChallenge ? <Swords className="h-5 w-5" /> : <Gamepad2 className="h-5 w-5" />}
+        <span aria-hidden="true" className="challenge-cta-orbit challenge-cta-orbit-one" />
+        <span aria-hidden="true" className="challenge-cta-orbit challenge-cta-orbit-two" />
+        <span aria-hidden="true" className="challenge-cta-shine" />
+        <span className="challenge-cta-icon relative z-[1] flex h-9 w-9 shrink-0 items-center justify-center rounded-xl border border-white/25 bg-white/15 shadow-inner backdrop-blur-sm">
+          {currentChallenge ? <Swords className="h-5 w-5" /> : <Gamepad2 className="h-5 w-5" />}
+        </span>
+        <span className="relative z-[1] hidden min-w-0 text-left sm:block">
+          <span className="challenge-cta-kicker block text-[8px] font-black uppercase tracking-[0.2em] text-white/75">Foody düello</span>
+          <span className="block whitespace-nowrap text-xs font-black">{currentChallenge ? "Odaya dön" : "Arkadaşına meydan oku"}</span>
+        </span>
+        <span aria-hidden="true" className="challenge-cta-spark challenge-cta-spark-one" />
+        <span aria-hidden="true" className="challenge-cta-spark challenge-cta-spark-two" />
         {data.challenges.some((challenge) => challenge.status === "pending" && challenge.opponent.id === user.id) && (
-          <span className="absolute -right-1 -top-1 h-3.5 w-3.5 rounded-full border-2 border-white bg-amber-300" />
+          <span className="absolute -right-1 -top-1 z-[2] h-3.5 w-3.5 rounded-full border-2 border-white bg-amber-300 shadow-[0_0_14px_rgba(252,211,77,0.95)]" />
         )}
       </button>
 

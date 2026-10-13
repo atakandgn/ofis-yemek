@@ -13,6 +13,113 @@
   scrollbar-color: #52525b transparent; /* Dark mode: zinc-600 */
 }
 
+.challenge-cta {
+  isolation: isolate;
+  animation: challenge-cta-breathe 2.4s ease-in-out infinite;
+}
+
+.challenge-cta-orbit {
+  position: absolute;
+  inset: -5px;
+  z-index: -1;
+  border: 1px solid rgba(251, 113, 133, 0.7);
+  border-radius: 19px;
+  opacity: 0;
+  pointer-events: none;
+  animation: challenge-cta-radar 2.8s ease-out infinite;
+}
+
+.challenge-cta-orbit-two {
+  animation-delay: 1.4s;
+}
+
+.challenge-cta-shine {
+  position: absolute;
+  inset: 1px;
+  z-index: 0;
+  overflow: hidden;
+  border-radius: 15px;
+  pointer-events: none;
+}
+
+.challenge-cta-shine::after {
+  position: absolute;
+  top: -70%;
+  bottom: -70%;
+  left: -48%;
+  width: 34%;
+  content: "";
+  transform: rotate(24deg);
+  background: linear-gradient(90deg, transparent, rgba(255, 255, 255, 0.4), transparent);
+  animation: challenge-cta-shine 3.6s ease-in-out infinite;
+}
+
+.challenge-cta-icon {
+  animation: challenge-cta-sword 2.1s ease-in-out infinite;
+}
+
+.challenge-cta-spark {
+  position: absolute;
+  z-index: 1;
+  width: 5px;
+  height: 5px;
+  border-radius: 50%;
+  background: #fff7b2;
+  box-shadow: 0 0 10px 2px rgba(255, 247, 178, 0.7);
+  pointer-events: none;
+  animation: challenge-cta-spark 1.8s ease-in-out infinite;
+}
+
+.challenge-cta-spark-one {
+  top: 7px;
+  left: 42%;
+}
+
+.challenge-cta-spark-two {
+  right: 12px;
+  bottom: 8px;
+  width: 4px;
+  height: 4px;
+  animation-delay: 0.9s;
+}
+
+@keyframes challenge-cta-breathe {
+  0%, 100% { box-shadow: 0 12px 36px rgba(225, 29, 72, 0.38); }
+  50% { box-shadow: 0 14px 42px rgba(249, 115, 22, 0.58); }
+}
+
+@keyframes challenge-cta-radar {
+  0% { transform: scale(0.96); opacity: 0.65; }
+  75%, 100% { transform: scale(1.12); opacity: 0; }
+}
+
+@keyframes challenge-cta-shine {
+  0%, 58% { left: -48%; }
+  82%, 100% { left: 125%; }
+}
+
+@keyframes challenge-cta-sword {
+  0%, 72%, 100% { transform: rotate(0) scale(1); }
+  78% { transform: rotate(-14deg) scale(1.12); }
+  86% { transform: rotate(10deg) scale(1.08); }
+  93% { transform: rotate(-5deg) scale(1.04); }
+}
+
+@keyframes challenge-cta-spark {
+  0%, 100% { transform: scale(0.5); opacity: 0.35; }
+  45% { transform: scale(1.35); opacity: 1; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .challenge-cta,
+  .challenge-cta-orbit,
+  .challenge-cta-shine::after,
+  .challenge-cta-icon,
+  .challenge-cta-spark {
+    animation: none;
+  }
+}
+
 /* Tüm uygulama için (Webkit) scrollbar ayarları */
 ::-webkit-scrollbar {
   width: 6px;
