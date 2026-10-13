@@ -334,50 +334,41 @@ export const orderService = {
   },
 
   archiveOrders() {
-    const orders = orderRepo.getAll();
-
-    if (orders.length === 0) {
-      return { message: "Arşivlenecek sipariş yok" };
-    }
-
-    const totalAmount = orders.reduce((sum, o) => sum + (o.totalPrice ?? 0), 0);
-    const totalItems = orders.reduce(
-      (sum, o) => sum + o.choices.reduce((s, c) => s + c.quantity, 0),
-      0,
-    );
-
-    // Refresh scores before archiving
-    for (const order of orders) {
-      const existing = orderRepo.findByUserId(order.userId);
-      if (existing) {
+    const orders = db.transaction(() => {
+      const orders = orderRepo.getAll();
+      if (!orders.length) return [];
+      const totalAmount = orders.reduce((sum, order) => sum + order.totalPrice, 0);
+      const totalItems = orders.reduce(
+        (sum, order) => sum + order.choices.reduce((count, choice) => count + choice.quantity, 0), 0,
+      );
+      for (const order of orders) {
         const stats = userRepo.getStats(order.userId);
-        if (stats) {
-          const newScore = stats.total_orders * 15 + stats.total_spent / 10;
-          userRepo.updateScore(order.userId, newScore);
-        }
+        if (stats) userRepo.updateScore(order.userId, stats.total_orders * 15 + stats.total_spent / 10);
       }
+      const restaurant = restaurantRepo.getActive();
+      historyRepo.create(
+        new Date().toISOString(), JSON.stringify(orders), totalAmount, totalItems,
+        restaurant ? { id: restaurant.id, name: restaurant.name } : null,
+      );
+      gameRewardRepo.consumeAppliedCoupons();
+      orderRepo.deleteAll();
+      return orders;
+    })();
+
+    if (!orders.length) return { message: "Arşivlenecek sipariş yok" };
+    // A committed archive must not be reported as failed if a notification fails.
+    // No SSE/notification can escape a rolled-back archive.
+    for (const effect of [
+      () => publish("ordersArchived", { orders: [] }),
+      () => syncOrderLeaguePodiumBadges(),
+      () => notificationService.createSystem({
+        title: "Sipariş dönemi tamamlandı 📦",
+        message: `${orders.length} kişinin siparişi arşivlendi. Yemeğini sipariş sayfasından değerlendirebilirsin.`,
+        type: "success",
+      }),
+    ]) {
+      try { effect(); } catch (error) { console.error("Arşiv sonrası bildirim hatası:", error); }
     }
-    syncOrderLeaguePodiumBadges();
-
-    const activeRestaurant = restaurantRepo.getActive();
-    historyRepo.create(
-      new Date().toISOString(),
-      JSON.stringify(orders),
-      totalAmount,
-      totalItems,
-      activeRestaurant
-        ? { id: activeRestaurant.id, name: activeRestaurant.name }
-        : null,
-    );
-    gameRewardRepo.consumeAppliedCoupons();
-    orderRepo.deleteAll();
-
-    publish("ordersArchived", { orders: [] });
-    notificationService.createSystem({
-      title: "Sipariş dönemi tamamlandı 📦",
-      message: `${orders.length} kişinin siparişi arşivlendi. Herkese afiyet olsun!`,
-      type: "success",
-    });
     console.log(`📦 ${orders.length} sipariş arşivlendi`);
     return { message: "Siparişler arşivlendi" };
   },

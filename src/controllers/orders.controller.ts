@@ -44,6 +44,10 @@ export const ordersController = {
     try {
       const targetUserId = parseInt(String(req.params.userId), 10);
       const { isPaid } = req.body;
+      if (typeof isPaid !== "boolean" || !Number.isInteger(targetUserId) || targetUserId <= 0) {
+        res.status(400).json({ error: "Geçersiz ödeme bilgisi" });
+        return;
+      }
       const result = orderService.updatePaymentStatus(
         req.user.id,
         req.user.role,

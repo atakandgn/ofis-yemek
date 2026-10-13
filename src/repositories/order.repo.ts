@@ -156,11 +156,12 @@ export const orderRepo = {
   ): void {
     db.prepare(
       `UPDATE orders
-       SET choices = ?, total_price = ?, subtotal_price = ?, discount_percent = ?,
+       SET is_paid = CASE WHEN ROUND(total_price * 100) <> ROUND(? * 100) THEN 0 ELSE is_paid END,
+           choices = ?, total_price = ?, subtotal_price = ?, discount_percent = ?,
            discount_amount = ?, coupon_id = ?, updated_at = ?, note = ?
        WHERE user_id = ?`,
     ).run(
-      choicesJson, totalPrice, subtotalPrice, discountPercent, discountAmount,
+      totalPrice, choicesJson, totalPrice, subtotalPrice, discountPercent, discountAmount,
       couponId, now, note ?? null, userId,
     );
   },

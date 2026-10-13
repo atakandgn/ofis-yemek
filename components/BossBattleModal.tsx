@@ -1,4 +1,4 @@
-import React, { useCallback, useEffect, useRef, useState } from "react";
+import React, { useCallback, useEffect, useRef, useState, lazy, Suspense } from "react";
 import ReactDOM from "react-dom";
 import confetti from "canvas-confetti";
 import {
@@ -10,12 +10,12 @@ import {
   Sparkles,
   X,
 } from "lucide-react";
-import HungerBossGame from "./HungerBossGame";
-import CourierRouteGame from "./games/CourierRouteGame";
-import DonerTowerGame from "./games/DonerTowerGame";
-import MemoryTrayGame from "./games/MemoryTrayGame";
-import MenuDetectiveGame from "./games/MenuDetectiveGame";
-import PackingBeltGame from "./games/PackingBeltGame";
+const HungerBossGame = lazy(() => import("./HungerBossGame"));
+const CourierRouteGame = lazy(() => import("./games/CourierRouteGame"));
+const DonerTowerGame = lazy(() => import("./games/DonerTowerGame"));
+const MemoryTrayGame = lazy(() => import("./games/MemoryTrayGame"));
+const MenuDetectiveGame = lazy(() => import("./games/MenuDetectiveGame"));
+const PackingBeltGame = lazy(() => import("./games/PackingBeltGame"));
 import {
   BOOST_EFFECTS,
   BOOSTS,
@@ -466,13 +466,13 @@ const BossBattleModal: React.FC<BossBattleModalProps> = ({
               )}
             </div>
           ) : phase === "game" && selectedBoost && ActiveGameComponent ? (
-              <ActiveGameComponent
+              <Suspense fallback={<p role="status" className="p-8 text-center">Oyun yükleniyor…</p>}><ActiveGameComponent
                 boostId={selectedBoost.id}
                 soundEnabled={soundEnabled}
                 onToggleSound={toggleSound}
                 onChooseGame={chooseAnotherGame}
                 onGoToOrder={onStart}
-              />
+              /></Suspense>
           ) : null}
         </div>
       </div>

@@ -17,6 +17,7 @@ import FloatPayment from "../components/FloatPayment";
 import LiveChat from "../components/LiveChat";
 import RestaurantVote from "../components/RestaurantVote";
 import PersonalOrderHistory from "../components/PersonalOrderHistory";
+import MealReviews from "../components/MealReviews";
 import BossBattleModal from "../components/BossBattleModal";
 import RewardWheelModal from "../components/games/RewardWheelModal";
 import NotificationCenter from "../components/NotificationCenter";
@@ -461,6 +462,11 @@ const OrderPage: React.FC = () => {
     const eventVersionAtStart = ordersEventVersionRef.current;
     try {
       const updatedOrders = await orderService.saveOrUpdateOrder(name, choices, note ?? null, couponId);
+      const previouslyPaid = state.orders.find(order => order.userId === user?.id)?.isPaid;
+      const savedOrder = updatedOrders.find(order => order.userId === user?.id);
+      if (previouslyPaid && savedOrder && !savedOrder.isPaid) {
+        toast.info("Sipariş tutarı değişti. Ödeme onayının yeniden verilmesi gerekiyor.", { autoClose: 6000 });
+      }
 
       // Trigger confetti
       const duration = 3000;
@@ -1430,6 +1436,7 @@ const OrderPage: React.FC = () => {
           </div>
         </div>
 
+        <MealReviews refreshKey={historyRefreshKey} />
         <PersonalOrderHistory
           menu={state.menu}
           orderingAllowed={orderingAllowed}

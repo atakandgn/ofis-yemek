@@ -50,6 +50,14 @@ export const db: Database.Database = new Database(DB_PATH);
 // ─── Schema ──────────────────────────────────────────────────────────────────
 function createTables(): void {
   db.exec(`
+    CREATE TABLE IF NOT EXISTS meal_reviews (
+      history_id INTEGER NOT NULL REFERENCES order_history(id) ON DELETE CASCADE,
+      user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+      rating INTEGER NOT NULL CHECK (rating BETWEEN 1 AND 5),
+      comment TEXT NOT NULL DEFAULT '' CHECK (length(comment) <= 1000),
+      updated_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,
+      PRIMARY KEY (history_id, user_id)
+    );
     CREATE TABLE IF NOT EXISTS users (
       id INTEGER PRIMARY KEY AUTOINCREMENT,
       username TEXT UNIQUE NOT NULL,

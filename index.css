@@ -1,3 +1,7 @@
+@tailwind base;
+@tailwind components;
+@tailwind utilities;
+
 /* Tüm uygulama için scrollbar ayarları */
 * {
   scrollbar-width: thin;

@@ -16,8 +16,7 @@ const Summary: React.FC<SummaryProps> = ({ orders, menu = [] }) => {
     for (const order of orders) {
       for (const choice of order.choices) {
         if (choice.quantity <= 0 || items.has(choice.item)) continue;
-        const currentItem = menu.find((item) => item.name === choice.item);
-        items.set(choice.item, currentItem ?? {
+        items.set(choice.item, {
           id: items.size,
           name: choice.item,
           price: choice.price ?? 0,
@@ -26,7 +25,7 @@ const Summary: React.FC<SummaryProps> = ({ orders, menu = [] }) => {
       }
     }
     return Array.from(items.values());
-  }, [menu, orders]);
+  }, [orders]);
 
   const allMenuNames = menuItems.map((m) => m.name);
 
@@ -72,64 +71,17 @@ const Summary: React.FC<SummaryProps> = ({ orders, menu = [] }) => {
     [orders],
   );
 
-  // Toplam fiyat hesapla
-  const totalPrice = useMemo(() => {
-    let total = 0;
-
-    orders.forEach((order) => {
-      if ((order.discountPercent ?? 0) > 0) {
-        total += order.totalPrice;
-        return;
-      }
-      order.choices.forEach((choice) => {
-        const menuItem = menuItems.find(
-          (menuItem) => menuItem.name === choice.item,
-        );
-
-        if (menuItem) {
-          total += menuItem.price * choice.quantity;
-        }
-      });
-    });
-
-    return total;
-  }, [orders, menuItems]);
-
-  // Ödenen tutar
-  const paidPrice = useMemo(() => {
-    let total = 0;
-
-    orders.forEach((order) => {
-      if (!order.isPaid) {
-        return;
-      }
-
-      if ((order.discountPercent ?? 0) > 0) {
-        total += order.totalPrice;
-        return;
-      }
-
-      order.choices.forEach((choice) => {
-        const menuItem = menuItems.find(
-          (menuItem) => menuItem.name === choice.item,
-        );
-
-        if (menuItem) {
-          total += menuItem.price * choice.quantity;
-        }
-      });
-    });
-
-    return total;
-  }, [orders, menuItems]);
+  // Server-saved totals include the actual price snapshot and coupon discount.
+  const totalPrice = orders.reduce((sum, order) => sum + order.totalPrice, 0);
+  const paidPrice = orders.reduce((sum, order) => sum + (order.isPaid ? order.totalPrice : 0), 0);
 
   // Eksik kalan tutar
   const remainingPrice = totalPrice - paidPrice;
 
   const getItemPrice = (itemName: string): number => {
-    const menuItem = menuItems.find((m) => m.name === itemName);
-
-    return menuItem?.price || 0;
+    const choices = orders.flatMap(order => order.choices).filter(choice => choice.item === itemName);
+    const quantity = choices.reduce((sum, choice) => sum + choice.quantity, 0);
+    return quantity ? choices.reduce((sum, choice) => sum + (choice.price ?? 0) * choice.quantity, 0) / quantity : 0;
   };
 
   return (
@@ -417,7 +369,7 @@ const Summary: React.FC<SummaryProps> = ({ orders, menu = [] }) => {
 
                 {price > 0 && (
                   <span className="ml-2 text-xs text-slate-400 dark:text-zinc-500">
-                    (₺{price})
+                    (ort. ₺{price.toFixed(2)})
                   </span>
                 )}
               </div>
@@ -426,7 +378,7 @@ const Summary: React.FC<SummaryProps> = ({ orders, menu = [] }) => {
               <div className="flex items-center gap-2">
                 {price > 0 && totals[option] > 0 && (
                   <span className="text-sm font-bold text-emerald-600 dark:text-emerald-400">
-                    ₺{itemTotal}
+                    ₺{itemTotal.toFixed(2)}
                   </span>
                 )}
 
@@ -490,6 +442,9 @@ const Summary: React.FC<SummaryProps> = ({ orders, menu = [] }) => {
         </div>
 
         {/* Toplam Fiyat */}
+        {orders.some(order => (order.discountPercent ?? 0) > 0) && (
+          <p className="mb-3 text-xs text-slate-500 dark:text-slate-400">Ürün satırları indirim öncesidir. Toplam tutara kupon indirimleri dahildir.</p>
+        )}
         {totalPrice > 0 && (
           <div className="space-y-2">
             {/* Toplam Tutar */}
@@ -511,7 +466,7 @@ const Summary: React.FC<SummaryProps> = ({ orders, menu = [] }) => {
               </span>
 
               <span className="text-3xl font-extrabold text-emerald-600 dark:text-emerald-400">
-                ₺{totalPrice.toFixed(0)}
+                ₺{totalPrice.toFixed(2)}
               </span>
             </div>
 
@@ -544,7 +499,7 @@ const Summary: React.FC<SummaryProps> = ({ orders, menu = [] }) => {
                 </span>
 
                 <span className="text-xl font-extrabold text-emerald-600 dark:text-emerald-400">
-                  ₺{paidPrice.toFixed(0)}
+                  ₺{paidPrice.toFixed(2)}
                 </span>
               </div>
 
@@ -591,7 +546,7 @@ const Summary: React.FC<SummaryProps> = ({ orders, menu = [] }) => {
                 >
                   {remainingPrice <= 0
                     ? "Tamamlandı ✓"
-                    : `₺${remainingPrice.toFixed(0)}`}
+                    : `₺${remainingPrice.toFixed(2)}`}
                 </span>
               </div>
             </div>
