@@ -172,6 +172,31 @@ function createTables(): void {
       FOREIGN KEY (user_id) REFERENCES users(id) ON DELETE CASCADE
     );
 
+    CREATE TABLE IF NOT EXISTS game_challenges (
+      id INTEGER PRIMARY KEY AUTOINCREMENT,
+      challenger_id INTEGER NOT NULL,
+      opponent_id INTEGER NOT NULL,
+      game_id TEXT NOT NULL CHECK (game_id IN ('hunger', 'memory', 'tower', 'courier', 'packing', 'detective')),
+      seed INTEGER NOT NULL,
+      status TEXT NOT NULL DEFAULT 'pending'
+        CHECK (status IN ('pending', 'ready', 'playing', 'completed', 'declined', 'cancelled', 'expired')),
+      challenger_ready INTEGER NOT NULL DEFAULT 0,
+      opponent_ready INTEGER NOT NULL DEFAULT 0,
+      challenger_score INTEGER DEFAULT NULL,
+      opponent_score INTEGER DEFAULT NULL,
+      created_at TEXT NOT NULL,
+      expires_at TEXT NOT NULL,
+      starts_at TEXT DEFAULT NULL,
+      ends_at TEXT DEFAULT NULL,
+      completed_at TEXT DEFAULT NULL,
+      FOREIGN KEY (challenger_id) REFERENCES users(id) ON DELETE CASCADE,
+      FOREIGN KEY (opponent_id) REFERENCES users(id) ON DELETE CASCADE,
+      CHECK (challenger_id != opponent_id)
+    );
+
+    CREATE INDEX IF NOT EXISTS idx_game_challenges_players_status
+      ON game_challenges (challenger_id, opponent_id, status, created_at DESC);
+
     CREATE INDEX IF NOT EXISTS idx_game_scores_game_league
       ON game_scores (game_id, best_league_score DESC);
 
@@ -377,6 +402,75 @@ function runMigrations(): void {
         applied_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP
       );
     `);
+
+    const challengeGamesMigration = db
+      .prepare(
+        "SELECT name FROM app_migrations WHERE name = 'challenge_all_games_2026_10'",
+      )
+      .get();
+    if (!challengeGamesMigration) {
+      const challengeTableSql = (
+        db
+          .prepare(
+            "SELECT sql FROM sqlite_master WHERE type = 'table' AND name = 'game_challenges'",
+          )
+          .get() as { sql?: string } | undefined
+      )?.sql;
+
+      if (!challengeTableSql?.includes("'hunger'") || !challengeTableSql.includes("'detective'")) {
+        db.pragma("foreign_keys = OFF");
+        try {
+          db.transaction(() => {
+            db.exec(`
+              CREATE TABLE game_challenges_all_games_new (
+                id INTEGER PRIMARY KEY AUTOINCREMENT,
+                challenger_id INTEGER NOT NULL,
+                opponent_id INTEGER NOT NULL,
+                game_id TEXT NOT NULL CHECK (game_id IN ('hunger', 'memory', 'tower', 'courier', 'packing', 'detective')),
+                seed INTEGER NOT NULL,
+                status TEXT NOT NULL DEFAULT 'pending'
+                  CHECK (status IN ('pending', 'ready', 'playing', 'completed', 'declined', 'cancelled', 'expired')),
+                challenger_ready INTEGER NOT NULL DEFAULT 0,
+                opponent_ready INTEGER NOT NULL DEFAULT 0,
+                challenger_score INTEGER DEFAULT NULL,
+                opponent_score INTEGER DEFAULT NULL,
+                created_at TEXT NOT NULL,
+                expires_at TEXT NOT NULL,
+                starts_at TEXT DEFAULT NULL,
+                ends_at TEXT DEFAULT NULL,
+                completed_at TEXT DEFAULT NULL,
+                FOREIGN KEY (challenger_id) REFERENCES users(id) ON DELETE CASCADE,
+                FOREIGN KEY (opponent_id) REFERENCES users(id) ON DELETE CASCADE,
+                CHECK (challenger_id != opponent_id)
+              );
+
+              INSERT INTO game_challenges_all_games_new
+                (id, challenger_id, opponent_id, game_id, seed, status,
+                 challenger_ready, opponent_ready, challenger_score, opponent_score,
+                 created_at, expires_at, starts_at, ends_at, completed_at)
+              SELECT id, challenger_id, opponent_id, game_id, seed, status,
+                     challenger_ready, opponent_ready, challenger_score, opponent_score,
+                     created_at, expires_at, starts_at, ends_at, completed_at
+              FROM game_challenges;
+
+              DROP TABLE game_challenges;
+              ALTER TABLE game_challenges_all_games_new RENAME TO game_challenges;
+              CREATE INDEX idx_game_challenges_players_status
+                ON game_challenges (challenger_id, opponent_id, status, created_at DESC);
+            `);
+            db.prepare(
+              "INSERT INTO app_migrations (name) VALUES ('challenge_all_games_2026_10')",
+            ).run();
+          })();
+        } finally {
+          db.pragma("foreign_keys = ON");
+        }
+      } else {
+        db.prepare(
+          "INSERT INTO app_migrations (name) VALUES ('challenge_all_games_2026_10')",
+        ).run();
+      }
+    }
 
     const defaultsMigration = db
       .prepare(

@@ -14,6 +14,7 @@
     "test:rewards": "node --import tsx src/utils/gameRewardRules.test.ts && node --import tsx components/games/useRewardWheelAudio.test.ts",
     "test:games": "node --import tsx components/games/menuDetectiveRules.test.ts && node --import tsx components/games/courierRules.test.ts",
     "test:admin": "node --import tsx src/services/admin-dashboard.test.ts",
+    "test:challenges": "node --import tsx src/services/challenge.service.test.ts",
     "test:profile": "node --import tsx src/utils/personName.test.ts && node --import tsx src/services/auth-identity.test.ts",
     "test:orders": "node --import tsx utils/orderSync.test.ts",
     "test:orders:integration": "node --import tsx tests/orders-regression.test.ts",

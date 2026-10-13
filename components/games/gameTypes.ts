@@ -1,7 +1,7 @@
 import type { GameScoreSubmissionResponse } from "../../types";
 
 export type { BossBoostId, MiniGameId } from "../../types";
-import type { BossBoostId } from "../../types";
+import type { BossBoostId, MiniGameId } from "../../types";
 
 export interface MiniGameProps {
   boostId: BossBoostId;
@@ -9,6 +9,24 @@ export interface MiniGameProps {
   onToggleSound: () => void;
   onChooseGame: () => void;
   onGoToOrder: () => void;
+  challenge?: {
+    gameId: MiniGameId;
+    seed: number;
+    startsAt: string;
+    endsAt: string;
+    opponentScore: number | null;
+    onFinish: (score: number) => void;
+  };
+}
+
+export function createSeededRandom(seed: number): () => number {
+  let value = seed | 0;
+  return () => {
+    value ^= value << 13;
+    value ^= value >>> 17;
+    value ^= value << 5;
+    return (value >>> 0) / 4_294_967_296;
+  };
 }
 
 export interface GameResultStat {

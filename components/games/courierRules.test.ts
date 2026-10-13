@@ -1,5 +1,6 @@
 import assert from "node:assert/strict";
 import { calculateLeagueScore } from "../../src/utils/gameRules";
+import { createSeededRandom } from "./gameTypes";
 import {
   advanceCourier, createCourierRoute, createCourierRun, courierScore,
   freezeCourierTraffic, hitsCourierObstacle, LANE_CHANGE_SECONDS, LANE_WIDTH,
@@ -21,6 +22,13 @@ const emptyRun = (boost: "focus" | "doner" | "ayran" = "ayran") => {
   return run;
 };
 const obstacle = (id: number, distance: number, lane = 0): CourierObstacle => ({ id, distance, lane, kind: "car", resolved: false });
+
+const seededRouteA = createCourierRun("doner", createSeededRandom(431));
+const seededRouteB = createCourierRun("doner", createSeededRandom(431));
+const differentSeedRoute = createCourierRun("doner", createSeededRandom(432));
+assert.deepEqual(seededRouteA.obstacles, seededRouteB.obstacles);
+assert.deepEqual(seededRouteA.pickups, seededRouteB.pickups);
+assert.notDeepEqual(seededRouteA.obstacles, differentSeedRoute.obstacles);
 
 // Loading and paused time do not consume route/countdown budgets.
 const ready = createCourierRun("doner");

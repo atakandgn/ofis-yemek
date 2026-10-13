@@ -4,7 +4,7 @@ import { Brain, Clock3, ShieldCheck, SkipForward, Trophy } from "lucide-react";
 import GameImpactOverlay from "./GameImpactOverlay";
 import GameSoundButton from "./GameSoundButton";
 import MiniGameResult from "./MiniGameResult";
-import type { MiniGameProps } from "./gameTypes";
+import { createSeededRandom, type MiniGameProps } from "./gameTypes";
 import { useGameFeedback } from "./useGameFeedback";
 import { useGameScoreSubmission } from "./useGameScoreSubmission";
 
@@ -24,23 +24,24 @@ const CARD_POOL = [
   { pairId: "ayran", emoji: "🥛", label: "Ayran" },
 ];
 
-const shuffle = <T,>(items: T[]): T[] => {
+const shuffle = <T,>(items: T[], random: () => number): T[] => {
   const copy = [...items];
   for (let index = copy.length - 1; index > 0; index -= 1) {
-    const randomIndex = Math.floor(Math.random() * (index + 1));
+    const randomIndex = Math.floor(random() * (index + 1));
     [copy[index], copy[randomIndex]] = [copy[randomIndex], copy[index]];
   }
   return copy;
 };
 
-const createDeck = (): MemoryCard[] =>
+const createDeck = (random: () => number): MemoryCard[] =>
   shuffle(
-    shuffle(CARD_POOL)
+    shuffle(CARD_POOL, random)
       .slice(0, 4)
       .flatMap((item) => [
         { ...item, id: `${item.pairId}-a` },
         { ...item, id: `${item.pairId}-b` },
       ]),
+      random,
   );
 
 const MemoryTrayGame: React.FC<MiniGameProps> = ({
@@ -49,13 +50,18 @@ const MemoryTrayGame: React.FC<MiniGameProps> = ({
   onToggleSound,
   onChooseGame,
   onGoToOrder,
+  challenge,
 }) => {
+  const challengeMode = Boolean(challenge);
+  const challengeStartsAt = challenge?.startsAt ?? null;
+  const challengeEndsAt = challenge?.endsAt ?? null;
+  const challengeSeed = challenge?.seed ?? null;
   const durationMs = boostId === "ayran" ? 23_000 : 20_000;
   const previewMs = boostId === "focus" ? 2_800 : 1_600;
 
   const [runId, setRunId] = useState(0);
-  const [phase, setPhase] = useState<"preview" | "playing" | "result">(
-    "preview",
+  const [phase, setPhase] = useState<"countdown" | "preview" | "playing" | "result">(
+    challengeMode ? "countdown" : "preview",
   );
   const [cards, setCards] = useState<MemoryCard[]>([]);
   const [openedIds, setOpenedIds] = useState<string[]>([]);
@@ -76,6 +82,8 @@ const MemoryTrayGame: React.FC<MiniGameProps> = ({
   const lockedRef = useRef(true);
   const scoreRef = useRef(0);
   const matchedIdsRef = useRef<string[]>([]);
+  const challengeFinishRef = useRef(challenge?.onFinish);
+  challengeFinishRef.current = challenge?.onFinish;
   const shieldAvailableRef = useRef(boostId === "doner");
   const { impact, triggerDamage, playSuccess, clearImpact } =
     useGameFeedback(soundEnabled, "memory", phase !== "result");
@@ -113,7 +121,8 @@ const MemoryTrayGame: React.FC<MiniGameProps> = ({
       clearTimers();
       setWon(didWin);
       setPhase("result");
-      void submitScore(scoreRef.current);
+      if (challengeMode) challengeFinishRef.current?.(scoreRef.current);
+      else void submitScore(scoreRef.current);
 
       if (
         didWin &&
@@ -129,35 +138,35 @@ const MemoryTrayGame: React.FC<MiniGameProps> = ({
         });
       }
     },
-    [clearTimers, submitScore],
+    [challengeMode, clearTimers, submitScore],
   );
 
   useEffect(() => {
     clearTimers();
     clearImpact();
     resetScoreSubmission();
-    const nextDeck = createDeck();
+    const nextDeck = createDeck(challengeSeed === null ? Math.random : createSeededRandom(challengeSeed));
     gameEndedRef.current = false;
     lockedRef.current = true;
     scoreRef.current = 0;
     matchedIdsRef.current = [];
-    shieldAvailableRef.current = boostId === "doner";
+    shieldAvailableRef.current = !challengeMode && boostId === "doner";
 
     setCards(nextDeck);
-    setPhase("preview");
+    setPhase(challengeMode ? "countdown" : "preview");
     setOpenedIds([]);
     setMatchedIds([]);
     setScore(0);
     setRemainingMs(durationMs);
-    setShieldAvailable(boostId === "doner");
+    setShieldAvailable(!challengeMode && boostId === "doner");
     setWon(false);
     setFeedback("Kartları aklında tut!");
 
-    previewTimeoutRef.current = window.setTimeout(() => {
+    const startPlaying = (endAt: number) => {
       lockedRef.current = false;
       setPhase("playing");
       setFeedback("Aynı yemekleri eşleştir.");
-      deadlineRef.current = Date.now() + durationMs;
+      deadlineRef.current = endAt;
       timerIntervalRef.current = window.setInterval(() => {
         const nextRemaining = Math.max(0, deadlineRef.current - Date.now());
         setRemainingMs(nextRemaining);
@@ -167,13 +176,36 @@ const MemoryTrayGame: React.FC<MiniGameProps> = ({
         gridRef.current?.focus({ preventScroll: true });
         focusTimeoutRef.current = null;
       }, 0);
-    }, previewMs);
+    };
+
+    if (challengeMode) {
+      const startsAt = challengeStartsAt ? Date.parse(challengeStartsAt) : Date.now();
+      const endsAt = challengeEndsAt ? Date.parse(challengeEndsAt) : startsAt + durationMs;
+      setPhase("preview");
+      previewTimeoutRef.current = window.setTimeout(() => {
+        setPhase("countdown");
+      }, Math.max(0, startsAt - Date.now() - previewMs));
+      timerIntervalRef.current = window.setInterval(() => {
+        if (Date.now() >= startsAt && lockedRef.current) {
+          lockedRef.current = false;
+          setPhase("playing");
+          setFeedback("Aynı yemekleri eşleştir.");
+          deadlineRef.current = endsAt;
+          focusTimeoutRef.current = window.setTimeout(() => gridRef.current?.focus({ preventScroll: true }), 0);
+        }
+        const nextRemaining = Math.max(0, endsAt - Date.now());
+        setRemainingMs(nextRemaining);
+        if (Date.now() >= startsAt && nextRemaining <= 0) finishGame(false);
+      }, 100);
+    } else {
+      previewTimeoutRef.current = window.setTimeout(() => startPlaying(Date.now() + durationMs), previewMs);
+    }
 
     return () => {
       gameEndedRef.current = true;
       clearTimers();
     };
-  }, [boostId, clearImpact, clearTimers, durationMs, finishGame, previewMs, resetScoreSubmission, runId]);
+  }, [boostId, challengeEndsAt, challengeMode, challengeSeed, challengeStartsAt, clearImpact, clearTimers, durationMs, finishGame, previewMs, resetScoreSubmission, runId]);
 
   const handleCardClick = (card: MemoryCard) => {
     if (
@@ -262,6 +294,9 @@ const MemoryTrayGame: React.FC<MiniGameProps> = ({
   }, [score, won]);
 
   if (phase === "result") {
+    if (challengeMode) {
+      return <div className="rounded-2xl border border-violet-200 bg-violet-50 p-5 text-center dark:border-violet-900/60 dark:bg-violet-950/20"><span className="text-4xl">🧠</span><h3 className="mt-2 text-xl font-black">Skorun: {score}</h3><p className="mt-1 text-sm">Rakip skoru: {challenge?.opponentScore ?? "Oynuyor"}</p></div>;
+    }
     return (
       <MiniGameResult
         emoji={rank.emoji}
@@ -342,6 +377,7 @@ const MemoryTrayGame: React.FC<MiniGameProps> = ({
         aria-label="Hafıza Tepsisi kart alanı"
         className="relative overflow-hidden rounded-3xl border-2 border-violet-200 bg-gradient-to-br from-violet-50 via-white to-indigo-100 p-4 outline-none ring-violet-300 focus:ring-4 dark:border-violet-900/60 dark:from-slate-950 dark:via-zinc-900 dark:to-violet-950 dark:focus:ring-violet-800 sm:p-5"
       >
+        {phase === "countdown" && <div className="absolute inset-0 z-10 flex items-center justify-center rounded-2xl bg-slate-950/75 text-5xl font-black text-white" role="status">{challengeStartsAt ? Math.max(1, Math.ceil((Date.parse(challengeStartsAt) - Date.now()) / 1000)) : "GO"}</div>}
         <div
           key={impact?.id ?? "stable-memory"}
           className={`relative grid grid-cols-4 gap-2 sm:gap-3 ${

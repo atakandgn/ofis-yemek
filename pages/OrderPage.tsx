@@ -22,6 +22,7 @@ import BossBattleModal from "../components/BossBattleModal";
 import RewardWheelModal from "../components/games/RewardWheelModal";
 import NotificationCenter from "../components/NotificationCenter";
 import ManualNotificationModal from "../components/ManualNotificationModal";
+import ChallengeCenter from "../components/challenges/ChallengeCenter";
 import DotGrid from "../components/backgrounds/DotGrids";
 import {
   CircleDollarSign,
@@ -132,6 +133,7 @@ const OrderPage: React.FC = () => {
   const [manualNotificationOrder, setManualNotificationOrder] =
     useState<Order | null>(null);
   const [historyRefreshKey, setHistoryRefreshKey] = useState(0);
+  const [challengeRefreshKey, setChallengeRefreshKey] = useState(0);
   const [prefillOrder, setPrefillOrder] = useState<{
     requestId: number;
     choices: OrderItem[];
@@ -416,6 +418,8 @@ const OrderPage: React.FC = () => {
               { position: "top-right", autoClose: 6000 },
             );
           }
+        } else if (data.type === "challengeUpdated") {
+          setChallengeRefreshKey((current) => current + 1);
         }
       } catch (error) {
         console.error("SSE mesaj işleme hatası:", error);
@@ -1515,6 +1519,7 @@ const OrderPage: React.FC = () => {
       /> */}
       {/* Live Chat */}
       <LiveChat sseMessages={chatMessages} />
+      <ChallengeCenter refreshKey={challengeRefreshKey} />
 
       <footer className="py-8 text-center text-slate-400 dark:text-slate-600 text-sm font-medium border-t border-slate-100 dark:border-slate-900 transition-colors duration-300">
         &copy; 2026 ETE Foody Office &bull; Ekip Yemek Siparişi

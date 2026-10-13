@@ -1,4 +1,5 @@
 import assert from "node:assert/strict";
+import { createSeededRandom } from "./gameTypes.js";
 import {
   DETECTIVE_CLUES,
   DETECTIVE_POOL_SIZE,
@@ -8,19 +9,12 @@ import {
   scoreDetectiveAnswer,
 } from "./menuDetectiveRules.js";
 
-const createSeededRandom = (initialSeed: number) => {
-  let seed = initialSeed;
-  return () => {
-    seed = (seed * 48271) % 2_147_483_647;
-    return seed / 2_147_483_647;
-  };
-};
-
 assert.equal(DETECTIVE_POOL_SIZE, 170);
 assert.equal(new Set(DETECTIVE_CLUES.map((clue) => clue.id)).size, DETECTIVE_POOL_SIZE);
 assert.equal(new Set(DETECTIVE_CLUES.map((clue) => clue.clue)).size, DETECTIVE_POOL_SIZE);
 
 const questions = buildDetectiveQuestions(createSeededRandom(17));
+assert.deepEqual(questions, buildDetectiveQuestions(createSeededRandom(17)));
 assert.equal(questions.length, DETECTIVE_QUESTION_COUNT);
 assert.equal(new Set(questions.map((question) => question.id)).size, DETECTIVE_QUESTION_COUNT);
 assert.equal(new Set(questions.map((question) => question.answerId)).size, DETECTIVE_QUESTION_COUNT);

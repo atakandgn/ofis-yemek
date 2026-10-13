@@ -4,6 +4,7 @@ import { ArrowLeft, ArrowRight, Pause, Play, Snowflake } from "lucide-react";
 import GameSoundButton from "./GameSoundButton";
 import MiniGameResult from "./MiniGameResult";
 import type { MiniGameProps } from "./gameTypes";
+import { createSeededRandom } from "./gameTypes";
 import { useGameFeedback } from "./useGameFeedback";
 import { useGameScoreSubmission } from "./useGameScoreSubmission";
 import { createCourierRun, courierObstaclePose, courierSpeedAt, freezeCourierTraffic, moveCourier, ROUTE_LENGTH, ROUTE_SECONDS, type CourierRun } from "./courierRules";
@@ -34,8 +35,16 @@ function snapshot(run: CourierRun) {
 }
 
 function CourierRunGame({ onRetry, ...props }: MiniGameProps & { onRetry: () => void }) {
-  const { boostId, soundEnabled, onToggleSound, onChooseGame, onGoToOrder } = props;
-  const [run] = useState(() => createCourierRun(boostId));
+  const { boostId, soundEnabled, onToggleSound, onChooseGame, onGoToOrder, challenge } = props;
+  const challengeMode = Boolean(challenge);
+  const challengeStartsAt = challenge?.startsAt ?? null;
+  const challengeSeed = challenge?.seed ?? null;
+  const challengeFinishRef = useRef(challenge?.onFinish);
+  challengeFinishRef.current = challenge?.onFinish;
+  const [run] = useState(() => createCourierRun(
+    boostId,
+    challengeSeed === null ? Math.random : createSeededRandom(challengeSeed),
+  ));
   const [view, setView] = useState(() => snapshot(run));
   const [supported, setSupported] = useState<boolean | null>(null);
   const [failed, setFailed] = useState(false);
@@ -62,11 +71,12 @@ function CourierRunGame({ onRetry, ...props }: MiniGameProps & { onRetry: () => 
   }, []);
   const refresh = useCallback(() => setView(snapshot(run)), [run]);
   const pause = useCallback(() => {
+    if (challengeMode) return;
     run.paused = true;
     run.accumulator = 0;
     touchRef.current = null;
     refresh();
-  }, [run, refresh]);
+  }, [challengeMode, run, refresh]);
   const resume = () => {
     if (document.hidden || !document.hasFocus()) return;
     run.paused = false;
@@ -87,11 +97,16 @@ function CourierRunGame({ onRetry, ...props }: MiniGameProps & { onRetry: () => 
   const onReady = useCallback(() => {
     if (run.phase === "loading") {
       run.phase = "ready";
-      run.phaseTime = 0;
+      run.phaseTime = challengeStartsAt
+        ? Math.max(
+            -(Math.max(0, Date.parse(challengeStartsAt) - Date.now()) / 1000),
+            Math.max(0, (Date.now() - Date.parse(challengeStartsAt)) / 1000),
+          )
+        : 0;
       refresh();
       arenaRef.current?.focus({ preventScroll: true });
     }
-  }, [run, refresh]);
+  }, [challengeStartsAt, run, refresh]);
   const onSceneError = useCallback(() => { run.paused = true; setFailed(true); }, [run]);
   const onTick = useCallback(() => {
     for (const event of run.events.splice(0)) {
@@ -108,7 +123,8 @@ function CourierRunGame({ onRetry, ...props }: MiniGameProps & { onRetry: () => 
       if (event === "streak") { playSuccess(); setFeedback(`🔥 ${run.streak} engellik seri! Tempoyu koru.`); }
       if (event === "finished" && !submittedRef.current) {
         submittedRef.current = true;
-        void submit(run.score);
+        if (challengeMode) challengeFinishRef.current?.(run.score);
+        else void submit(run.score);
         if (run.won) {
           playSuccess();
           if (!reducedMotion) confetti({ particleCount: 90, spread: 80, origin: { x: 0.5, y: 0.6 }, zIndex: 1400, disableForReducedMotion: true });
@@ -116,7 +132,7 @@ function CourierRunGame({ onRetry, ...props }: MiniGameProps & { onRetry: () => 
       }
     }
     refresh();
-  }, [run, triggerDamage, playSuccess, submit, reducedMotion, refresh]);
+  }, [challengeMode, run, triggerDamage, playSuccess, submit, reducedMotion, refresh]);
   const move = (direction: -1 | 1) => { moveCourier(run, direction); arenaRef.current?.focus({ preventScroll: true }); };
   const freeze = () => { freezeCourierTraffic(run); refresh(); arenaRef.current?.focus({ preventScroll: true }); };
   const progress = Math.min(100, Math.floor(view.distance / ROUTE_LENGTH * 100));
@@ -130,6 +146,7 @@ function CourierRunGame({ onRetry, ...props }: MiniGameProps & { onRetry: () => 
       <button type="button" onClick={onChooseGame} className="rounded-xl border px-4 py-3 font-bold">Diğer oyunlar</button>
     </div>
   </div>;
+  if (view.phase === "result" && challengeMode) return <div className="rounded-2xl border border-emerald-200 bg-emerald-50 p-5 text-center dark:border-emerald-900/60 dark:bg-emerald-950/20"><span className="text-4xl">🛵</span><h3 className="mt-2 text-xl font-black">Skorun: {view.score}</h3><p className="mt-1 text-sm">Rakip skoru: {challenge?.opponentScore ?? "Oynuyor"}</p></div>;
   if (view.phase === "result") return <MiniGameResult
     emoji={run.won ? "🏁" : "🚧"} title={run.won ? "Teslim edildi!" : "Teslimat başarısız"}
     message={run.won ? "Adrese ulaştın; yemek sıcak, müşteri mutlu. Harika sürüş!" : "Motor engele çarptı. Yeni bir rotada tekrar deneyebilirsin."}

@@ -4,7 +4,7 @@ import { Clock3, Search, ShieldCheck, SkipForward, Trophy } from "lucide-react";
 import GameImpactOverlay from "./GameImpactOverlay";
 import GameSoundButton from "./GameSoundButton";
 import MiniGameResult from "./MiniGameResult";
-import type { MiniGameProps } from "./gameTypes";
+import { createSeededRandom, type MiniGameProps } from "./gameTypes";
 import {
   DETECTIVE_QUESTION_COUNT,
   DETECTIVE_POOL_SIZE,
@@ -24,7 +24,12 @@ const MenuDetectiveGame: React.FC<MiniGameProps> = ({
   onToggleSound,
   onChooseGame,
   onGoToOrder,
+  challenge,
 }) => {
+  const challengeMode = Boolean(challenge);
+  const challengeStartsAt = challenge?.startsAt ?? null;
+  const challengeEndsAt = challenge?.endsAt ?? null;
+  const challengeSeed = challenge?.seed ?? null;
   const config = getDetectiveConfig(boostId);
   const { user } = useAuth();
   const [runId, setRunId] = useState(0);
@@ -61,6 +66,8 @@ const MenuDetectiveGame: React.FC<MiniGameProps> = ({
   const questionLockedRef = useRef(false);
   const gameEndedRef = useRef(false);
   const expireQuestionRef = useRef<() => void>(() => undefined);
+  const challengeFinishRef = useRef(challenge?.onFinish);
+  challengeFinishRef.current = challenge?.onFinish;
   const { impact, triggerDamage, playSuccess, clearImpact } =
     useGameFeedback(soundEnabled, "detective", phase === "playing");
   const {
@@ -90,7 +97,8 @@ const MenuDetectiveGame: React.FC<MiniGameProps> = ({
       clearTimers();
       setCompleted(didComplete);
       setPhase("result");
-      void submitScore(scoreRef.current);
+      if (challengeMode) challengeFinishRef.current?.(scoreRef.current);
+      else void submitScore(scoreRef.current);
       if (
         didComplete &&
         correctAnswersRef.current >= 8 &&
@@ -106,7 +114,7 @@ const MenuDetectiveGame: React.FC<MiniGameProps> = ({
         });
       }
     },
-    [clearTimers, submitScore],
+    [challengeMode, clearTimers, submitScore],
   );
 
   const scheduleQuestionTimeout = useCallback(() => {
@@ -202,12 +210,15 @@ const MenuDetectiveGame: React.FC<MiniGameProps> = ({
     clearTimers();
     clearImpact();
     resetScoreSubmission();
-    const nextQuestions = buildDetectiveQuestions(Math.random, readDetectiveHistory(user?.id));
+    const nextQuestions = buildDetectiveQuestions(
+      challengeSeed === null ? Math.random : createSeededRandom(challengeSeed),
+      challengeMode ? [] : readDetectiveHistory(user?.id),
+    );
     questionsRef.current = nextQuestions;
     questionIndexRef.current = 0;
     scoreRef.current = 0;
     correctAnswersRef.current = 0;
-    shieldAvailableRef.current = boostId === "doner";
+    shieldAvailableRef.current = !challengeMode && boostId === "doner";
     questionLockedRef.current = true;
     gameEndedRef.current = false;
     deadlineRef.current = 0;
@@ -220,14 +231,14 @@ const MenuDetectiveGame: React.FC<MiniGameProps> = ({
     setScore(0);
     setCorrectAnswers(0);
     setRemainingMs(config.durationMs);
-    setShieldAvailable(boostId === "doner");
+    setShieldAvailable(!challengeMode && boostId === "doner");
     setFeedback(`${DETECTIVE_POOL_SIZE} soruluk arşivden gelen ipucunu çöz!`);
     setCompleted(false);
 
-    const startPlaying = () => {
+    const startPlaying = (endAt = Date.now() + config.durationMs) => {
       setPhase("playing");
       questionLockedRef.current = false;
-      deadlineRef.current = Date.now() + config.durationMs;
+      deadlineRef.current = endAt;
       timerIntervalRef.current = window.setInterval(() => {
         if (!deadlineRef.current) return;
         const nextRemaining = Math.max(0, deadlineRef.current - Date.now());
@@ -248,20 +259,38 @@ const MenuDetectiveGame: React.FC<MiniGameProps> = ({
       setCountdown(step);
       countdownTimeoutRef.current = window.setTimeout(() => tickCountdown(step - 1), 1000);
     };
-    tickCountdown(4);
+    if (challengeMode) {
+      const startsAt = challengeStartsAt ? Date.parse(challengeStartsAt) : Date.now();
+      const endsAt = challengeEndsAt ? Date.parse(challengeEndsAt) : startsAt + config.durationMs;
+      const startInterval = window.setInterval(() => {
+        const remainingToStart = startsAt - Date.now();
+        if (remainingToStart > 0) {
+          setCountdown(Math.max(1, Math.ceil(remainingToStart / 1000)));
+          return;
+        }
+        window.clearInterval(startInterval);
+        startPlaying(endsAt);
+      }, 50);
+      timerIntervalRef.current = window.setInterval(() => {
+        if (Date.now() >= endsAt) finishGame(false);
+      }, 100);
+    } else {
+      tickCountdown(4);
+    }
 
     return () => {
       gameEndedRef.current = true;
       clearTimers();
     };
-  }, [boostId, clearImpact, clearTimers, config.durationMs, finishGame, resetScoreSubmission, runId, scheduleQuestionTimeout, user?.id]);
+  }, [boostId, challengeEndsAt, challengeMode, challengeSeed, challengeStartsAt, clearImpact, clearTimers, config.durationMs, finishGame, resetScoreSubmission, runId, scheduleQuestionTimeout, user?.id]);
 
   useEffect(() => {
+    if (challengeMode) return;
     const question = questions[questionIndex];
     if (phase === "playing" && question) {
       rememberDetectiveQuestion(user?.id, question.id);
     }
-  }, [phase, questions, questionIndex, user?.id]);
+  }, [challengeMode, phase, questions, questionIndex, user?.id]);
 
   const rank = useMemo(() => {
     if (correctAnswers === DETECTIVE_QUESTION_COUNT) {
@@ -277,6 +306,9 @@ const MenuDetectiveGame: React.FC<MiniGameProps> = ({
   }, [correctAnswers]);
 
   if (phase === "result") {
+    if (challengeMode) {
+      return <div className="rounded-2xl border border-fuchsia-200 bg-fuchsia-50 p-5 text-center dark:border-fuchsia-900/60 dark:bg-fuchsia-950/20"><span className="text-4xl">🕵️</span><h3 className="mt-2 text-xl font-black">Skorun: {score}</h3><p className="mt-1 text-sm">Rakip skoru: {challenge?.opponentScore ?? "Oynuyor"}</p></div>;
+    }
     return (
       <MiniGameResult
         emoji={rank.emoji}

@@ -157,6 +157,40 @@ export type MiniGameId =
   | "detective";
 export type BossBoostId = "focus" | "doner" | "ayran";
 
+export interface ChallengeUser {
+  id: number;
+  username: string;
+}
+
+export interface GameChallenge {
+  id: number;
+  gameId: MiniGameId;
+  seed: number;
+  status:
+    | "pending"
+    | "ready"
+    | "playing"
+    | "completed"
+    | "declined"
+    | "cancelled"
+    | "expired";
+  challenger: ChallengeUser & { ready: boolean; score: number | null };
+  opponent: ChallengeUser & { ready: boolean; score: number | null };
+  createdAt: string;
+  expiresAt: string;
+  startsAt: string | null;
+  endsAt: string | null;
+  completedAt: string | null;
+  isIncoming: boolean;
+  winnerId: number | null;
+  outcome: "win" | "loss" | "draw" | "no-contest" | null;
+}
+
+export interface ChallengeListResponse {
+  users: ChallengeUser[];
+  challenges: GameChallenge[];
+}
+
 export interface GameLeaderboardEntry {
   userId: number;
   rank: number;

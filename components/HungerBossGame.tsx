@@ -4,7 +4,7 @@ import { Clock3, ShieldCheck, SkipForward, Trophy } from "lucide-react";
 import GameImpactOverlay from "./games/GameImpactOverlay";
 import GameSoundButton from "./games/GameSoundButton";
 import MiniGameResult from "./games/MiniGameResult";
-import type { BossBoostId, MiniGameProps } from "./games/gameTypes";
+import { createSeededRandom, type BossBoostId, type MiniGameProps } from "./games/gameTypes";
 import { useGameFeedback } from "./games/useGameFeedback";
 import { useGameScoreSubmission } from "./games/useGameScoreSubmission";
 
@@ -52,22 +52,24 @@ const BOOST_DETAILS: Record<
   },
 };
 
-const getRandomItem = <T,>(items: T[]): T =>
-  items[Math.floor(Math.random() * items.length)];
-
 const HungerBossGame: React.FC<MiniGameProps> = ({
   boostId,
   soundEnabled,
   onToggleSound,
   onChooseGame,
   onGoToOrder,
+  challenge,
 }) => {
+  const challengeMode = Boolean(challenge);
+  const challengeStartsAt = challenge?.startsAt ?? null;
+  const challengeEndsAt = challenge?.endsAt ?? null;
+  const challengeSeed = challenge?.seed ?? null;
   const durationMs = boostId === "ayran" ? 15_000 : 12_000;
   const targetLifetimeMs = boostId === "focus" ? 1_200 : 850;
   const boost = BOOST_DETAILS[boostId];
 
   const [runId, setRunId] = useState(0);
-  const [phase, setPhase] = useState<"playing" | "result">("playing");
+  const [phase, setPhase] = useState<"countdown" | "playing" | "result">("playing");
   const [score, setScore] = useState(0);
   const [bossHealth, setBossHealth] = useState(100);
   const [remainingMs, setRemainingMs] = useState(durationMs);
@@ -79,6 +81,8 @@ const HungerBossGame: React.FC<MiniGameProps> = ({
   const gameAreaRef = useRef<HTMLDivElement>(null);
   const deadlineRef = useRef(0);
   const targetIdRef = useRef(0);
+  const challengeSeedRef = useRef<number | null>(challengeSeed);
+  challengeSeedRef.current = challengeSeed;
   const targetTimeoutRef = useRef<number | null>(null);
   const timerIntervalRef = useRef<number | null>(null);
   const focusTimeoutRef = useRef<number | null>(null);
@@ -87,6 +91,9 @@ const HungerBossGame: React.FC<MiniGameProps> = ({
   const bossHealthRef = useRef(100);
   const shieldAvailableRef = useRef(boostId === "doner");
   const spawnTargetRef = useRef<() => void>(() => undefined);
+  const randomRef = useRef(Math.random);
+  const challengeFinishRef = useRef(challenge?.onFinish);
+  challengeFinishRef.current = challenge?.onFinish;
   const { impact, triggerDamage, clearImpact } =
     useGameFeedback(soundEnabled, "hunger", phase === "playing");
   const {
@@ -119,7 +126,8 @@ const HungerBossGame: React.FC<MiniGameProps> = ({
       setTarget(null);
       setWon(didWin);
       setPhase("result");
-      void submitScore(scoreRef.current);
+      if (challengeMode) challengeFinishRef.current?.(scoreRef.current);
+      else void submitScore(scoreRef.current);
 
       if (
         didWin &&
@@ -136,21 +144,25 @@ const HungerBossGame: React.FC<MiniGameProps> = ({
         });
       }
     },
-    [clearTimers, submitScore],
+    [challengeMode, clearTimers, submitScore],
   );
 
   const createTarget = useCallback((): GameTarget => {
-    const isFood = Math.random() < 0.7;
-    const item = getRandomItem(isFood ? FOODS : HAZARDS);
     targetIdRef.current += 1;
+    const targetId = targetIdRef.current;
+    const random = challengeSeedRef.current === null
+      ? randomRef.current
+      : createSeededRandom(challengeSeedRef.current + targetId * 104_729);
+    const isFood = random() < 0.7;
+    const item = (isFood ? FOODS : HAZARDS)[Math.floor(random() * (isFood ? FOODS : HAZARDS).length)];
 
     return {
-      id: targetIdRef.current,
+      id: targetId,
       type: isFood ? "food" : "hazard",
       emoji: item.emoji,
       label: item.label,
-      x: 10 + Math.random() * 80,
-      y: 25 + Math.random() * 60,
+      x: 10 + random() * 80,
+      y: 25 + random() * 60,
     };
   }, []);
 
@@ -175,24 +187,32 @@ const HungerBossGame: React.FC<MiniGameProps> = ({
     clearImpact();
     resetScoreSubmission();
     gameEndedRef.current = false;
+    randomRef.current = challengeSeed === null ? Math.random : createSeededRandom(challengeSeed);
     scoreRef.current = 0;
     bossHealthRef.current = 100;
-    shieldAvailableRef.current = boostId === "doner";
+    shieldAvailableRef.current = !challengeMode && boostId === "doner";
 
-    setPhase("playing");
+    setPhase(challengeMode ? "countdown" : "playing");
     setScore(0);
     setBossHealth(100);
     setRemainingMs(durationMs);
     setTarget(null);
-    setShieldAvailable(boostId === "doner");
+    setShieldAvailable(!challengeMode && boostId === "doner");
     setWon(false);
     setFeedback("Yemekleri yakala, ofis engellerinden kaç!");
 
-    deadlineRef.current = Date.now() + durationMs;
-    spawnTargetRef.current();
+    const startsAt = challengeStartsAt ? Date.parse(challengeStartsAt) : Date.now();
+    deadlineRef.current = challengeEndsAt ? Date.parse(challengeEndsAt) : startsAt + durationMs;
+    let started = false;
     timerIntervalRef.current = window.setInterval(() => {
-      const nextRemaining = Math.max(0, deadlineRef.current - Date.now());
+      const now = Date.now();
+      const nextRemaining = Math.max(0, deadlineRef.current - now);
       setRemainingMs(nextRemaining);
+      if (!started && now >= startsAt) {
+        started = true;
+        setPhase("playing");
+        spawnTargetRef.current();
+      }
       if (nextRemaining <= 0) finishGame(false);
     }, 100);
 
@@ -205,7 +225,7 @@ const HungerBossGame: React.FC<MiniGameProps> = ({
       gameEndedRef.current = true;
       clearTimers();
     };
-  }, [boostId, clearImpact, clearTimers, durationMs, finishGame, resetScoreSubmission, runId]);
+  }, [boostId, challengeEndsAt, challengeMode, challengeSeed, challengeStartsAt, clearImpact, clearTimers, durationMs, finishGame, resetScoreSubmission, runId]);
 
   const handleTargetClick = (clickedTarget: GameTarget) => {
     if (gameEndedRef.current || target?.id !== clickedTarget.id) return;
@@ -277,6 +297,9 @@ const HungerBossGame: React.FC<MiniGameProps> = ({
   }, [score, won]);
 
   if (phase === "result") {
+    if (challengeMode) {
+      return <div className="rounded-2xl border border-rose-200 bg-rose-50 p-5 text-center dark:border-rose-900/60 dark:bg-rose-950/20"><span className="text-4xl">👹</span><h3 className="mt-2 text-xl font-black">Skorun: {score}</h3><p className="mt-1 text-sm">Rakip skoru: {challenge.opponentScore ?? "Oynuyor"}</p></div>;
+    }
     return (
       <MiniGameResult
         emoji={rank.emoji}
@@ -363,6 +386,7 @@ const HungerBossGame: React.FC<MiniGameProps> = ({
         }}
         className="relative h-[clamp(240px,38vh,330px)] overflow-hidden rounded-3xl border-2 border-indigo-200 bg-gradient-to-br from-indigo-50 via-white to-violet-100 outline-none ring-indigo-300 focus:ring-4 dark:border-indigo-900/60 dark:from-slate-950 dark:via-zinc-900 dark:to-indigo-950 dark:focus:ring-indigo-800"
       >
+        {phase === "countdown" && <div className="absolute inset-0 z-30 flex items-center justify-center bg-slate-950/75 text-5xl font-black text-white" role="status">{challengeStartsAt ? Math.max(1, Math.ceil((Date.parse(challengeStartsAt) - Date.now()) / 1000)) : "GO"}</div>}
         <GameSoundButton
           enabled={soundEnabled}
           onToggle={onToggleSound}

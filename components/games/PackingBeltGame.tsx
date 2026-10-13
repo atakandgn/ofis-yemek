@@ -4,7 +4,7 @@ import { CheckCircle2, Clock3, PackageCheck, ShieldCheck, SkipForward, Trophy } 
 import GameImpactOverlay from "./GameImpactOverlay";
 import GameSoundButton from "./GameSoundButton";
 import MiniGameResult from "./MiniGameResult";
-import type { MiniGameProps } from "./gameTypes";
+import { createSeededRandom, type MiniGameProps } from "./gameTypes";
 import { useGameFeedback } from "./useGameFeedback";
 import { useGameScoreSubmission } from "./useGameScoreSubmission";
 
@@ -24,20 +24,20 @@ const PRODUCTS: readonly Product[] = [
 ];
 const TARGET_ORDERS = 10;
 
-const shuffle = <T,>(items: readonly T[]): T[] => {
+const shuffle = <T,>(items: readonly T[], random: () => number): T[] => {
   const next = [...items];
   for (let index = next.length - 1; index > 0; index -= 1) {
-    const target = Math.floor(Math.random() * (index + 1));
+    const target = Math.floor(random() * (index + 1));
     [next[index], next[target]] = [next[target], next[index]];
   }
   return next;
 };
 
-function createOptions(required: Product): Product[] {
+function createOptions(required: Product, random: () => number): Product[] {
   return shuffle([
     required,
-    ...shuffle(PRODUCTS.filter((product) => product.id !== required.id)).slice(0, 2),
-  ]);
+    ...shuffle(PRODUCTS.filter((product) => product.id !== required.id), random).slice(0, 2),
+  ], random);
 }
 
 const PackingBeltGame: React.FC<MiniGameProps> = ({
@@ -46,19 +46,24 @@ const PackingBeltGame: React.FC<MiniGameProps> = ({
   onToggleSound,
   onChooseGame,
   onGoToOrder,
+  challenge,
 }) => {
+  const challengeMode = Boolean(challenge);
+  const challengeStartsAt = challenge?.startsAt ?? null;
+  const challengeEndsAt = challenge?.endsAt ?? null;
+  const challengeSeed = challenge?.seed ?? null;
   const durationMs = boostId === "ayran" ? 23_000 : 20_000;
   const ticketDurationMs = boostId === "focus" ? 2_250 : 1_800;
   const correctPoints = boostId === "focus" ? 12 : 10;
   const initialProduct = PRODUCTS[0];
 
   const [runId, setRunId] = useState(0);
-  const [phase, setPhase] = useState<"playing" | "result">("playing");
+  const [phase, setPhase] = useState<"countdown" | "playing" | "result">(challengeMode ? "countdown" : "playing");
   const [score, setScore] = useState(0);
   const [round, setRound] = useState(1);
   const [correctOrders, setCorrectOrders] = useState(0);
   const [requiredProduct, setRequiredProduct] = useState<Product>(initialProduct);
-  const [options, setOptions] = useState<Product[]>(() => createOptions(initialProduct));
+  const [options, setOptions] = useState<Product[]>(() => createOptions(initialProduct, Math.random));
   const [remainingMs, setRemainingMs] = useState(durationMs);
   const [shieldAvailable, setShieldAvailable] = useState(boostId === "doner");
   const [feedback, setFeedback] = useState("Fişteki ürünü bul ve pakete gönder!");
@@ -78,6 +83,9 @@ const PackingBeltGame: React.FC<MiniGameProps> = ({
   const roundLockedRef = useRef(false);
   const gameEndedRef = useRef(false);
   const expireTicketRef = useRef<() => void>(() => undefined);
+  const randomRef = useRef(Math.random);
+  const challengeFinishRef = useRef(challenge?.onFinish);
+  challengeFinishRef.current = challenge?.onFinish;
   const { impact, triggerDamage, playSuccess, clearImpact } =
     useGameFeedback(soundEnabled, "packing", phase === "playing");
   const {
@@ -105,7 +113,8 @@ const PackingBeltGame: React.FC<MiniGameProps> = ({
       clearTimers();
       setWon(didWin);
       setPhase("result");
-      void submitScore(scoreRef.current);
+      if (challengeMode) challengeFinishRef.current?.(scoreRef.current);
+      else void submitScore(scoreRef.current);
       if (didWin && !window.matchMedia("(prefers-reduced-motion: reduce)").matches) {
         confetti({
           particleCount: 100,
@@ -117,7 +126,7 @@ const PackingBeltGame: React.FC<MiniGameProps> = ({
         });
       }
     },
-    [clearTimers, submitScore],
+    [challengeMode, clearTimers, submitScore],
   );
 
   const startRound = useCallback(
@@ -127,13 +136,13 @@ const PackingBeltGame: React.FC<MiniGameProps> = ({
         finishGame(correctOrdersRef.current === TARGET_ORDERS);
         return;
       }
-      const nextRequired = PRODUCTS[Math.floor(Math.random() * PRODUCTS.length)];
+      const nextRequired = PRODUCTS[Math.floor(randomRef.current() * PRODUCTS.length)];
       roundRef.current = nextRound;
       requiredProductRef.current = nextRequired;
       roundLockedRef.current = false;
       setRound(nextRound);
       setRequiredProduct(nextRequired);
-      setOptions(createOptions(nextRequired));
+      setOptions(createOptions(nextRequired, randomRef.current));
       if (ticketTimeoutRef.current !== null) window.clearTimeout(ticketTimeoutRef.current);
       ticketTimeoutRef.current = window.setTimeout(
         () => expireTicketRef.current(),
@@ -187,34 +196,39 @@ const PackingBeltGame: React.FC<MiniGameProps> = ({
     clearImpact();
     resetScoreSubmission();
     gameEndedRef.current = false;
-    roundLockedRef.current = false;
+    roundLockedRef.current = challengeMode;
     scoreRef.current = 0;
     roundRef.current = 1;
     correctOrdersRef.current = 0;
-    shieldAvailableRef.current = boostId === "doner";
-    const firstRequired = PRODUCTS[Math.floor(Math.random() * PRODUCTS.length)];
+    shieldAvailableRef.current = !challengeMode && boostId === "doner";
+    randomRef.current = challengeSeed === null ? Math.random : createSeededRandom(challengeSeed);
+    const firstRequired = PRODUCTS[Math.floor(randomRef.current() * PRODUCTS.length)];
     requiredProductRef.current = firstRequired;
-    setPhase("playing");
+    setPhase(challengeMode ? "countdown" : "playing");
     setScore(0);
     setRound(1);
     setCorrectOrders(0);
     setRequiredProduct(firstRequired);
-    setOptions(createOptions(firstRequired));
+    setOptions(createOptions(firstRequired, randomRef.current));
     setRemainingMs(durationMs);
-    setShieldAvailable(boostId === "doner");
+    setShieldAvailable(!challengeMode && boostId === "doner");
     setFeedback("Fişteki ürünü bul ve pakete gönder!");
     setWon(false);
 
-    deadlineRef.current = Date.now() + durationMs;
+    const startsAt = challengeStartsAt ? Date.parse(challengeStartsAt) : Date.now();
+    deadlineRef.current = challengeEndsAt ? Date.parse(challengeEndsAt) : startsAt + durationMs;
     timerIntervalRef.current = window.setInterval(() => {
-      const nextRemaining = Math.max(0, deadlineRef.current - Date.now());
+      const now = Date.now();
+      const nextRemaining = Math.max(0, deadlineRef.current - now);
       setRemainingMs(nextRemaining);
+      if (now >= startsAt && roundLockedRef.current) {
+        setPhase("playing");
+        roundLockedRef.current = false;
+        ticketTimeoutRef.current = window.setTimeout(() => expireTicketRef.current(), ticketDurationMs);
+      }
       if (nextRemaining <= 0) finishGame(false);
     }, 100);
-    ticketTimeoutRef.current = window.setTimeout(
-      () => expireTicketRef.current(),
-      ticketDurationMs,
-    );
+    if (!challengeMode) ticketTimeoutRef.current = window.setTimeout(() => expireTicketRef.current(), ticketDurationMs);
     focusTimeoutRef.current = window.setTimeout(() => {
       gameAreaRef.current?.focus({ preventScroll: true });
       focusTimeoutRef.current = null;
@@ -224,10 +238,10 @@ const PackingBeltGame: React.FC<MiniGameProps> = ({
       gameEndedRef.current = true;
       clearTimers();
     };
-  }, [boostId, clearImpact, clearTimers, durationMs, finishGame, resetScoreSubmission, runId, ticketDurationMs]);
+  }, [boostId, challengeEndsAt, challengeMode, challengeSeed, challengeStartsAt, clearImpact, clearTimers, durationMs, finishGame, resetScoreSubmission, runId, ticketDurationMs]);
 
   const packProduct = (product: Product) => {
-    if (gameEndedRef.current || roundLockedRef.current) return;
+    if (gameEndedRef.current || roundLockedRef.current || phase !== "playing") return;
     roundLockedRef.current = true;
     if (ticketTimeoutRef.current !== null) window.clearTimeout(ticketTimeoutRef.current);
     if (product.id === requiredProductRef.current.id) {
@@ -260,6 +274,9 @@ const PackingBeltGame: React.FC<MiniGameProps> = ({
   }, [correctOrders, won]);
 
   if (phase === "result") {
+    if (challengeMode) {
+      return <div className="rounded-2xl border border-sky-200 bg-sky-50 p-5 text-center dark:border-sky-900/60 dark:bg-sky-950/20"><span className="text-4xl">📦</span><h3 className="mt-2 text-xl font-black">Skorun: {score}</h3><p className="mt-1 text-sm">Rakip skoru: {challenge?.opponentScore ?? "Oynuyor"}</p></div>;
+    }
     return (
       <MiniGameResult
         emoji={rank.emoji}
@@ -320,6 +337,7 @@ const PackingBeltGame: React.FC<MiniGameProps> = ({
         aria-label="Paketleme Bandı oyun alanı. Ürün seçmek için 1, 2 veya 3 tuşuna basın."
         className="relative overflow-hidden rounded-3xl border-2 border-sky-200 bg-gradient-to-br from-sky-50 via-white to-indigo-100 p-4 outline-none ring-sky-300 focus:ring-4 dark:border-sky-900/60 dark:from-slate-950 dark:via-zinc-900 dark:to-indigo-950 dark:focus:ring-sky-800 sm:p-5"
       >
+        {phase === "countdown" && <div className="absolute inset-0 z-10 flex items-center justify-center rounded-2xl bg-slate-950/75 text-5xl font-black text-white" role="status">{challengeStartsAt ? Math.max(1, Math.ceil((Date.parse(challengeStartsAt) - Date.now()) / 1000)) : "GO"}</div>}
         <div key={impact?.id ?? "stable-belt"} className={`${impact ? impact.blocked ? "animate-game-block" : "animate-game-damage" : ""}`}>
           <div className="mx-auto max-w-sm rounded-2xl border-2 border-dashed border-indigo-300 bg-white/90 p-3 text-center shadow-sm dark:border-indigo-800 dark:bg-zinc-900/80">
             <p className="text-[9px] font-black uppercase tracking-[0.18em] text-indigo-500">Sipariş fişi #{round}</p>

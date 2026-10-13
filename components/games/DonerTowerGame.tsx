@@ -25,19 +25,44 @@ const TARGET_LAYERS = 9;
 
 const getMaxX = (width: number) => 100 - width - MIN_X;
 
+function seededStart(seed: number) {
+  let value = seed | 0;
+  const next = () => {
+    value ^= value << 13;
+    value ^= value >>> 17;
+    value ^= value << 5;
+    return (value >>> 0) / 4_294_967_296;
+  };
+  return {
+    x: MIN_X + next() * (getMaxX(INITIAL_BLOCK_WIDTH) - MIN_X),
+    direction: next() < 0.5 ? -1 : 1,
+  };
+}
+
 const DonerTowerGame: React.FC<MiniGameProps> = ({
   boostId,
   soundEnabled,
   onToggleSound,
   onChooseGame,
   onGoToOrder,
+  challenge,
 }) => {
-  const durationMs = boostId === "ayran" ? 21_000 : 18_000;
-  const baseSpeed = boostId === "focus" ? 28.8 : 36;
-  const maxLives = boostId === "doner" ? 3 : 2;
+  const challengeMode = Boolean(challenge);
+  const challengeStartsAt = challenge?.startsAt ?? null;
+  const challengeEndsAt = challenge?.endsAt ?? null;
+  const challengeSeed = challenge?.seed ?? null;
+  const durationMs = challengeMode
+    ? 18_000
+    : boostId === "ayran"
+      ? 21_000
+      : 18_000;
+  const baseSpeed = !challengeMode && boostId === "focus" ? 28.8 : 36;
+  const maxLives = !challengeMode && boostId === "doner" ? 3 : 2;
 
   const [runId, setRunId] = useState(0);
-  const [phase, setPhase] = useState<"playing" | "result">("playing");
+  const [phase, setPhase] = useState<"countdown" | "playing" | "result">(
+    challengeMode ? "countdown" : "playing",
+  );
   const [layers, setLayers] = useState<TowerLayer[]>([]);
   const [currentX, setCurrentX] = useState(MIN_X);
   const [currentWidth, setCurrentWidth] = useState(INITIAL_BLOCK_WIDTH);
@@ -65,6 +90,8 @@ const DonerTowerGame: React.FC<MiniGameProps> = ({
   const livesRef = useRef(maxLives);
   const dropLockedRef = useRef(false);
   const gameEndedRef = useRef(false);
+  const challengeFinishRef = useRef(challenge?.onFinish);
+  challengeFinishRef.current = challenge?.onFinish;
   const { impact, triggerDamage, playSuccess, clearImpact } =
     useGameFeedback(soundEnabled, "tower", phase === "playing");
   const {
@@ -106,7 +133,8 @@ const DonerTowerGame: React.FC<MiniGameProps> = ({
       setDropLocked(true);
       setWon(didWin);
       setPhase("result");
-      void submitScore(scoreRef.current);
+      if (challengeMode) challengeFinishRef.current?.(scoreRef.current);
+      else void submitScore(scoreRef.current);
 
       if (
         didWin &&
@@ -123,7 +151,7 @@ const DonerTowerGame: React.FC<MiniGameProps> = ({
         });
       }
     },
-    [clearTimers, submitScore],
+    [challengeMode, clearTimers, submitScore],
   );
 
   const resetMovingLayer = useCallback((level: number, width: number) => {
@@ -155,14 +183,16 @@ const DonerTowerGame: React.FC<MiniGameProps> = ({
     levelRef.current = 0;
     scoreRef.current = 0;
     livesRef.current = maxLives;
-    currentXRef.current = MIN_X;
+    const seeded = challengeSeed === null ? null : seededStart(challengeSeed);
+    const initialX = seeded?.x ?? MIN_X;
+    currentXRef.current = initialX;
     currentWidthRef.current = INITIAL_BLOCK_WIDTH;
-    directionRef.current = 1;
+    directionRef.current = seeded?.direction ?? 1;
     lastFrameTimeRef.current = 0;
 
-    setPhase("playing");
+    setPhase(challengeMode ? "countdown" : "playing");
     setLayers([]);
-    setCurrentX(MIN_X);
+    setCurrentX(initialX);
     setCurrentWidth(INITIAL_BLOCK_WIDTH);
     setScore(0);
     setLives(maxLives);
@@ -171,10 +201,16 @@ const DonerTowerGame: React.FC<MiniGameProps> = ({
     setWon(false);
     setFeedback("Doğru anda bırak ve kuleyi yükselt!");
 
-    deadlineRef.current = Date.now() + durationMs;
+    const startsAt = challengeStartsAt ? Date.parse(challengeStartsAt) : Date.now();
+    deadlineRef.current = challengeEndsAt
+      ? Date.parse(challengeEndsAt)
+      : startsAt + durationMs;
     timerIntervalRef.current = window.setInterval(() => {
-      const nextRemaining = Math.max(0, deadlineRef.current - Date.now());
+      const now = Date.now();
+      const nextRemaining = Math.max(0, deadlineRef.current - now);
       setRemainingMs(nextRemaining);
+      if (now < startsAt) return;
+      setPhase("playing");
       if (nextRemaining <= 0) finishGame(false);
     }, 100);
 
@@ -187,7 +223,7 @@ const DonerTowerGame: React.FC<MiniGameProps> = ({
       );
       lastFrameTimeRef.current = timestamp;
 
-      if (!dropLockedRef.current) {
+      if (Date.now() >= startsAt && !dropLockedRef.current) {
         const speed = baseSpeed * (1 + levelRef.current * 0.08);
         const maxX = getMaxX(currentWidthRef.current);
         let nextX =
@@ -215,10 +251,14 @@ const DonerTowerGame: React.FC<MiniGameProps> = ({
       gameEndedRef.current = true;
       clearTimers();
     };
-  }, [baseSpeed, boostId, clearImpact, clearTimers, durationMs, finishGame, maxLives, resetScoreSubmission, runId]);
+  }, [baseSpeed, boostId, challengeEndsAt, challengeMode, challengeSeed, challengeStartsAt, clearImpact, clearTimers, durationMs, finishGame, maxLives, resetScoreSubmission, runId]);
 
   const handleDrop = () => {
-    if (gameEndedRef.current || dropLockedRef.current) return;
+    if (
+      gameEndedRef.current ||
+      dropLockedRef.current ||
+      (challengeStartsAt !== null && Date.now() < Date.parse(challengeStartsAt))
+    ) return;
 
     const previousLayer = layersRef.current[layersRef.current.length - 1];
     const previousCenter = previousLayer
@@ -327,6 +367,20 @@ const DonerTowerGame: React.FC<MiniGameProps> = ({
   }, [score, won]);
 
   if (phase === "result") {
+    if (challengeMode) {
+      return (
+        <div className="rounded-2xl border border-orange-200 bg-orange-50 p-5 text-center dark:border-orange-900/60 dark:bg-orange-950/20">
+          <span className="text-4xl" aria-hidden="true">🥙</span>
+          <h3 className="mt-2 text-xl font-black text-slate-900 dark:text-white">Senin skorun: {score}</h3>
+          <p className="mt-1 text-sm font-bold text-slate-600 dark:text-zinc-300">
+            {challenge?.opponentScore === null || challenge?.opponentScore === undefined
+              ? "Rakibin turunu tamamlıyor…"
+              : `Rakip skoru: ${challenge.opponentScore}`}
+          </p>
+          <p className="mt-2 text-xs text-slate-500 dark:text-zinc-400">Sunucu sonucu kaydediyor. Bu maç solo lig puanını etkilemez.</p>
+        </div>
+      );
+    }
     return (
       <MiniGameResult
         emoji={rank.emoji}
@@ -465,12 +519,22 @@ const DonerTowerGame: React.FC<MiniGameProps> = ({
 
           <GameImpactOverlay impact={impact} damageLabel="-1 Can" />
         </div>
+        {phase === "countdown" && (
+          <div className="absolute inset-0 z-10 flex flex-col items-center justify-center bg-slate-950/70 text-center text-white backdrop-blur-sm" role="status" aria-live="assertive">
+            <p className="text-xs font-black uppercase tracking-[0.2em] text-orange-200">Rakibinle aynı anda başlıyorsun</p>
+            <p className="mt-2 text-6xl font-black tabular-nums">
+              {challengeStartsAt && Date.now() < Date.parse(challengeStartsAt)
+                ? Math.max(1, Math.ceil((Date.parse(challengeStartsAt) - Date.now()) / 1000))
+                : "GO!"}
+            </p>
+          </div>
+        )}
       </div>
 
       <button
         type="button"
         onClick={handleDrop}
-        disabled={dropLocked}
+        disabled={dropLocked || phase !== "playing"}
         className="mt-3 w-full rounded-2xl bg-gradient-to-r from-orange-500 to-amber-500 px-5 py-3.5 text-sm font-black text-white shadow-lg shadow-orange-500/25 transition hover:from-orange-600 hover:to-amber-600 focus:outline-none focus:ring-4 focus:ring-orange-300 disabled:cursor-wait disabled:opacity-60 dark:focus:ring-orange-900"
       >
         Katı Bırak 🥙

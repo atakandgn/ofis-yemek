@@ -12,6 +12,7 @@ import restaurantRoutes from "./routes/restaurant.routes.js";
 import voteRoutes from "./routes/vote.routes.js";
 import gameScoreRoutes from "./routes/game-score.routes.js";
 import notificationRoutes from "./routes/notification.routes.js";
+import challengeRoutes from "./routes/challenge.routes.js";
 import { errorHandler } from "./middlewares/errorHandler.js";
 import { authMiddleware, requireCompleteProfile } from "./middlewares/auth.js";
 import { settingsController } from "./controllers/settings.controller.js";
@@ -40,6 +41,7 @@ app.use("/api/chat", chatRoutes);
 app.use("/api/events", eventsRoutes);
 app.use("/api/games", gameScoreRoutes);
 app.use("/api/notifications", notificationRoutes);
+app.use("/api/challenges", challengeRoutes);
 
 // ── Standalone endpoints ──────────────────────────────────────────────────────
 // GET /api/ordering-status
