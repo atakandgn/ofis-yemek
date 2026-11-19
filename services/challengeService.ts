@@ -1,5 +1,5 @@
 import { API_BASE_URL } from "../constants";
-import type { ChallengeListResponse, GameChallenge, MiniGameId } from "../types";
+import type { ChallengeGameId, ChallengeListResponse, GameChallenge } from "../types";
 
 const endpoint = `${API_BASE_URL}/challenges`;
 
@@ -30,7 +30,7 @@ export const challengeService = {
   list(token: string): Promise<ChallengeListResponse> {
     return request(token);
   },
-  create(token: string, opponentId: number, gameId: MiniGameId): Promise<GameChallenge> {
+  create(token: string, opponentId: number, gameId: ChallengeGameId): Promise<GameChallenge> {
     return post(token, "", { opponentId, gameId });
   },
   accept(token: string, id: number): Promise<GameChallenge> {

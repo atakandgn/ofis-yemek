@@ -13,6 +13,7 @@ const CHALLENGE_GAME_RULES = {
   courier: { durationMs: 67_000, maxScore: 100 },
   packing: { durationMs: 20_000, maxScore: 100 },
   detective: { durationMs: 25_000, maxScore: 100 },
+  headball: { durationMs: 90_000, maxScore: 999 },
 } as const;
 const CHALLENGE_GAME_IDS = Object.keys(CHALLENGE_GAME_RULES) as ChallengeGameId[];
 
@@ -183,6 +184,9 @@ export const challengeService = {
 
   submitScore(userId: number, id: number, input: { score?: unknown }) {
     let row = getRequired(id, userId);
+    if (row.game_id === "headball") {
+      fail(403, "Kafa Topu skoru yalnızca maç sunucusu tarafından kaydedilebilir");
+    }
     const score = Number(input.score);
     const maxScore = CHALLENGE_GAME_RULES[row.game_id].maxScore;
     if (!Number.isInteger(score) || score < 0 || score > maxScore) {
@@ -201,5 +205,40 @@ export const challengeService = {
     }
     notify(row);
     return toDto(row, userId);
+  },
+
+  recordHeadballGoals(id: number, challengerScore: number, opponentScore: number) {
+    if (
+      !Number.isInteger(challengerScore) || challengerScore < 0 || challengerScore > 999 ||
+      !Number.isInteger(opponentScore) || opponentScore < 0 || opponentScore > 999
+    ) {
+      fail(400, "Kafa Topu gol skoru geçersiz");
+    }
+    const row = challengeRepo.getById(id);
+    if (!row || row.game_id !== "headball" || row.status !== "playing") {
+      fail(409, "Kafa Topu maçı aktif değil");
+    }
+    if (!challengeRepo.updateHeadballGoals(id, challengerScore, opponentScore)) {
+      fail(409, "Kafa Topu skoru güncellenemedi");
+    }
+    const updated = challengeRepo.getById(id)!;
+    notify(updated);
+    return updated;
+  },
+
+  finishHeadballMatch(id: number, now = new Date()) {
+    const row = challengeRepo.getById(id);
+    if (!row || row.game_id !== "headball" || row.status !== "playing" || !row.ends_at) {
+      return row ?? null;
+    }
+    if (now.getTime() < Date.parse(row.ends_at)) return row;
+    challengeRepo.complete(id, row.challenger_score, row.opponent_score, now.toISOString());
+    const updated = challengeRepo.getById(id)!;
+    notify(updated);
+    return updated;
+  },
+
+  closeInterruptedHeadballMatches(now = new Date()) {
+    return challengeRepo.closeInterruptedHeadballMatches(now.toISOString());
   },
 };

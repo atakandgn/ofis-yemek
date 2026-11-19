@@ -6,7 +6,8 @@ export type ChallengeGameId =
   | "tower"
   | "courier"
   | "packing"
-  | "detective";
+  | "detective"
+  | "headball";
 export type ChallengeStatus =
   | "pending"
   | "ready"
@@ -159,5 +160,28 @@ export const challengeRepo = {
        SET status = 'completed', challenger_score = ?, opponent_score = ?, completed_at = ?
        WHERE id = ? AND status = 'playing'`,
     ).run(challengerScore, opponentScore, completedAt, id);
+  },
+
+  updateHeadballGoals(id: number, challengerScore: number, opponentScore: number): boolean {
+    const result = db
+      .prepare(
+        `UPDATE game_challenges
+         SET challenger_score = ?, opponent_score = ?
+         WHERE id = ? AND game_id = 'headball' AND status = 'playing'`,
+      )
+      .run(challengerScore, opponentScore, id);
+    return result.changes === 1;
+  },
+
+  closeInterruptedHeadballMatches(completedAt: string): number {
+    const result = db
+      .prepare(
+        `UPDATE game_challenges
+         SET status = 'completed', challenger_score = NULL, opponent_score = NULL,
+             completed_at = ?
+         WHERE game_id = 'headball' AND status = 'playing'`,
+      )
+      .run(completedAt);
+    return result.changes;
   },
 };

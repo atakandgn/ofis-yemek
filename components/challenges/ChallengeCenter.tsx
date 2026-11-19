@@ -2,18 +2,19 @@ import React, { Suspense, lazy, useEffect, useMemo, useRef, useState } from "rea
 import ReactDOM from "react-dom";
 import { Gamepad2, LoaderCircle, Swords, Trophy, X } from "lucide-react";
 import { useAuth } from "../../context/AuthContext";
-import type { ChallengeListResponse, GameChallenge, MiniGameId } from "../../types";
+import type { ChallengeGameId, ChallengeListResponse, GameChallenge } from "../../types";
 import { challengeService } from "../../services/challengeService";
-import { GAME_CATALOG, MINI_GAME_IDS } from "../games/gameCatalog";
+import { CHALLENGE_GAME_CATALOG, CHALLENGE_GAME_IDS } from "../games/gameCatalog";
 import type { MiniGameProps } from "../games/gameTypes";
 
-const GAME_COMPONENTS: Record<MiniGameId, React.LazyExoticComponent<React.ComponentType<MiniGameProps>>> = {
+const GAME_COMPONENTS: Record<ChallengeGameId, React.LazyExoticComponent<React.ComponentType<MiniGameProps>>> = {
   hunger: lazy(() => import("../HungerBossGame")),
   memory: lazy(() => import("../games/MemoryTrayGame")),
   tower: lazy(() => import("../games/DonerTowerGame")),
   courier: lazy(() => import("../games/CourierRouteGame")),
   packing: lazy(() => import("../games/PackingBeltGame")),
   detective: lazy(() => import("../games/MenuDetectiveGame")),
+  headball: lazy(() => import("../games/HeadBallGame")),
 };
 
 interface ChallengeCenterProps {
@@ -24,7 +25,7 @@ const ChallengeCenter: React.FC<ChallengeCenterProps> = ({ refreshKey }) => {
   const { user, token } = useAuth();
   const [data, setData] = useState<ChallengeListResponse>({ users: [], challenges: [] });
   const [selectedUserId, setSelectedUserId] = useState("");
-  const [selectedGameId, setSelectedGameId] = useState<MiniGameId>("tower");
+  const [selectedGameId, setSelectedGameId] = useState<ChallengeGameId>("tower");
   const [open, setOpen] = useState(false);
   const [view, setView] = useState<"launcher" | "room">("launcher");
   const [focusedChallengeId, setFocusedChallengeId] = useState<number | null>(null);
@@ -104,7 +105,7 @@ const ChallengeCenter: React.FC<ChallengeCenterProps> = ({ refreshKey }) => {
   const ActiveChallengeGame = currentChallenge
     ? GAME_COMPONENTS[currentChallenge.gameId]
     : null;
-  const activeGame = currentChallenge ? GAME_CATALOG[currentChallenge.gameId] : null;
+  const activeGame = currentChallenge ? CHALLENGE_GAME_CATALOG[currentChallenge.gameId] : null;
 
   const runAction = async (action: () => Promise<GameChallenge>) => {
     setBusy(true);
@@ -243,6 +244,7 @@ const ChallengeCenter: React.FC<ChallengeCenterProps> = ({ refreshKey }) => {
                         onChooseGame={() => undefined}
                         onGoToOrder={() => undefined}
                         challenge={{
+                          challengeId: currentChallenge.id,
                           seed: currentChallenge.seed,
                           startsAt: currentChallenge.startsAt,
                           endsAt: currentChallenge.endsAt,
@@ -283,15 +285,15 @@ const ChallengeCenter: React.FC<ChallengeCenterProps> = ({ refreshKey }) => {
                 <fieldset className="mt-5">
                   <legend className="block text-xs font-black uppercase tracking-wider text-slate-500 dark:text-zinc-400">Kapışma oyunu</legend>
                   <div className="mt-2 grid grid-cols-2 gap-2 sm:grid-cols-3">
-                    {MINI_GAME_IDS.map((gameId) => {
-                      const game = GAME_CATALOG[gameId];
+                    {CHALLENGE_GAME_IDS.map((gameId) => {
+                      const game = CHALLENGE_GAME_CATALOG[gameId];
                       return <button key={gameId} type="button" onClick={() => setSelectedGameId(gameId)} aria-pressed={selectedGameId === gameId} className={`flex min-h-16 items-center gap-2 rounded-xl border p-3 text-left transition ${selectedGameId === gameId ? "border-rose-500 bg-rose-50 ring-2 ring-rose-200 dark:bg-rose-950/30 dark:ring-rose-900" : "border-slate-200 bg-white hover:border-rose-300 dark:border-zinc-700 dark:bg-zinc-800"}`}><span className="text-2xl">{game.emoji}</span><span className="min-w-0"><span className="block truncate text-xs font-black">{game.name}</span><span className="mt-0.5 block text-[9px] font-semibold text-slate-500 dark:text-zinc-400">{game.type} · {game.duration}</span></span></button>;
                     })}
                   </div>
                 </fieldset>
                 <div className="mt-4 flex items-center gap-3 rounded-2xl border border-orange-200 bg-orange-50 p-4 dark:border-orange-900/60 dark:bg-orange-950/20">
-                  <span className="text-3xl">{GAME_CATALOG[selectedGameId].emoji}</span>
-                  <div><p className="text-sm font-black">{GAME_CATALOG[selectedGameId].name}</p><p className="mt-0.5 text-xs text-slate-600 dark:text-zinc-300">{GAME_CATALOG[selectedGameId].type} kapışması · {GAME_CATALOG[selectedGameId].duration}</p></div>
+                  <span className="text-3xl">{CHALLENGE_GAME_CATALOG[selectedGameId].emoji}</span>
+                  <div><p className="text-sm font-black">{CHALLENGE_GAME_CATALOG[selectedGameId].name}</p><p className="mt-0.5 text-xs text-slate-600 dark:text-zinc-300">{CHALLENGE_GAME_CATALOG[selectedGameId].type} kapışması · {CHALLENGE_GAME_CATALOG[selectedGameId].duration}</p></div>
                 </div>
                 <button type="button" disabled={!selectedUserId || busy} onClick={createChallenge} className="mt-5 flex w-full items-center justify-center gap-2 rounded-xl bg-rose-600 px-4 py-3.5 text-sm font-black text-white transition hover:bg-rose-700 disabled:cursor-not-allowed disabled:opacity-45">
                   <Swords className="h-4 w-4" /> {busy ? "Davet gönderiliyor…" : "Meydan oku"}

@@ -1,4 +1,4 @@
-import type { BossBoostId, MiniGameId } from "../../types";
+import type { BossBoostId, ChallengeGameId, MiniGameId } from "../../types";
 
 export interface GameCatalogEntry {
   id: MiniGameId;
@@ -12,6 +12,10 @@ export interface GameCatalogEntry {
   instructions: string;
   accent: string;
   glow: string;
+}
+
+export interface ChallengeGameCatalogEntry extends Omit<GameCatalogEntry, "id"> {
+  id: ChallengeGameId;
 }
 
 export interface BoostCatalogEntry {
@@ -144,6 +148,28 @@ export const GAME_CATALOG: Record<MiniGameId, GameCatalogEntry> = {
     instructions: "Her tur havuzdan seçilen on farklı ipucunu oku; doğru yemeğe dokun veya 1, 2, 3 tuşlarından birini kullan.",
     accent: "from-fuchsia-500 to-violet-500",
     glow: "hover:border-fuchsia-300 hover:shadow-fuchsia-200/50 dark:hover:border-fuchsia-700",
+  },
+};
+
+export const CHALLENGE_GAME_IDS: readonly ChallengeGameId[] = [
+  ...MINI_GAME_IDS,
+  "headball",
+];
+
+export const CHALLENGE_GAME_CATALOG: Record<ChallengeGameId, ChallengeGameCatalogEntry> = {
+  ...GAME_CATALOG,
+  headball: {
+    id: "headball",
+    name: "Kafa Topu",
+    shortName: "Kafa Topu",
+    emoji: "⚽",
+    type: "Çevrimiçi futbol",
+    duration: "90 sn",
+    difficulty: "Rekabetçi",
+    description: "Kaleni koru, topu rakip kaleye gönder.",
+    instructions: "A/D ile hareket et, W ile zıpla, Space ile topa vur.",
+    accent: "from-emerald-500 to-cyan-500",
+    glow: "hover:border-emerald-300 hover:shadow-emerald-200/50 dark:hover:border-emerald-700",
   },
 };
 

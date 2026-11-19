@@ -1,7 +1,7 @@
 import type { GameScoreSubmissionResponse } from "../../types";
 
-export type { BossBoostId, MiniGameId } from "../../types";
-import type { BossBoostId, MiniGameId } from "../../types";
+export type { BossBoostId, ChallengeGameId, MiniGameId } from "../../types";
+import type { BossBoostId, ChallengeGameId, MiniGameId } from "../../types";
 
 export interface MiniGameProps {
   boostId: BossBoostId;
@@ -10,7 +10,8 @@ export interface MiniGameProps {
   onChooseGame: () => void;
   onGoToOrder: () => void;
   challenge?: {
-    gameId: MiniGameId;
+    gameId: ChallengeGameId;
+    challengeId: number;
     seed: number;
     startsAt: string;
     endsAt: string;

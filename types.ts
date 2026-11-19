@@ -155,6 +155,7 @@ export type MiniGameId =
   | "courier"
   | "packing"
   | "detective";
+export type ChallengeGameId = MiniGameId | "headball";
 export type BossBoostId = "focus" | "doner" | "ayran";
 
 export interface ChallengeUser {
@@ -164,7 +165,7 @@ export interface ChallengeUser {
 
 export interface GameChallenge {
   id: number;
-  gameId: MiniGameId;
+  gameId: ChallengeGameId;
   seed: number;
   status:
     | "pending"

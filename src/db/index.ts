@@ -405,7 +405,7 @@ function runMigrations(): void {
 
     const challengeGamesMigration = db
       .prepare(
-        "SELECT name FROM app_migrations WHERE name = 'challenge_all_games_2026_10'",
+        "SELECT name FROM app_migrations WHERE name = 'challenge_headball_2026_10'",
       )
       .get();
     if (!challengeGamesMigration) {
@@ -417,7 +417,7 @@ function runMigrations(): void {
           .get() as { sql?: string } | undefined
       )?.sql;
 
-      if (!challengeTableSql?.includes("'hunger'") || !challengeTableSql.includes("'detective'")) {
+      if (!challengeTableSql?.includes("'hunger'") || !challengeTableSql.includes("'headball'")) {
         db.pragma("foreign_keys = OFF");
         try {
           db.transaction(() => {
@@ -426,7 +426,7 @@ function runMigrations(): void {
                 id INTEGER PRIMARY KEY AUTOINCREMENT,
                 challenger_id INTEGER NOT NULL,
                 opponent_id INTEGER NOT NULL,
-                game_id TEXT NOT NULL CHECK (game_id IN ('hunger', 'memory', 'tower', 'courier', 'packing', 'detective')),
+                game_id TEXT NOT NULL CHECK (game_id IN ('hunger', 'memory', 'tower', 'courier', 'packing', 'detective', 'headball')),
                 seed INTEGER NOT NULL,
                 status TEXT NOT NULL DEFAULT 'pending'
                   CHECK (status IN ('pending', 'ready', 'playing', 'completed', 'declined', 'cancelled', 'expired')),
@@ -459,7 +459,7 @@ function runMigrations(): void {
                 ON game_challenges (challenger_id, opponent_id, status, created_at DESC);
             `);
             db.prepare(
-              "INSERT INTO app_migrations (name) VALUES ('challenge_all_games_2026_10')",
+              "INSERT INTO app_migrations (name) VALUES ('challenge_headball_2026_10')",
             ).run();
           })();
         } finally {
@@ -467,7 +467,7 @@ function runMigrations(): void {
         }
       } else {
         db.prepare(
-          "INSERT INTO app_migrations (name) VALUES ('challenge_all_games_2026_10')",
+          "INSERT INTO app_migrations (name) VALUES ('challenge_headball_2026_10')",
         ).run();
       }
     }
