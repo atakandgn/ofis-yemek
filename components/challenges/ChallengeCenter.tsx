@@ -22,6 +22,131 @@ interface ChallengeCenterProps {
   refreshKey: number;
 }
 
+type ChallengeUser = ChallengeListResponse["users"][number];
+
+interface OpponentComboboxProps {
+  id: string;
+  users: ChallengeUser[];
+  value: string;
+  onChange: (userId: string) => void;
+}
+
+const OpponentCombobox: React.FC<OpponentComboboxProps> = ({ id, users, value, onChange }) => {
+  const [query, setQuery] = useState("");
+  const [listOpen, setListOpen] = useState(false);
+  const [activeIndex, setActiveIndex] = useState(0);
+  const wrapperRef = useRef<HTMLDivElement>(null);
+  const listId = `${id}-list`;
+
+  const selected = users.find((u) => String(u.id) === value) ?? null;
+
+  const filtered = useMemo(() => {
+    const q = query.trim().toLocaleLowerCase("tr");
+    if (!q) return users;
+    return users.filter((u) => u.username.toLocaleLowerCase("tr").includes(q));
+  }, [users, query]);
+
+  useEffect(() => setActiveIndex(0), [query]);
+
+  // Dışarı tıklanınca listeyi kapat
+  useEffect(() => {
+    if (!listOpen) return;
+    const handlePointerDown = (event: PointerEvent) => {
+      if (!wrapperRef.current?.contains(event.target as Node)) {
+        setListOpen(false);
+        setQuery("");
+      }
+    };
+    document.addEventListener("pointerdown", handlePointerDown);
+    return () => document.removeEventListener("pointerdown", handlePointerDown);
+  }, [listOpen]);
+
+  const choose = (u: ChallengeUser) => {
+    onChange(String(u.id));
+    setQuery("");
+    setListOpen(false);
+  };
+
+  const handleKeyDown = (event: React.KeyboardEvent<HTMLInputElement>) => {
+    switch (event.key) {
+      case "ArrowDown":
+        event.preventDefault();
+        if (!listOpen) setListOpen(true);
+        else setActiveIndex((i) => Math.min(i + 1, filtered.length - 1));
+        break;
+      case "ArrowUp":
+        event.preventDefault();
+        setActiveIndex((i) => Math.max(i - 1, 0));
+        break;
+      case "Enter":
+        if (listOpen && filtered[activeIndex]) {
+          event.preventDefault();
+          choose(filtered[activeIndex]);
+        }
+        break;
+      case "Escape":
+        if (listOpen) {
+          event.stopPropagation(); // diyalogu kapatmasın
+          setListOpen(false);
+          setQuery("");
+        }
+        break;
+    }
+  };
+
+  return (
+    <div ref={wrapperRef} className="relative mt-2">
+      <input
+        id={id}
+        type="text"
+        role="combobox"
+        autoComplete="off"
+        aria-expanded={listOpen}
+        aria-controls={listId}
+        aria-autocomplete="list"
+        aria-activedescendant={listOpen && filtered[activeIndex] ? `${listId}-${filtered[activeIndex].id}` : undefined}
+        value={listOpen ? query : selected?.username ?? ""}
+        placeholder={selected?.username ?? "Ekip arkadaşını ara…"}
+        onFocus={() => setListOpen(true)}
+        onClick={() => setListOpen(true)}
+        onChange={(event) => {
+          setQuery(event.target.value);
+          setListOpen(true);
+        }}
+        onKeyDown={handleKeyDown}
+        className="w-full rounded-xl border border-slate-300 bg-white px-3 py-3 text-sm font-bold text-slate-900 outline-none placeholder:text-slate-400 focus:border-rose-500 focus:ring-4 focus:ring-rose-100 dark:border-zinc-600 dark:bg-zinc-800 dark:text-white dark:focus:ring-rose-950"
+      />
+      {listOpen && (
+        <ul
+          id={listId}
+          role="listbox"
+          className="absolute z-10 mt-1 max-h-60 w-full overflow-y-auto rounded-xl border border-slate-200 bg-white py-1 shadow-xl dark:border-zinc-700 dark:bg-zinc-800"
+        >
+          {filtered.length === 0 ? (
+            <li className="px-3 py-2.5 text-xs font-semibold text-slate-500 dark:text-zinc-400">Eşleşen kullanıcı yok</li>
+          ) : (
+            filtered.map((u, index) => (
+              <li
+                key={u.id}
+                id={`${listId}-${u.id}`}
+                role="option"
+                aria-selected={String(u.id) === value}
+                onMouseDown={(event) => event.preventDefault()} // input odağı kaybetmesin
+                onMouseEnter={() => setActiveIndex(index)}
+                onClick={() => choose(u)}
+                className={`cursor-pointer px-3 py-2.5 text-sm font-bold ${index === activeIndex ? "bg-rose-50 text-rose-700 dark:bg-rose-950/40 dark:text-rose-200" : ""
+                  } ${String(u.id) === value ? "underline" : ""}`}
+              >
+                {u.username}
+              </li>
+            ))
+          )}
+        </ul>
+      )}
+    </div>
+  );
+};
+
 const ChallengeCenter: React.FC<ChallengeCenterProps> = ({ refreshKey }) => {
   const { user, token } = useAuth();
   const [data, setData] = useState<ChallengeListResponse>({ users: [], challenges: [] });
@@ -320,10 +445,12 @@ const ChallengeCenter: React.FC<ChallengeCenterProps> = ({ refreshKey }) => {
             ) : (
               <div className="p-5 sm:p-7">
                 <label className="block text-xs font-black uppercase tracking-wider text-slate-500 dark:text-zinc-400" htmlFor="challenge-opponent">Rakip seç</label>
-                <select id="challenge-opponent" value={selectedUserId} onChange={(event) => setSelectedUserId(event.target.value)} className="mt-2 w-full rounded-xl border border-slate-300 bg-white px-3 py-3 text-sm font-bold text-slate-900 outline-none focus:border-rose-500 focus:ring-4 focus:ring-rose-100 dark:border-zinc-600 dark:bg-zinc-800 dark:text-white dark:focus:ring-rose-950">
-                  <option value="">Ekip arkadaşını seç…</option>
-                  {data.users.map((candidate) => <option key={candidate.id} value={candidate.id}>{candidate.username}</option>)}
-                </select>
+                <OpponentCombobox
+                  id="challenge-opponent"
+                  users={data.users}
+                  value={selectedUserId}
+                  onChange={setSelectedUserId}
+                />
                 <fieldset className="mt-5">
                   <legend className="block text-xs font-black uppercase tracking-wider text-slate-500 dark:text-zinc-400">Kapışma oyunu</legend>
                   <div className="mt-2 grid grid-cols-2 gap-2 sm:grid-cols-3">
