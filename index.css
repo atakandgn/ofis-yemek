@@ -219,6 +219,95 @@
   }
 }
 
+/* ---- Kafa Topu: son 10 saniye ve maç sonu ---- */
+.headball-clock-alert {
+  animation: headball-clock-alert 1s ease-in-out infinite;
+}
+
+.headball-last-ten {
+  animation: headball-last-ten 1.9s cubic-bezier(0.2, 1.3, 0.4, 1) both;
+}
+
+.headball-tick {
+  animation: headball-tick 1s ease-out both;
+}
+
+.headball-final {
+  background: radial-gradient(circle at 50% 45%, rgba(0, 0, 0, 0.25), rgba(0, 0, 0, 0.72) 75%);
+  animation: headball-final-bg 0.6s ease-out both;
+}
+
+.headball-final-rays {
+  width: 180%;
+  aspect-ratio: 1;
+  transform: translate(-50%, -50%);
+  background: repeating-conic-gradient(rgba(253, 224, 71, 0.18) 0 6deg, transparent 6deg 16deg);
+  -webkit-mask-image: radial-gradient(circle, #000 0, transparent 58%);
+  mask-image: radial-gradient(circle, #000 0, transparent 58%);
+  animation: headball-goal-rays 14s linear infinite;
+}
+
+.headball-final-lose .headball-final-rays {
+  background: repeating-conic-gradient(rgba(148, 163, 184, 0.12) 0 6deg, transparent 6deg 16deg);
+}
+
+.headball-final-card {
+  animation: headball-final-card 0.75s 0.8s cubic-bezier(0.2, 1.35, 0.4, 1) both;
+}
+
+.headball-final-title {
+  color: #fde047;
+  text-shadow: 0 4px 0 #c2410c, 0 10px 26px rgba(0, 0, 0, 0.55);
+}
+
+.headball-final-lose .headball-final-title {
+  color: #e2e8f0;
+  text-shadow: 0 4px 0 #334155, 0 10px 26px rgba(0, 0, 0, 0.55);
+}
+
+.headball-final-draw .headball-final-title {
+  color: #a5f3fc;
+  text-shadow: 0 4px 0 #0e7490, 0 10px 26px rgba(0, 0, 0, 0.55);
+}
+
+@keyframes headball-clock-alert {
+  0%, 100% { transform: scale(1); box-shadow: 0 0 0 0 rgba(244, 63, 94, 0.6); }
+  50% { transform: scale(1.08); box-shadow: 0 0 0 8px rgba(244, 63, 94, 0); }
+}
+
+@keyframes headball-last-ten {
+  0% { opacity: 0; transform: translateY(-20px) scale(0.6); }
+  15% { opacity: 1; transform: translateY(0) scale(1.08); }
+  25%, 80% { opacity: 1; transform: scale(1); }
+  100% { opacity: 0; transform: translateY(-10px) scale(0.95); }
+}
+
+@keyframes headball-tick {
+  0% { opacity: 0; transform: scale(1.8); }
+  25% { opacity: 1; transform: scale(1); }
+  100% { opacity: 0.25; transform: scale(0.9); }
+}
+
+@keyframes headball-final-bg {
+  from { opacity: 0; }
+  to { opacity: 1; }
+}
+
+@keyframes headball-final-card {
+  0% { opacity: 0; transform: translateY(30px) scale(0.7) rotate(-3deg); }
+  100% { opacity: 1; transform: none; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .headball-clock-alert,
+  .headball-last-ten,
+  .headball-tick,
+  .headball-final-rays,
+  .headball-final-card {
+    animation: none;
+  }
+}
+
 /* ---- Sayfa yükleniyor ekranı ---- */
 .page-loader-orbit {
   animation: page-loader-spin 1.7s linear infinite;

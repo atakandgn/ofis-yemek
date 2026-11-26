@@ -12,6 +12,7 @@ import {
   pushInput,
   readInput,
   resetInput,
+  startMatch,
   stepHeadBall,
   type HeadBallInputChannel,
   type HeadBallState,
@@ -82,6 +83,7 @@ function getOrCreateRoom(challengeId: number, io: Server): HeadballRoom | null {
     lastBroadcastAt: 0,
     finished: false,
   };
+  startMatch(room.state); // maç başında top orta sahaya yukarıdan bırakılır
   room.interval = setInterval(() => tickRoom(room, io), ROOM_TICK_MS);
   rooms.set(challengeId, room);
   return room;

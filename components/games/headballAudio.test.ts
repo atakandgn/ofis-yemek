@@ -46,7 +46,9 @@ function createFakeContext() {
   return { context: context as unknown as BaseAudioContext, stats, fake: context };
 }
 
-const ALL_TYPES: HeadBallEventType[] = ["kick", "swing", "touch", "bounce", "wall", "post", "goal", "kickoff", "spawn", "powerup"];
+const ALL_TYPES: HeadBallEventType[] = [
+  "kick", "swing", "touch", "bounce", "wall", "post", "block", "goal", "kickoff", "serve", "spawn", "powerup",
+];
 const event = (type: HeadBallEventType, extra: Partial<HeadBallEvent> = {}): HeadBallEvent => ({
   seq: 1, type, x: 450, y: 300, strength: 0.8, ...extra,
 });
@@ -69,6 +71,21 @@ for (const power of POWER_UP_TYPES) {
   audio.play(event("powerup", { power }));
   assert.ok(stats.oscillators >= 3, `${power} sesi birden çok katmandan oluşmalı`);
   audio.dispose();
+}
+
+// Maç sonu, son 10 saniye ve geri sayım sesleri.
+for (const play of [
+  (audio: HeadBallAudio) => audio.matchEnd("win"),
+  (audio: HeadBallAudio) => audio.matchEnd("lose"),
+  (audio: HeadBallAudio) => audio.matchEnd("draw"),
+  (audio: HeadBallAudio) => audio.lastSeconds(),
+  (audio: HeadBallAudio) => audio.countdownTick(5),
+  (audio: HeadBallAudio) => audio.countdownTick(2),
+]) {
+  const { context, stats } = createFakeContext();
+  const audio = new HeadBallAudio(context);
+  play(audio);
+  assert.ok(stats.oscillators + stats.sources > 0, "özel anlar ses üretmeli");
 }
 
 // Roket vuruşu normal vuruştan daha çok katmanlıdır.

@@ -19,7 +19,6 @@ import {
 } from "./headballRules.js";
 
 const IDLE: HeadBallInput = { ...EMPTY_HEADBALL_INPUT };
-const MIN_DISTANCE = PLAYER_RADIUS + BALL_RADIUS;
 
 function assertBallClean(state: HeadBallState, label: string): void {
   const { ball } = state;
@@ -28,9 +27,10 @@ function assertBallClean(state: HeadBallState, label: string): void {
   assert.ok(ball.y >= BALL_RADIUS - 0.01, `${label}: top tavanın üstüne çıkmamalı`);
   for (const [index, player] of state.players.entries()) {
     const distance = Math.hypot(ball.x - player.x, ball.y - player.y);
+    const min = player.r + BALL_RADIUS;
     assert.ok(
-      distance >= MIN_DISTANCE - 1.5,
-      `${label}: top ${index + 1}. oyuncunun içine girmemeli (mesafe=${distance.toFixed(1)}, min=${MIN_DISTANCE})`,
+      distance >= min - 1.5,
+      `${label}: top ${index + 1}. oyuncunun içine girmemeli (mesafe=${distance.toFixed(1)}, min=${min})`,
     );
   }
 }
@@ -150,16 +150,23 @@ function assertBallClean(state: HeadBallState, label: string): void {
   assert.ok(bouncedUp, "top üst direkten yukarı seken olmalı");
 }
 
-// 7) Vuruş: önündeki topa vurur, arkasındakine vurmaz, bekleme süresi vardır.
+// 7) Vuruş: ayak savrulup topa değince vurur; arkadaki topa vurmaz; bekleme süresi vardır.
+function kickUntilContact(state: HeadBallState, input: HeadBallInput = { ...IDLE, kick: true }): number {
+  for (let frame = 1; frame <= 20; frame += 1) {
+    stepHeadBall(state, [input, { ...IDLE }], 1 / 60);
+    if (state.events.some((event) => event.type === "kick")) return frame;
+  }
+  return -1;
+}
 {
   const state = createHeadBallState();
   state.players[0].x = 300;
   state.players[1].x = FIELD_WIDTH - 40;
   state.ball.x = 300 + 52;
   state.ball.y = GROUND_Y + 10;
-  const kick: [HeadBallInput, HeadBallInput] = [{ ...IDLE, kick: true }, { ...IDLE }];
-  stepHeadBall(state, kick, 1 / 60);
-  assert.ok(state.ball.vx > 350, `öndeki top rakip kaleye doğru gitmeli (vx=${state.ball.vx.toFixed(0)})`);
+  const frames = kickUntilContact(state);
+  assert.ok(frames > 0 && frames <= 8, `vuruş ayak savrulunca hızla topa değmeli (kare=${frames})`);
+  assert.ok(state.ball.vx > 600, `öndeki top rakip kaleye doğru gitmeli (vx=${state.ball.vx.toFixed(0)})`);
   assert.ok(state.ball.vy < 0, "vuruş topu havalandırmalı");
   assert.ok(state.players[0].kickTimer > 0, "vuruş animasyon sayacı başlamalı");
 }
@@ -170,7 +177,7 @@ function assertBallClean(state: HeadBallState, label: string): void {
   state.ball.x = 300 - 52;
   state.ball.y = GROUND_Y + 10;
   const kick: [HeadBallInput, HeadBallInput] = [{ ...IDLE, kick: true }, { ...IDLE }];
-  for (let frame = 0; frame < 10; frame += 1) stepHeadBall(state, kick, 1 / 60);
+  for (let frame = 0; frame < 20; frame += 1) stepHeadBall(state, kick, 1 / 60);
   assert.ok(state.ball.vx < 100, "arkadaki topa vuruş rakip kaleye göndermemeli");
 }
 {
@@ -179,15 +186,47 @@ function assertBallClean(state: HeadBallState, label: string): void {
   state.players[1].x = FIELD_WIDTH - 40;
   state.ball.x = 300 + 52;
   state.ball.y = GROUND_Y + 10;
-  const kick: [HeadBallInput, HeadBallInput] = [{ ...IDLE, kick: true }, { ...IDLE }];
-  stepHeadBall(state, kick, 1 / 60);
+  kickUntilContact(state);
   const firstVx = state.ball.vx;
+  state.events = [];
   state.ball.x = 300 + 52;
   state.ball.y = GROUND_Y + 10;
   state.ball.vx = 0;
   state.ball.vy = 0;
-  stepHeadBall(state, kick, 1 / 60);
+  stepHeadBall(state, [{ ...IDLE, kick: true }, { ...IDLE }], 1 / 60);
   assert.ok(state.ball.vx < firstVx * 0.6, "bekleme süresi dolmadan ikinci vuruş tam güçle çıkmamalı");
+}
+{
+  // Vuruş türleri: ileri basılı = sert alçak şut, geri basılı = yüksek aşırtma, havada = vole.
+  const shot = (input: Partial<HeadBallInput>, airborne = false) => {
+    const state = createHeadBallState();
+    state.players[0].x = 300;
+    state.players[1].x = FIELD_WIDTH - 40;
+    state.ball.x = 352;
+    state.ball.y = GROUND_Y + 10;
+    if (airborne) {
+      state.players[0].y = GROUND_Y - 60;
+      state.players[0].grounded = false;
+      state.players[0].vy = -40;
+      state.ball.y = GROUND_Y - 40;
+    }
+    kickUntilContact(state, { ...IDLE, kick: true, ...input });
+    const kick = state.events.find((event) => event.type === "kick");
+    return { style: kick?.style, angle: Math.atan2(-state.ball.vy, state.ball.vx), speed: Math.hypot(state.ball.vx, state.ball.vy) };
+  };
+  const normal = shot({});
+  const drive = shot({ right: true });
+  const lob = shot({ left: true });
+  const volley = shot({}, true);
+  assert.equal(normal.style, "normal");
+  assert.equal(drive.style, "drive");
+  assert.equal(lob.style, "lob");
+  assert.equal(volley.style, "volley");
+  assert.ok(drive.angle < normal.angle, "sert şut daha alçak gitmeli");
+  assert.ok(drive.speed > normal.speed, "sert şut daha güçlü olmalı");
+  assert.ok(lob.angle > normal.angle + 0.25, "aşırtma çok daha yüksek gitmeli");
+  assert.ok(lob.speed < normal.speed, "aşırtma daha yumuşak olmalı");
+  for (const kick of [normal, drive, lob, volley]) assert.ok(kick.angle > 0 && kick.angle < Math.PI / 2, "vuruş ileri ve yukarı gitmeli");
 }
 
 // 8) Girdi kanalı: tik arasında basılıp bırakılan tuş kaybolmamalı.
@@ -244,10 +283,10 @@ console.log("✅ Kafa Topu fizik (sıkıştırma, tünelleme, vuruş, kale, gird
       if (state.resetIn > 0) continue;
       assertBallClean(state, `stres ${match}/${frame}`);
       const [a, b] = state.players;
-      assert.ok(Math.hypot(a.x - b.x, a.y - b.y) >= PLAYER_RADIUS * 2 - 1.5, `stres ${match}/${frame}: oyuncular iç içe`);
+      assert.ok(Math.hypot(a.x - b.x, a.y - b.y) >= a.r + b.r - 1.5, `stres ${match}/${frame}: oyuncular iç içe`);
       for (const player of state.players) {
-        assert.ok(player.x >= PLAYER_RADIUS - 0.01 && player.x <= FIELD_WIDTH - PLAYER_RADIUS + 0.01, "oyuncu sahadan çıkmamalı");
-        assert.ok(player.y <= GROUND_Y + 0.01, "oyuncu zemine gömülmemeli");
+        assert.ok(player.x >= player.r - 0.01 && player.x <= FIELD_WIDTH - player.r + 0.01, "oyuncu sahadan çıkmamalı");
+        assert.ok(player.y <= FLOOR_Y - player.r + 0.01, "oyuncu zemine gömülmemeli");
       }
       const speed = Math.hypot(state.ball.vx, state.ball.vy);
       assert.ok(speed <= MAX_BALL_SPEED + 0.5, `top hızı sınırlı olmalı (${speed.toFixed(0)})`);

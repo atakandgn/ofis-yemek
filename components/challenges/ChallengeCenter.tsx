@@ -17,6 +17,8 @@ const GAME_COMPONENTS: Record<ChallengeGameId, React.LazyExoticComponent<React.C
   headball: lazy(() => import("../games/HeadBallGame")),
 };
 
+const HEADBALL_OUTRO_MS = 7000;
+
 interface ChallengeCenterProps {
   refreshKey: number;
 }
@@ -102,6 +104,26 @@ const ChallengeCenter: React.FC<ChallengeCenterProps> = ({ refreshKey }) => {
       ? currentChallenge.opponent.ready
       : currentChallenge.challenger.ready
     : false;
+  // Kafa Topu bitince sonuç kartına geçmeden önce oyundaki maç sonu ekranı birkaç saniye görünsün.
+  const [headballOutroId, setHeadballOutroId] = useState<number | null>(null);
+  const previousStatusRef = useRef<{ id: number; status: string } | null>(null);
+  useEffect(() => {
+    if (!currentChallenge) return;
+    const previous = previousStatusRef.current;
+    previousStatusRef.current = { id: currentChallenge.id, status: currentChallenge.status };
+    if (
+      currentChallenge.gameId === "headball" &&
+      currentChallenge.status === "completed" &&
+      previous?.id === currentChallenge.id &&
+      previous.status === "playing"
+    ) {
+      setHeadballOutroId(currentChallenge.id);
+      const timer = window.setTimeout(() => setHeadballOutroId(null), HEADBALL_OUTRO_MS);
+      return () => window.clearTimeout(timer);
+    }
+  }, [currentChallenge?.id, currentChallenge?.status, currentChallenge?.gameId]);
+  const showingHeadballOutro = Boolean(currentChallenge && headballOutroId === currentChallenge.id);
+
   const ActiveChallengeGame = currentChallenge
     ? GAME_COMPONENTS[currentChallenge.gameId]
     : null;
@@ -230,7 +252,7 @@ const ChallengeCenter: React.FC<ChallengeCenterProps> = ({ refreshKey }) => {
                       {busy ? "Bekle…" : viewerReady ? "Hazır durumdasın" : "Hazırım"}
                     </button>
                   </div>
-                ) : currentChallenge.status === "playing" && currentChallenge.startsAt && currentChallenge.endsAt ? (
+                ) : (currentChallenge.status === "playing" || showingHeadballOutro) && currentChallenge.startsAt && currentChallenge.endsAt ? (
                   <div className="mt-4">
                     <div className="mb-3 flex items-center justify-between gap-3 text-xs font-bold text-slate-600 dark:text-zinc-300">
                       <span>{user.username}: {currentChallenge.challenger.id === user.id ? currentChallenge.challenger.score ?? "Oynuyor" : currentChallenge.opponent.score ?? "Oynuyor"}</span>

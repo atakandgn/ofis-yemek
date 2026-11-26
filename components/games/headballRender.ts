@@ -5,12 +5,18 @@ import {
   FLOOR_Y,
   GOAL_DEPTH,
   GOAL_TOP,
-  GROUND_Y,
-  KICK_DURATION,
+  FOOT_PIVOT_X,
+  FOOT_PIVOT_Y,
+  FOOT_REACH,
   PLAYER_RADIUS,
   POWER_UP_LIFETIME,
   POWER_UP_RADIUS,
   POWER_UP_TYPES,
+  SERVE_Y,
+  createHeadBallState,
+  groundYOf,
+  kickAngle,
+  shieldX,
   type HeadBallPlayerState,
   type HeadBallPowerUp,
   type HeadBallState,
@@ -36,6 +42,7 @@ function interpolatePlayer(a: HeadBallPlayerState, b: HeadBallPlayerState, t: nu
     y: lerp(a.y, b.y, t),
     vx: lerp(a.vx, b.vx, t),
     vy: lerp(a.vy, b.vy, t),
+    r: lerp(a.r, b.r, t),
     kickTimer: b.kickTimer,
   };
 }
@@ -49,8 +56,8 @@ function extrapolate(state: HeadBallState, seconds: number): HeadBallState {
   };
   const move = (player: HeadBallPlayerState): HeadBallPlayerState => ({
     ...player,
-    x: Math.min(FIELD_WIDTH - PLAYER_RADIUS, Math.max(PLAYER_RADIUS, player.x + player.vx * seconds)),
-    y: Math.min(GROUND_Y, player.y + player.vy * seconds),
+    x: Math.min(FIELD_WIDTH - player.r, Math.max(player.r, player.x + player.vx * seconds)),
+    y: Math.min(groundYOf(player), player.y + player.vy * seconds),
   });
   return { ...state, ball, players: [move(state.players[0]), move(state.players[1])] };
 }
@@ -125,7 +132,19 @@ export const POWER_UP_STYLE: Record<PowerUpType, PowerUpStyle> = {
   speed: { color: "#facc15", icon: "⚡", label: "Süper Hız" },
   jump: { color: "#34d399", icon: "🦘", label: "Mega Zıplama" },
   freeze: { color: "#7dd3fc", icon: "❄️", label: "Buz Topu" },
+  giant: { color: "#f472b6", icon: "🗿", label: "Dev Kafa" },
+  shrink: { color: "#a78bfa", icon: "🐜", label: "Mini Rakip" },
+  shield: { color: "#e2e8f0", icon: "🛡️", label: "Kale Duvarı" },
+  reverse: { color: "#fb7185", icon: "🔄", label: "Ters Kontrol" },
 };
+
+/** Etkinin kimde olduğuna göre gösterge metni. */
+export function effectLabel(type: PowerUpType, mine: boolean): string {
+  if (type === "freeze") return mine ? "Donduruldun" : "Rakip dondu";
+  if (type === "shrink") return mine ? "Küçüldün" : "Rakip küçüldü";
+  if (type === "reverse") return mine ? "Kontroller ters!" : "Rakip sersem";
+  return POWER_UP_STYLE[type].label;
+}
 
 /** Kısa ömürlü görsel efektler (vuruş halkası, kayan yazı). `born` performance.now() zamanıdır. */
 export interface FxItem {
@@ -150,14 +169,6 @@ export interface FieldView {
 const RING_MS = 420;
 const TEXT_MS = 1300;
 
-function kickAngle(timer: number): number {
-  if (timer <= 0) return 0.9;
-  const progress = 1 - timer / KICK_DURATION;
-  if (progress < 0.2) return lerp(0.9, 1.45, progress / 0.2);
-  if (progress < 0.5) return 1.45;
-  return lerp(1.45, 0.9, (progress - 0.5) / 0.5);
-}
-
 function activeEffects(player: HeadBallPlayerState): PowerUpType[] {
   return POWER_UP_TYPES.filter((type) => player.effects?.[type] > 0);
 }
@@ -172,20 +183,20 @@ function drawAura(ctx: CanvasRenderingContext2D, player: HeadBallPlayerState, ti
     const pulse = 0.5 + 0.5 * Math.sin(time / 170 + index);
     ctx.save();
     ctx.globalAlpha = blink;
-    const glow = ctx.createRadialGradient(player.x, player.y, PLAYER_RADIUS * 0.6, player.x, player.y, PLAYER_RADIUS + 24);
+    const glow = ctx.createRadialGradient(player.x, player.y, player.r * 0.6, player.x, player.y, player.r + 24);
     glow.addColorStop(0, "transparent");
     glow.addColorStop(0.6, `${style.color}55`);
     glow.addColorStop(1, "transparent");
     ctx.fillStyle = glow;
     ctx.beginPath();
-    ctx.arc(player.x, player.y, PLAYER_RADIUS + 24, 0, Math.PI * 2);
+    ctx.arc(player.x, player.y, player.r + 24, 0, Math.PI * 2);
     ctx.fill();
     ctx.strokeStyle = style.color;
     ctx.lineWidth = 2.5;
     ctx.setLineDash([7, 5]);
     ctx.lineDashOffset = -time / 40;
     ctx.beginPath();
-    ctx.arc(player.x, player.y, PLAYER_RADIUS + 7 + index * 5 + pulse * 2, 0, Math.PI * 2);
+    ctx.arc(player.x, player.y, player.r + 7 + index * 5 + pulse * 2, 0, Math.PI * 2);
     ctx.stroke();
     ctx.setLineDash([]);
     if (type === "speed" && Math.abs(player.vx) > 30) {
@@ -196,11 +207,21 @@ function drawAura(ctx: CanvasRenderingContext2D, player: HeadBallPlayerState, ti
       ctx.lineCap = "round";
       for (const offset of [-14, 0, 14]) {
         ctx.beginPath();
-        ctx.moveTo(player.x + back * (PLAYER_RADIUS + 4), player.y + offset);
-        ctx.lineTo(player.x + back * (PLAYER_RADIUS + 26 + pulse * 8), player.y + offset);
+        ctx.moveTo(player.x + back * (player.r + 4), player.y + offset);
+        ctx.lineTo(player.x + back * (player.r + 26 + pulse * 8), player.y + offset);
         ctx.stroke();
       }
       ctx.lineCap = "butt";
+    }
+    if (type === "reverse") {
+      // Sersemlik: başın üstünde dönen yıldızlar
+      ctx.fillStyle = "#fde047";
+      ctx.font = "13px ui-sans-serif, system-ui, sans-serif";
+      ctx.textAlign = "center";
+      for (let star = 0; star < 3; star += 1) {
+        const a = time / 260 + (star * Math.PI * 2) / 3;
+        ctx.fillText("★", player.x + Math.cos(a) * player.r * 0.8, player.y - player.r - 6 + Math.sin(a) * 6);
+      }
     }
     if (type === "jump") {
       // Yay gibi yukarı oklar
@@ -209,7 +230,7 @@ function drawAura(ctx: CanvasRenderingContext2D, player: HeadBallPlayerState, ti
       ctx.lineCap = "round";
       for (let chevron = 0; chevron < 2; chevron += 1) {
         const rise = ((time / 5 + chevron * 22) % 44) / 44;
-        const cy = player.y + PLAYER_RADIUS + 14 - rise * 18;
+        const cy = player.y + player.r + 14 - rise * 18;
         ctx.globalAlpha = blink * (1 - rise);
         ctx.beginPath();
         ctx.moveTo(player.x - 8, cy + 6);
@@ -232,8 +253,9 @@ function drawPlayer(
   isOwn: boolean,
   time: number,
 ) {
-  const height = Math.max(0, GROUND_Y - player.y);
-  const shadowScale = 1 - Math.min(height / 160, 0.55);
+  const k = player.r / PLAYER_RADIUS;
+  const height = Math.max(0, groundYOf(player) - player.y);
+  const shadowScale = (1 - Math.min(height / 160, 0.55)) * k;
   ctx.save();
   ctx.fillStyle = "rgba(7,25,22,0.28)";
   ctx.beginPath();
@@ -244,13 +266,13 @@ function drawPlayer(
 
   ctx.save();
   ctx.translate(player.x, player.y);
-  ctx.scale(direction, 1);
+  ctx.scale(direction * k, k);
 
-  // Bacak kafanın arkasında kalır; ayakkabı kafanın önünde sallanır.
+  // Bacak kafanın arkasında kalır; ayakkabı fizikteki ayak yayını izler.
   const angle = kickAngle(player.kickTimer);
-  const pivotX = 2;
-  const pivotY = 8;
-  const reach = 28;
+  const pivotX = FOOT_PIVOT_X;
+  const pivotY = FOOT_PIVOT_Y;
+  const reach = FOOT_REACH;
   const footX = pivotX + Math.sin(angle) * reach;
   const footY = pivotY + Math.cos(angle) * reach;
   ctx.strokeStyle = "#17221f";
@@ -337,14 +359,14 @@ function drawPlayer(
   ctx.fillStyle = "#fff";
   ctx.font = "900 13px ui-sans-serif, system-ui, sans-serif";
   ctx.textAlign = "center";
-  ctx.fillText(label, 0, -PLAYER_RADIUS - 8);
+  ctx.fillText(label, 0, -player.r - 8);
   if (isOwn) {
     const bob = Math.sin(time / 180) * 2;
     ctx.fillStyle = "#fde047";
     ctx.beginPath();
-    ctx.moveTo(0, -PLAYER_RADIUS - 16 + bob);
-    ctx.lineTo(-6, -PLAYER_RADIUS - 26 + bob);
-    ctx.lineTo(6, -PLAYER_RADIUS - 26 + bob);
+    ctx.moveTo(0, -player.r - 16 + bob);
+    ctx.lineTo(-6, -player.r - 26 + bob);
+    ctx.lineTo(6, -player.r - 26 + bob);
     ctx.closePath();
     ctx.fill();
   }
@@ -352,7 +374,7 @@ function drawPlayer(
   if (effects.length > 0) {
     ctx.font = "15px ui-sans-serif, system-ui, sans-serif";
     effects.forEach((type, index) => {
-      ctx.fillText(POWER_UP_STYLE[type].icon, (index - (effects.length - 1) / 2) * 20, -PLAYER_RADIUS - 34);
+      ctx.fillText(POWER_UP_STYLE[type].icon, (index - (effects.length - 1) / 2) * 20, -player.r - 34);
     });
   }
   ctx.restore();
@@ -513,6 +535,85 @@ function drawCrowd(ctx: CanvasRenderingContext2D, time: number, celebrating: boo
   }
 }
 
+function drawShield(ctx: CanvasRenderingContext2D, owner: number, remaining: number, time: number) {
+  const x = shieldX(owner);
+  const blink = remaining < 2 && Math.floor(time / 120) % 2 === 0 ? 0.35 : 1;
+  const pulse = 0.75 + 0.25 * Math.sin(time / 140);
+  ctx.save();
+  ctx.globalAlpha = blink;
+  const glow = ctx.createLinearGradient(x - 18, 0, x + 18, 0);
+  glow.addColorStop(0, "rgba(125,211,252,0)");
+  glow.addColorStop(0.5, `rgba(186,230,253,${0.55 * pulse})`);
+  glow.addColorStop(1, "rgba(125,211,252,0)");
+  ctx.fillStyle = glow;
+  ctx.fillRect(x - 18, GOAL_TOP - 10, 36, FLOOR_Y - GOAL_TOP + 10);
+  ctx.fillStyle = "rgba(240,249,255,0.92)";
+  ctx.beginPath();
+  ctx.roundRect(x - 4, GOAL_TOP - 8, 8, FLOOR_Y - GOAL_TOP + 8, 4);
+  ctx.fill();
+  // Akan enerji çizgileri
+  ctx.strokeStyle = "rgba(56,189,248,0.9)";
+  ctx.lineWidth = 2;
+  for (let band = 0; band < 4; band += 1) {
+    const y = GOAL_TOP - 6 + (((time / 6 + band * 24) % (FLOOR_Y - GOAL_TOP + 6)));
+    ctx.beginPath();
+    ctx.moveTo(x - 6, y);
+    ctx.lineTo(x + 6, y - 6);
+    ctx.stroke();
+  }
+  ctx.restore();
+}
+
+/** Servis bekleyişi: top yukarıda parlar, gideceği yön okla gösterilir. */
+function drawServeHint(ctx: CanvasRenderingContext2D, state: HeadBallState, time: number) {
+  const serve = state.serve;
+  if (!serve) return;
+  const { x } = state.ball;
+  const y = SERVE_Y;
+  const pulse = 0.5 + 0.5 * Math.sin(time / 120);
+  ctx.save();
+  const beam = ctx.createLinearGradient(0, 0, 0, FLOOR_Y);
+  beam.addColorStop(0, "rgba(255,255,255,0.16)");
+  beam.addColorStop(1, "rgba(255,255,255,0)");
+  ctx.fillStyle = beam;
+  ctx.beginPath();
+  ctx.moveTo(x - 14, 0);
+  ctx.lineTo(x + 14, 0);
+  ctx.lineTo(x + 70, FLOOR_Y);
+  ctx.lineTo(x - 70, FLOOR_Y);
+  ctx.closePath();
+  ctx.fill();
+  ctx.strokeStyle = `rgba(253,224,71,${0.5 + pulse * 0.5})`;
+  ctx.lineWidth = 3;
+  ctx.beginPath();
+  ctx.arc(x, y, BALL_RADIUS + 6 + pulse * 4, 0, Math.PI * 2);
+  ctx.stroke();
+  if (serve.toward !== null) {
+    const direction = serve.toward === 0 ? -1 : 1;
+    ctx.strokeStyle = "#fde047";
+    ctx.fillStyle = "#fde047";
+    ctx.lineWidth = 4;
+    ctx.setLineDash([10, 8]);
+    ctx.lineDashOffset = -time / 25;
+    ctx.beginPath();
+    ctx.moveTo(x + direction * 28, y + 4);
+    ctx.quadraticCurveTo(x + direction * 120, y - 10, x + direction * 170, y + 70);
+    ctx.stroke();
+    ctx.setLineDash([]);
+    ctx.save();
+    ctx.translate(x + direction * 170, y + 70);
+    ctx.rotate(direction > 0 ? Math.PI * 0.35 : Math.PI * 0.65);
+    ctx.beginPath();
+    ctx.moveTo(10, 0);
+    ctx.lineTo(-6, -8);
+    ctx.lineTo(-6, 8);
+    ctx.closePath();
+    ctx.fill();
+    ctx.restore();
+  }
+  ctx.restore();
+}
+
 function drawFx(ctx: CanvasRenderingContext2D, fx: FxItem[], time: number) {
   for (const item of fx) {
     const age = time - item.born;
@@ -533,7 +634,8 @@ function drawFx(ctx: CanvasRenderingContext2D, fx: FxItem[], time: number) {
       const pop = t < 0.15 ? 0.6 + (t / 0.15) * 0.5 : 1.1 - Math.min(0.1, (t - 0.15) * 0.3);
       ctx.save();
       ctx.globalAlpha = t > 0.7 ? 1 - (t - 0.7) / 0.3 : 1;
-      ctx.translate(item.x, item.y - t * 42);
+      // Kenarda çıkan yazılar ekrandan taşmasın.
+      ctx.translate(Math.min(FIELD_WIDTH - 70, Math.max(70, item.x)), Math.max(40, item.y - t * 42));
       ctx.scale(pop, pop);
       ctx.font = `900 ${item.size}px ui-sans-serif, system-ui, sans-serif`;
       ctx.textAlign = "center";
@@ -547,6 +649,8 @@ function drawFx(ctx: CanvasRenderingContext2D, fx: FxItem[], time: number) {
     }
   }
 }
+
+const FALLBACK_PLAYERS = createHeadBallState(1).players;
 
 export function drawField(canvas: HTMLCanvasElement, state: HeadBallState | null, view: FieldView) {
   const ctx = canvas.getContext("2d");
@@ -585,13 +689,11 @@ export function drawField(canvas: HTMLCanvasElement, state: HeadBallState | null
   drawGoal(ctx, 1);
   drawGoal(ctx, -1);
 
-  const fallback = (x: number): HeadBallPlayerState => ({
-    x, y: GROUND_Y, vx: 0, vy: 0, grounded: true, jumpWasPressed: false, jumpBuffer: 0,
-    kickCooldown: 0, kickTimer: 0, kickHit: false,
-    effects: { rocket: 0, speed: 0, jump: 0, freeze: 0 },
+  const [left, right] = state?.players ?? FALLBACK_PLAYERS;
+  [left, right].forEach((player, owner) => {
+    if (player.effects.shield > 0) drawShield(ctx, owner, player.effects.shield, view.time);
   });
-  const left = state?.players[0] ?? fallback(110);
-  const right = state?.players[1] ?? fallback(FIELD_WIDTH - 110);
+  if (state) drawServeHint(ctx, state, view.time);
   for (const orb of state?.powerUps ?? []) drawPowerUp(ctx, orb, view.time);
   drawPlayer(ctx, left, 1, "#fb654e", "1", view.ownIndex === 0, view.time);
   drawPlayer(ctx, right, -1, "#38bdf8", "2", view.ownIndex === 1, view.time);

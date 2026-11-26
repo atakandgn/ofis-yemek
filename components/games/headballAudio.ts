@@ -267,6 +267,12 @@ export class HeadBallAudio {
       case "post":
         this.post(strength);
         break;
+      case "block":
+        if (this.shouldPlay("block", 0.08)) this.block(strength);
+        break;
+      case "serve":
+        this.serve();
+        break;
       case "goal":
         this.goal();
         break;
@@ -355,6 +361,104 @@ export class HeadBallAudio {
         });
         this.noise({ duration: 0.5, volume: 0.1, filter: "highpass", frequency: 6000, q: 0.5, attack: 0.05 });
         break;
+      case "giant":
+        // Büyüme: kalın, yükselen bir "vuuum" + yaylanma
+        this.tone({ frequency: 55, endFrequency: 190, duration: 0.55, volume: 0.24, type: "sawtooth", attack: 0.03 });
+        this.tone({ frequency: 110, endFrequency: 330, duration: 0.5, volume: 0.18, type: "sine" });
+        this.tone({ frequency: 160, endFrequency: 260, delay: 0.45, duration: 0.22, volume: 0.16, type: "triangle" });
+        break;
+      case "shrink":
+        // Küçülme: inen "piuuv" + minik cıvıltılar
+        this.tone({ frequency: 1400, endFrequency: 260, duration: 0.42, volume: 0.16, type: "sine" });
+        [1800, 2200, 2600].forEach((frequency, index) => {
+          this.tone({ frequency, delay: 0.32 + index * 0.05, duration: 0.07, volume: 0.07, type: "triangle" });
+        });
+        break;
+      case "shield":
+        // Kale duvarı: metalik çınlama + enerji parıltısı
+        this.tone({ frequency: 880, duration: 0.6, volume: 0.14, type: "triangle" });
+        this.tone({ frequency: 1318.5, duration: 0.5, volume: 0.1, type: "triangle" });
+        this.tone({ frequency: 220, endFrequency: 440, duration: 0.3, volume: 0.16, type: "square" });
+        this.noise({ duration: 0.6, volume: 0.08, filter: "bandpass", frequency: 3000, endFrequency: 6000, q: 2, attack: 0.08 });
+        break;
+      case "reverse":
+        // Ters kontrol: birbirini kesen iki kayan ses (sersemletici)
+        this.tone({ frequency: 700, endFrequency: 260, duration: 0.45, volume: 0.13, type: "sine" });
+        this.tone({ frequency: 260, endFrequency: 700, duration: 0.45, volume: 0.13, type: "triangle" });
+        [0, 0.12, 0.24].forEach((delay) => {
+          this.tone({ frequency: 520, endFrequency: 390, delay, duration: 0.1, volume: 0.06, type: "square" });
+        });
+        break;
+    }
+  }
+
+  /** Kale Duvarına çarpan top: enerji "bzzt" + çınlama. */
+  block(strength: number): void {
+    const level = 0.5 + strength * 0.5;
+    this.tone({ frequency: 240, endFrequency: 120, duration: 0.14, volume: 0.22 * level, type: "square" });
+    this.tone({ frequency: 1100, duration: 0.3, volume: 0.12 * level, type: "triangle" });
+    this.noise({ duration: 0.18, volume: 0.14 * level, filter: "bandpass", frequency: 2200, endFrequency: 900, q: 1.4 });
+    this.swell(0.5, 1.2);
+  }
+
+  /** Servis: yukarıdan bırakılan top için yükselen "vuuş" ve tribün hareketlenmesi. */
+  serve(): void {
+    this.noise({ duration: 0.5, volume: 0.12, filter: "bandpass", frequency: 400, endFrequency: 1500, q: 1.2, attack: 0.1 });
+    this.tone({ frequency: 520, endFrequency: 780, duration: 0.18, volume: 0.08, type: "triangle" });
+    this.swell(0.35, 1.2);
+  }
+
+  /** Son 10 saniye uyarısı: dikkat çekici çift ton + tribün yükselir. */
+  lastSeconds(): void {
+    [0, 0.28].forEach((delay) => {
+      this.tone({ frequency: 988, delay, duration: 0.2, volume: 0.14, type: "square" });
+      this.tone({ frequency: 1318.5, delay: delay + 0.1, duration: 0.16, volume: 0.1, type: "square" });
+    });
+    this.swell(0.8, 2.6);
+  }
+
+  /** Geri sayım biplemesi; son 3 saniyede daha tiz ve güçlü. */
+  countdownTick(secondsLeft: number): void {
+    const final = secondsLeft <= 3;
+    this.tone({ frequency: final ? 1568 : 1046.5, duration: final ? 0.18 : 0.12, volume: final ? 0.34 : 0.26, type: final ? "square" : "triangle" });
+    this.tone({ frequency: final ? 784 : 523.25, duration: 0.1, volume: final ? 0.2 : 0.12, type: "sine" });
+    if (final) this.setExcitement(1);
+  }
+
+  /** Maç sonu: üçlü düdük ardından sonuca göre kutlama ya da hüzün. */
+  matchEnd(result: "win" | "lose" | "draw"): void {
+    this.whistle(3);
+    const start = 1.6;
+    if (result === "win") {
+      this.swell(1.2, 3.5);
+      this.noise({ delay: start, duration: 3, volume: 0.5, filter: "bandpass", frequency: 600, endFrequency: 1200, q: 0.6, attack: 0.25 });
+      [523.25, 659.25, 783.99, 1046.5, 783.99, 1046.5].forEach((frequency, index) => {
+        this.tone({ frequency, delay: start + index * 0.14, duration: index === 5 ? 0.7 : 0.2, volume: 0.1, type: "triangle" });
+        this.tone({ frequency: frequency / 2, delay: start + index * 0.14, duration: 0.2, volume: 0.05, type: "square" });
+      });
+      [261.63, 329.63, 392, 523.25].forEach((frequency) => {
+        this.tone({ frequency, delay: start + 0.84, duration: 1.2, volume: 0.06, type: "sine" });
+      });
+      [0, 0.35, 0.7, 1.2, 1.55].forEach((delay) => {
+        this.tone({ frequency: 120, endFrequency: 42, delay: start + delay, duration: 0.24, volume: 0.45, type: "sine" });
+      });
+    } else if (result === "lose") {
+      // Tribünden "ahh" + inen hüzünlü melodi
+      this.noise({ delay: start, duration: 2, volume: 0.28, filter: "bandpass", frequency: 700, endFrequency: 300, q: 0.7, attack: 0.15 });
+      [392, 369.99, 349.23, 293.66].forEach((frequency, index) => {
+        this.tone({
+          frequency, endFrequency: frequency * (index === 3 ? 0.94 : 0.99),
+          delay: start + index * 0.38, duration: index === 3 ? 1.1 : 0.36, volume: 0.1, type: "sawtooth",
+        });
+      });
+    } else {
+      // Beraberlik: kısa alkış + nötr akor
+      for (let clap = 0; clap < 10; clap += 1) {
+        this.noise({ delay: start + clap * 0.13 + Math.random() * 0.04, duration: 0.07, volume: 0.12, filter: "bandpass", frequency: 1800, q: 0.9 });
+      }
+      [349.23, 440, 523.25].forEach((frequency) => {
+        this.tone({ frequency, delay: start, duration: 1.1, volume: 0.06, type: "triangle" });
+      });
     }
   }
 

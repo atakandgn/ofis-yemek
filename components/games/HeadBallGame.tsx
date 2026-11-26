@@ -19,6 +19,7 @@ import {
   MAX_BUFFERED_SNAPSHOTS,
   POWER_UP_STYLE,
   drawField,
+  effectLabel,
   sampleState,
   type FxItem,
   type TimedState,
@@ -40,6 +41,19 @@ interface GoalInfo {
   key: number;
 }
 
+interface MatchStats {
+  shots: [number, number];
+  powerUps: [number, number];
+}
+
+type MatchResult = "win" | "lose" | "draw";
+
+const KICK_STYLE_TEXT: Record<string, { text: string; color: string } | undefined> = {
+  drive: { text: "SERT ŞUT!", color: "#fdba74" },
+  lob: { text: "AŞIRTMA!", color: "#a5f3fc" },
+  volley: { text: "VOLE!", color: "#fde68a" },
+};
+
 const EMPTY_INPUT: HeadBallInput = { left: false, right: false, jump: false, kick: false };
 const FX_LIFETIME_MS = 1500;
 const GOAL_FALLBACK_HIDE_MS = 4500;
@@ -52,7 +66,7 @@ const TOUCH_BUTTON =
 
 function PowerChip({ type, remaining, mine }: { type: PowerUpType; remaining: number; mine: boolean }) {
   const style = POWER_UP_STYLE[type];
-  const label = type === "freeze" ? (mine ? "Donduruldun" : "Rakip dondu") : style.label;
+  const label = effectLabel(type, mine);
   return (
     <div
       className="relative overflow-hidden rounded-full border border-white/15 bg-black/50 px-2.5 py-1 text-[11px] font-black text-white backdrop-blur-sm"
@@ -84,6 +98,11 @@ const HeadBallGame: React.FC<MiniGameProps> = ({ challenge }) => {
   const [connection, setConnection] = useState("Bağlanıyor");
   const [clockNow, setClockNow] = useState(Date.now());
   const [goalInfo, setGoalInfo] = useState<GoalInfo | null>(null);
+  const [lastTenBanner, setLastTenBanner] = useState(false);
+  const [finished, setFinished] = useState(false);
+  const statsRef = useRef<MatchStats>({ shots: [0, 0], powerUps: [0, 0] });
+  const announcedSecondRef = useRef<number | null>(null);
+  const endedRef = useRef(false);
   const challengeId = challenge?.challengeId;
   const audio = useHeadBallAudio();
   const audioRef = useRef(audio);
@@ -146,10 +165,18 @@ const HeadBallGame: React.FC<MiniGameProps> = ({ challenge }) => {
     switch (event.type) {
       case "kick": {
         const rocket = event.power === "rocket";
+        if (event.player === 0 || event.player === 1) statsRef.current.shots[event.player] += 1;
         fx.push({ kind: "ring", x: event.x, y: event.y, born, color: rocket ? "#ff8a3d" : "#ffffff", size: rocket ? 95 : 56 });
+        const label = KICK_STYLE_TEXT[event.style ?? ""];
+        if (label) fx.push({ kind: "text", x: event.x, y: event.y - 22, born, color: label.color, size: 17, text: label.text });
         if (rocket) shake(5);
         break;
       }
+      case "block":
+        fx.push({ kind: "ring", x: event.x, y: event.y, born, color: "#bae6fd", size: 70 });
+        fx.push({ kind: "text", x: event.x, y: event.y - 18, born, color: "#e0f2fe", size: 20, text: "🛡️ BLOK!" });
+        shake(3);
+        break;
       case "touch":
         fx.push({ kind: "ring", x: event.x, y: event.y, born, color: "rgba(255,255,255,0.75)", size: 30 });
         break;
@@ -159,6 +186,7 @@ const HeadBallGame: React.FC<MiniGameProps> = ({ challenge }) => {
         break;
       case "powerup": {
         if (!event.power) break;
+        if (event.player === 0 || event.player === 1) statsRef.current.powerUps[event.player] += 1;
         const style = POWER_UP_STYLE[event.power];
         fx.push({ kind: "ring", x: event.x, y: event.y, born, color: style.color, size: 90 });
         fx.push({ kind: "text", x: event.x, y: event.y - 24, born, color: style.color, size: 22, text: `${style.icon} ${style.label}` });
@@ -182,6 +210,11 @@ const HeadBallGame: React.FC<MiniGameProps> = ({ challenge }) => {
     setConnection("Bağlanıyor");
     setSnapshot(null);
     setGoalInfo(null);
+    setFinished(false);
+    setLastTenBanner(false);
+    statsRef.current = { shots: [0, 0], powerUps: [0, 0] };
+    announcedSecondRef.current = null;
+    endedRef.current = false;
     bufferRef.current = [];
     lastEventSeqRef.current = null;
     const socket = io(new URL(API_BASE_URL).origin, {
@@ -225,7 +258,7 @@ const HeadBallGame: React.FC<MiniGameProps> = ({ challenge }) => {
     });
     socket.on("headball:finished", () => {
       setConnection("Maç sona erdi");
-      audioRef.current.finalWhistle();
+      setFinished(true);
     });
     socket.on("disconnect", () => setConnection("Bağlantı yenileniyor"));
     socket.on("connect_error", () => setConnection("Sunucuya bağlanılamadı"));
@@ -351,6 +384,46 @@ const HeadBallGame: React.FC<MiniGameProps> = ({ challenge }) => {
       ? "Sen attın!"
       : `${snapshot?.players[goalInfo.scorer]?.username ?? "Rakip"} attı!`
     : "";
+  const matchStarted = Boolean(snapshot) && startsInSeconds <= 0;
+  const matchOver = matchStarted && (finished || remainingSeconds === 0);
+  const lastTen = matchLive && remainingSeconds <= 10;
+  const ownGoals = state?.goals[ownIndex] ?? 0;
+  const rivalGoals = state?.goals[rivalIndex] ?? 0;
+  const result: MatchResult = ownGoals > rivalGoals ? "win" : ownGoals < rivalGoals ? "lose" : "draw";
+  const serveToward = state?.serve?.toward ?? null;
+  const serveText = serveToward === null ? "Top yukarıdan geliyor…" : serveToward === ownIndex ? "Top sana geliyor! ⬇" : "Top rakibe gidiyor…";
+
+  // Son 10 saniye: bir kez duyuru, son 5 saniyede her saniye bip.
+  useEffect(() => {
+    if (!lastTen || announcedSecondRef.current === remainingSeconds) return;
+    const first = announcedSecondRef.current === null;
+    announcedSecondRef.current = remainingSeconds;
+    if (first) {
+      audioRef.current.lastSeconds();
+      setLastTenBanner(true);
+      later(() => setLastTenBanner(false), 1900);
+    } else if (remainingSeconds <= 5) {
+      audioRef.current.countdownTick(remainingSeconds);
+    }
+  }, [lastTen, remainingSeconds, later]);
+
+  // Maç sonu: düdük + sonuca göre ses ve kutlama (bir kez).
+  useEffect(() => {
+    if (!matchOver || endedRef.current) return;
+    endedRef.current = true;
+    setGoalInfo(null);
+    audioRef.current.matchEnd(result);
+    shake(6);
+    if (result === "win" && !prefersReducedMotion()) {
+      const colors = ownIndex === 0 ? ["#fb654e", "#fde047", "#ffffff"] : ["#38bdf8", "#fde047", "#ffffff"];
+      later(() => {
+        confetti({ colors, particleCount: 160, spread: 120, startVelocity: 45, origin: { x: 0.5, y: 0.5 }, disableForReducedMotion: true, zIndex: 60 });
+        confetti({ colors, particleCount: 80, angle: 60, spread: 70, origin: { x: 0, y: 0.75 }, disableForReducedMotion: true, zIndex: 60 });
+        confetti({ colors, particleCount: 80, angle: 120, spread: 70, origin: { x: 1, y: 0.75 }, disableForReducedMotion: true, zIndex: 60 });
+      }, 1500);
+    }
+  }, [matchOver, result, ownIndex, later, shake]);
+
   const activeChips = (index: number, mine: boolean) =>
     POWER_UP_TYPES.filter((type) => (state?.players[index]?.effects?.[type] ?? 0) > 0).map((type) => (
       <PowerChip key={type} type={type} remaining={state?.players[index].effects[type] ?? 0} mine={mine} />
@@ -378,7 +451,7 @@ const HeadBallGame: React.FC<MiniGameProps> = ({ challenge }) => {
             <span className="px-2 text-white/40">:</span>
             <span className="text-sky-300">{state?.goals[rivalIndex] ?? 0}</span>
           </p>
-          <p aria-label="Kalan süre" className="min-w-16 rounded-lg bg-white/10 px-2.5 py-1.5 text-center font-mono text-lg font-black tabular-nums">{minutes}:{seconds}</p>
+          <p aria-label="Kalan süre" className={`min-w-16 rounded-lg px-2.5 py-1.5 text-center font-mono text-lg font-black tabular-nums transition-colors ${lastTen ? "headball-clock-alert bg-rose-600 text-white" : "bg-white/10"}`}>{minutes}:{seconds}</p>
         </div>
       </div>
       <div ref={stageRef} className="overflow-hidden bg-[#173b36]">
@@ -401,10 +474,10 @@ const HeadBallGame: React.FC<MiniGameProps> = ({ challenge }) => {
         )}
         {matchLive && isKickoffPause && (
           <p className="headball-kickoff pointer-events-none absolute inset-x-0 top-1/3 text-center text-2xl font-black tracking-wide text-white drop-shadow-[0_3px_10px_rgba(0,0,0,0.55)]">
-            Top ortadan başlıyor…
+            {serveText}
           </p>
         )}
-        {goalInfo && matchLive && (
+        {goalInfo && matchLive && !matchOver && (
           <div key={goalInfo.key} role="status" className="headball-goal-overlay pointer-events-none absolute inset-0 grid place-items-center overflow-hidden">
             <span className="sr-only">Gol! {scorerName}</span>
             <div aria-hidden="true" className="headball-goal-flash absolute inset-0" />
@@ -426,7 +499,52 @@ const HeadBallGame: React.FC<MiniGameProps> = ({ challenge }) => {
             </div>
           </div>
         )}
-        {remainingSeconds === 0 && <p className="absolute inset-0 grid place-items-center bg-black/35 text-2xl font-black">Süre doldu</p>}
+        {lastTenBanner && !goalInfo && (
+          <p role="status" className="headball-last-ten pointer-events-none absolute inset-x-0 top-[18%] text-center">
+            <span className="inline-block rounded-2xl bg-rose-600/90 px-5 py-2 text-2xl font-black italic tracking-wide text-white shadow-2xl shadow-rose-900/50 sm:text-4xl">
+              ⏱ SON 10 SANİYE!
+            </span>
+          </p>
+        )}
+        {lastTen && !lastTenBanner && !goalInfo && (
+          <p aria-hidden="true" key={remainingSeconds} className="headball-tick pointer-events-none absolute right-4 top-12 font-mono text-5xl font-black text-rose-300/90 drop-shadow-[0_3px_10px_rgba(0,0,0,0.6)]">
+            {remainingSeconds}
+          </p>
+        )}
+        {!snapshot && remainingSeconds === 0 && <p className="absolute inset-0 grid place-items-center bg-black/35 text-2xl font-black">Süre doldu</p>}
+        {matchOver && (
+          <div role="status" className={`headball-final pointer-events-none absolute inset-0 grid place-items-center overflow-hidden px-4 headball-final-${result}`}>
+            <div aria-hidden="true" className="headball-final-rays absolute left-1/2 top-1/2" />
+            <div className="headball-final-card relative w-full max-w-md rounded-2xl border border-white/15 bg-[#0b201d]/90 px-4 py-2.5 text-center shadow-2xl backdrop-blur-md sm:rounded-3xl sm:p-7">
+              <p className="text-[9px] font-black uppercase tracking-[0.3em] text-emerald-300 sm:text-[10px]">Maç bitti</p>
+              <p className="headball-final-title mt-0.5 text-2xl font-black italic tracking-tight sm:mt-1 sm:text-5xl">
+                {result === "win" ? "KAZANDIN! 🏆" : result === "lose" ? "KAYBETTİN" : "BERABERE 🤝"}
+              </p>
+              <div className="mt-1 flex items-center justify-center gap-4 sm:mt-4">
+                <div className="min-w-0 flex-1 text-right">
+                  <p className="truncate text-xs font-bold text-white/70">{snapshot?.players[ownIndex]?.username ?? "Sen"}</p>
+                  <p className="font-mono text-3xl font-black tabular-nums text-[#fb8066] sm:text-5xl">{ownGoals}</p>
+                </div>
+                <span className="text-2xl font-black text-white/40">:</span>
+                <div className="min-w-0 flex-1 text-left">
+                  <p className="truncate text-xs font-bold text-white/70">{snapshot?.players[rivalIndex]?.username ?? "Rakip"}</p>
+                  <p className="font-mono text-3xl font-black tabular-nums text-sky-300 sm:text-5xl">{rivalGoals}</p>
+                </div>
+              </div>
+              <dl className="mt-4 hidden grid-cols-2 gap-2 text-xs font-bold sm:grid">
+                <div className="rounded-xl bg-white/5 px-3 py-2">
+                  <dt className="text-white/55">Şut</dt>
+                  <dd className="mt-0.5 font-mono text-base tabular-nums">{statsRef.current.shots[ownIndex]} – {statsRef.current.shots[rivalIndex]}</dd>
+                </div>
+                <div className="rounded-xl bg-white/5 px-3 py-2">
+                  <dt className="text-white/55">Toplanan balon</dt>
+                  <dd className="mt-0.5 font-mono text-base tabular-nums">{statsRef.current.powerUps[ownIndex]} – {statsRef.current.powerUps[rivalIndex]}</dd>
+                </div>
+              </dl>
+              <p className="mt-3 hidden text-[11px] font-semibold text-white/50 sm:block">Sonuçlar birazdan kaydedilecek…</p>
+            </div>
+          </div>
+        )}
         </div>
         {/* Dar ekranda göstergeler sahayı kapatmasın diye sahanın altında ayrı bir şeritte durur. */}
         <div className="flex min-h-10 flex-wrap items-center justify-between gap-1.5 px-3 py-2 sm:hidden">
@@ -448,7 +566,8 @@ const HeadBallGame: React.FC<MiniGameProps> = ({ challenge }) => {
         <span><kbd className="rounded bg-white/15 px-1.5 py-1 text-white">A</kbd> <kbd className="rounded bg-white/15 px-1.5 py-1 text-white">D</kbd> hareket</span>
         <span><kbd className="rounded bg-white/15 px-1.5 py-1 text-white">W</kbd> zıpla</span>
         <span><kbd className="rounded bg-white/15 px-1.5 py-1 text-white">Space</kbd> vur</span>
-        <span className="text-white/55">Sahadaki balonları topla: 🚀 ⚡ 🦘 ❄️</span>
+        <span className="text-white/55">Vururken rakip kaleye doğru bas: sert şut · geri bas: aşırtma · havada: vole</span>
+        <span className="w-full text-white/55">Balonlar: {POWER_UP_TYPES.map((type) => `${POWER_UP_STYLE[type].icon} ${POWER_UP_STYLE[type].label}`).join(" · ")}</span>
       </div>
     </section>
   );

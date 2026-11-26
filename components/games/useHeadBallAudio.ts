@@ -88,8 +88,16 @@ export function useHeadBallAudio() {
     if (enabledRef.current) engineRef.current?.setExcitement(value);
   }, []);
 
-  const finalWhistle = useCallback(() => {
-    if (enabledRef.current) engineRef.current?.whistle(3);
+  const matchEnd = useCallback((result: "win" | "lose" | "draw") => {
+    if (enabledRef.current) engineRef.current?.matchEnd(result);
+  }, []);
+
+  const lastSeconds = useCallback(() => {
+    if (enabledRef.current) engineRef.current?.lastSeconds();
+  }, []);
+
+  const countdownTick = useCallback((secondsLeft: number) => {
+    if (enabledRef.current) engineRef.current?.countdownTick(secondsLeft);
   }, []);
 
   useEffect(() => () => {
@@ -100,5 +108,5 @@ export function useHeadBallAudio() {
     if (context && context.state !== "closed") void context.close().catch(() => undefined);
   }, []);
 
-  return { enabled, unlocked, toggle, unlock, playEvent, setExcitement, finalWhistle };
+  return { enabled, unlocked, toggle, unlock, playEvent, setExcitement, matchEnd, lastSeconds, countdownTick };
 }
