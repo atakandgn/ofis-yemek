@@ -7,6 +7,15 @@ export const PLAYER_RADIUS = 30;
 export const BALL_RADIUS = 15;
 export const GROUND_Y = FLOOR_Y - PLAYER_RADIUS;
 export const KICK_DURATION = 0.24;
+export const GOAL_PAUSE = 3.2;
+export const KICKOFF_FREEZE = 0.9;
+export const POWER_UP_RADIUS = 18;
+export const MAX_BALL_SPEED = 1700;
+
+export type PowerUpType = "rocket" | "speed" | "jump" | "freeze";
+export const POWER_UP_TYPES: readonly PowerUpType[] = ["rocket", "speed", "jump", "freeze"];
+/** Saniye cinsinden etki süresi. "freeze" balonu toplayanı değil rakibi yavaşlatır. */
+export const POWER_UP_DURATION: Record<PowerUpType, number> = { rocket: 10, speed: 8, jump: 8, freeze: 4 };
 
 const MOVE_SPEED = 285;
 const GROUND_ACCEL = 3400;
@@ -17,11 +26,10 @@ const PLAYER_GRAVITY = 1450;
 
 const BALL_GRAVITY = 900;
 const BALL_DRAG = 0.999;
-const MAX_BALL_SPEED = 1100;
 const FLOOR_BOUNCE = 0.72;
 const CEILING_BOUNCE = 0.72;
 const WALL_BOUNCE = 0.75;
-const PLAYER_BOUNCE = 0.6;
+const PLAYER_BOUNCE = 0.7;
 const BAR_BOUNCE = 0.62;
 const BAR_RADIUS = 4;
 const REST_SPEED = 45;
@@ -30,12 +38,45 @@ const ROLL_DECEL = 80;
 const KICK_COOLDOWN = 0.4;
 const KICK_ACTIVE = 0.12;
 const KICK_REACH = 22;
-const KICK_POWER = 700;
+const KICK_POWER = 1050;
+const ROCKET_KICK_MULTIPLIER = 1.5;
+const SPEED_MULTIPLIER = 1.45;
+const FREEZE_MULTIPLIER = 0.45;
+const MEGA_JUMP_MULTIPLIER = 1.45;
 
-const MAX_SUBSTEP = 1 / 120;
+export const POWER_UP_LIFETIME = 11;
+const POWER_UP_FIRST_SPAWN = 6;
+const POWER_UP_INTERVAL = 9;
+const POWER_UP_INTERVAL_JITTER = 4;
+const MAX_EVENTS = 10;
+
+const MAX_SUBSTEP = 1 / 180;
 const CONTACT_PASSES = 4;
 const PENETRATION_TOLERANCE = 0.75;
 const MIN_BALL_PLAYER_DISTANCE = PLAYER_RADIUS + BALL_RADIUS;
+
+export type HeadBallEventType =
+  | "kick" | "swing" | "touch" | "bounce" | "wall" | "post"
+  | "goal" | "kickoff" | "spawn" | "powerup";
+
+/** Sesleri/efektleri tetikleyen, sıra numaralı olaylar: kaybolan anlık görüntüler olayı kaçırtmaz. */
+export interface HeadBallEvent {
+  seq: number;
+  type: HeadBallEventType;
+  x: number;
+  y: number;
+  strength: number;
+  player?: number;
+  power?: PowerUpType;
+}
+
+export interface HeadBallPowerUp {
+  id: number;
+  type: PowerUpType;
+  x: number;
+  y: number;
+  ttl: number;
+}
 
 export interface HeadBallPlayerState {
   x: number;
@@ -48,6 +89,7 @@ export interface HeadBallPlayerState {
   kickCooldown: number;
   kickTimer: number;
   kickHit: boolean;
+  effects: Record<PowerUpType, number>;
 }
 
 export interface HeadBallBallState {
@@ -61,7 +103,18 @@ export interface HeadBallState {
   players: [HeadBallPlayerState, HeadBallPlayerState];
   ball: HeadBallBallState;
   goals: [number, number];
+  /** Gol kutlaması + yeniden başlama bekleyişi (sn). */
   resetIn: number;
+  /** true iken gol kutlanıyor; top henüz ortaya alınmadı. */
+  pendingReset: boolean;
+  /** Her yeniden başlangıçta artar (istemci ara değerlemeyi keser). */
+  round: number;
+  powerUps: HeadBallPowerUp[];
+  spawnIn: number;
+  nextId: number;
+  rng: number;
+  events: HeadBallEvent[];
+  eventSeq: number;
 }
 
 export interface HeadBallInput {
@@ -90,16 +143,50 @@ function createPlayer(x: number): HeadBallPlayerState {
     kickCooldown: 0,
     kickTimer: 0,
     kickHit: false,
+    effects: { rocket: 0, speed: 0, jump: 0, freeze: 0 },
   };
 }
 
-export function createHeadBallState(): HeadBallState {
+export function createHeadBallState(seed = (Math.random() * 0x100000000) >>> 0): HeadBallState {
   return {
     players: [createPlayer(110), createPlayer(FIELD_WIDTH - 110)],
     ball: { x: FIELD_WIDTH / 2, y: FLOOR_Y - BALL_RADIUS, vx: 0, vy: 0 },
     goals: [0, 0],
     resetIn: 0,
+    pendingReset: false,
+    round: 0,
+    powerUps: [],
+    spawnIn: POWER_UP_FIRST_SPAWN,
+    nextId: 1,
+    rng: seed >>> 0,
+    events: [],
+    eventSeq: 0,
   };
+}
+
+function nextRandom(state: HeadBallState): number {
+  state.rng = (Math.imul(state.rng, 1664525) + 1013904223) >>> 0;
+  return state.rng / 0x100000000;
+}
+
+function pushEvent(
+  state: HeadBallState,
+  type: HeadBallEventType,
+  x: number,
+  y: number,
+  strength = 1,
+  extra: { player?: number; power?: PowerUpType } = {},
+): void {
+  state.eventSeq += 1;
+  state.events.push({
+    seq: state.eventSeq,
+    type,
+    x: Math.round(x),
+    y: Math.round(y),
+    strength: Math.round(clamp(strength, 0, 1) * 100) / 100,
+    ...extra,
+  });
+  if (state.events.length > MAX_EVENTS) state.events.splice(0, state.events.length - MAX_EVENTS);
 }
 
 export function isValidHeadBallInput(value: unknown): value is HeadBallInput {
@@ -151,13 +238,16 @@ function clamp(value: number, min: number, max: number): number {
   return Math.max(min, Math.min(max, value));
 }
 
-function resetAfterGoal(state: HeadBallState): void {
-  const goals = state.goals;
-  const initial = createHeadBallState();
+/** Gol sonrası: kutlama bitince oyuncular ve top ortadan başlar, güç balonları temizlenir. */
+function kickoff(state: HeadBallState): void {
+  const initial = createHeadBallState(state.rng);
   state.players = initial.players;
   state.ball = initial.ball;
-  state.goals = goals;
-  state.resetIn = 1.1;
+  state.powerUps = [];
+  state.spawnIn = POWER_UP_FIRST_SPAWN - 2;
+  state.pendingReset = false;
+  state.round += 1;
+  pushEvent(state, "kickoff", FIELD_WIDTH / 2, FLOOR_Y - BALL_RADIUS, 1);
 }
 
 // ---------------------------------------------------------------- oyuncular
@@ -180,15 +270,18 @@ function clampPlayer(player: HeadBallPlayerState): void {
 }
 
 function movePlayer(player: HeadBallPlayerState, input: HeadBallInput, h: number): void {
+  for (const type of POWER_UP_TYPES) player.effects[type] = Math.max(0, player.effects[type] - h);
+  const speedMultiplier =
+    (player.effects.speed > 0 ? SPEED_MULTIPLIER : 1) * (player.effects.freeze > 0 ? FREEZE_MULTIPLIER : 1);
   const direction = Number(input.right) - Number(input.left);
-  const accel = (player.grounded ? GROUND_ACCEL : AIR_ACCEL) * h;
-  player.vx += clamp(direction * MOVE_SPEED - player.vx, -accel, accel);
+  const accel = (player.grounded ? GROUND_ACCEL : AIR_ACCEL) * Math.max(1, speedMultiplier) * h;
+  player.vx += clamp(direction * MOVE_SPEED * speedMultiplier - player.vx, -accel, accel);
   player.x += player.vx * h;
 
   if (input.jump && !player.jumpWasPressed) player.jumpBuffer = JUMP_BUFFER;
   player.jumpWasPressed = input.jump;
   if (player.jumpBuffer > 0 && player.grounded) {
-    player.vy = -JUMP_SPEED;
+    player.vy = -JUMP_SPEED * (player.effects.jump > 0 ? MEGA_JUMP_MULTIPLIER : 1);
     player.grounded = false;
     player.jumpBuffer = 0;
   }
@@ -251,12 +344,14 @@ function clampBallSpeed(ball: HeadBallBallState): void {
   }
 }
 
-function tryKick(player: HeadBallPlayerState, index: number, ball: HeadBallBallState): boolean {
+function tryKick(state: HeadBallState, player: HeadBallPlayerState, index: number): boolean {
+  const { ball } = state;
+  const rocket = player.effects.rocket > 0;
   const direction = index === 0 ? 1 : -1;
   const dx = ball.x - player.x;
   const dy = ball.y - player.y;
   const distance = Math.hypot(dx, dy);
-  if (distance > MIN_BALL_PLAYER_DISTANCE + KICK_REACH) return false;
+  if (distance > MIN_BALL_PLAYER_DISTANCE + KICK_REACH + (rocket ? 10 : 0)) return false;
   if (direction * dx < -8) return false; // top oyuncunun arkasında kaldı
 
   const nx = distance > 1e-6 ? dx / distance : direction;
@@ -269,29 +364,29 @@ function tryKick(player: HeadBallPlayerState, index: number, ball: HeadBallBallS
   ky /= length;
   ky = Math.min(ky, -0.15); // vuruş her zaman biraz havalandırır
 
-  ball.vx = kx * KICK_POWER + player.vx * 0.4;
-  ball.vy = ky * KICK_POWER + player.vy * 0.2;
+  const power = KICK_POWER * (rocket ? ROCKET_KICK_MULTIPLIER : 1);
+  ball.vx = kx * power + player.vx * 0.4;
+  ball.vy = ky * power + player.vy * 0.2;
   clampBallSpeed(ball);
+  pushEvent(state, "kick", ball.x, ball.y, rocket ? 1 : 0.7, { player: index, power: rocket ? "rocket" : undefined });
   return true;
 }
 
-function updateKick(
-  player: HeadBallPlayerState,
-  index: number,
-  input: HeadBallInput,
-  ball: HeadBallBallState,
-  h: number,
-): void {
+function updateKick(state: HeadBallState, index: number, input: HeadBallInput, h: number): void {
+  const player = state.players[index];
   player.kickCooldown = Math.max(0, player.kickCooldown - h);
   player.kickTimer = Math.max(0, player.kickTimer - h);
+  let started = false;
   if (input.kick && player.kickCooldown === 0) {
-    player.kickCooldown = KICK_COOLDOWN;
+    player.kickCooldown = KICK_COOLDOWN * (player.effects.rocket > 0 ? 0.55 : 1);
     player.kickTimer = KICK_DURATION;
     player.kickHit = false;
+    started = true;
   }
   if (player.kickTimer > KICK_DURATION - KICK_ACTIVE && !player.kickHit) {
-    player.kickHit = tryKick(player, index, ball);
+    player.kickHit = tryKick(state, player, index);
   }
+  if (started && !player.kickHit) pushEvent(state, "swing", player.x, player.y, 0.6, { player: index });
 }
 
 function pushBallOut(ball: HeadBallBallState, nx: number, ny: number, depth: number): void {
@@ -299,6 +394,7 @@ function pushBallOut(ball: HeadBallBallState, nx: number, ny: number, depth: num
   ball.y += ny * depth;
 }
 
+/** Çarpışma şiddetini (px/sn) döndürür; ses ve efektler için kullanılır. */
 function reflectBall(
   ball: HeadBallBallState,
   nx: number,
@@ -306,15 +402,23 @@ function reflectBall(
   surfaceVx: number,
   surfaceVy: number,
   bounce: number,
-): void {
+): number {
   const approach = (ball.vx - surfaceVx) * nx + (ball.vy - surfaceVy) * ny;
-  if (approach >= 0) return;
+  if (approach >= 0) return 0;
   const impulse = -(1 + bounce) * approach;
   ball.vx += nx * impulse;
   ball.vy += ny * impulse;
+  return -approach;
 }
 
-function collidePlayer(ball: HeadBallBallState, player: HeadBallPlayerState): boolean {
+interface Impacts {
+  touch: number;
+  bar: number;
+  floor: number;
+  wall: number;
+}
+
+function collidePlayer(ball: HeadBallBallState, player: HeadBallPlayerState, impacts: Impacts): boolean {
   const dx = ball.x - player.x;
   const dy = ball.y - player.y;
   const distance = Math.hypot(dx, dy);
@@ -322,11 +426,11 @@ function collidePlayer(ball: HeadBallBallState, player: HeadBallPlayerState): bo
   const nx = distance > 1e-6 ? dx / distance : 0;
   const ny = distance > 1e-6 ? dy / distance : -1;
   pushBallOut(ball, nx, ny, MIN_BALL_PLAYER_DISTANCE - distance);
-  reflectBall(ball, nx, ny, player.vx, player.vy, PLAYER_BOUNCE);
+  impacts.touch = Math.max(impacts.touch, reflectBall(ball, nx, ny, player.vx, player.vy, PLAYER_BOUNCE));
   return true;
 }
 
-function collideBar(ball: HeadBallBallState, ax: number, bx: number): boolean {
+function collideBar(ball: HeadBallBallState, ax: number, bx: number, impacts: Impacts): boolean {
   const abx = bx - ax;
   const t = clamp(((ball.x - ax) * abx) / (abx * abx), 0, 1);
   const px = ax + abx * t;
@@ -338,26 +442,37 @@ function collideBar(ball: HeadBallBallState, ax: number, bx: number): boolean {
   const nx = distance > 1e-6 ? dx / distance : 0;
   const ny = distance > 1e-6 ? dy / distance : -1;
   pushBallOut(ball, nx, ny, minDistance - distance);
-  reflectBall(ball, nx, ny, 0, 0, BAR_BOUNCE);
+  impacts.bar = Math.max(impacts.bar, reflectBall(ball, nx, ny, 0, 0, BAR_BOUNCE));
   return true;
 }
 
-function collideBounds(ball: HeadBallBallState): void {
+function collideBounds(ball: HeadBallBallState, impacts: Impacts): void {
   if (ball.y < BALL_RADIUS) {
     ball.y = BALL_RADIUS;
-    if (ball.vy < 0) ball.vy = -ball.vy * CEILING_BOUNCE;
+    if (ball.vy < 0) {
+      impacts.wall = Math.max(impacts.wall, -ball.vy);
+      ball.vy = -ball.vy * CEILING_BOUNCE;
+    }
   }
   if (ball.y > FLOOR_Y - BALL_RADIUS) {
     ball.y = FLOOR_Y - BALL_RADIUS;
-    if (ball.vy > REST_SPEED) ball.vy = -ball.vy * FLOOR_BOUNCE;
-    else if (ball.vy > 0) ball.vy = 0;
+    if (ball.vy > REST_SPEED) {
+      impacts.floor = Math.max(impacts.floor, ball.vy);
+      ball.vy = -ball.vy * FLOOR_BOUNCE;
+    } else if (ball.vy > 0) ball.vy = 0;
   }
   if (ball.x < BALL_RADIUS) {
     ball.x = BALL_RADIUS;
-    if (ball.vx < 0) ball.vx = -ball.vx * WALL_BOUNCE;
+    if (ball.vx < 0) {
+      impacts.wall = Math.max(impacts.wall, -ball.vx);
+      ball.vx = -ball.vx * WALL_BOUNCE;
+    }
   } else if (ball.x > FIELD_WIDTH - BALL_RADIUS) {
     ball.x = FIELD_WIDTH - BALL_RADIUS;
-    if (ball.vx > 0) ball.vx = -ball.vx * WALL_BOUNCE;
+    if (ball.vx > 0) {
+      impacts.wall = Math.max(impacts.wall, ball.vx);
+      ball.vx = -ball.vx * WALL_BOUNCE;
+    }
   }
 }
 
@@ -413,27 +528,81 @@ function rescueBall(state: HeadBallState): void {
 
 function resolveBallContacts(state: HeadBallState): void {
   const { ball, players } = state;
+  const impacts: Impacts = { touch: 0, bar: 0, floor: 0, wall: 0 };
   for (let pass = 0; pass < CONTACT_PASSES; pass += 1) {
-    let touched = collideBar(ball, 0, GOAL_DEPTH);
-    touched = collideBar(ball, FIELD_WIDTH - GOAL_DEPTH, FIELD_WIDTH) || touched;
-    for (const player of players) touched = collidePlayer(ball, player) || touched;
-    collideBounds(ball);
-    if (!touched) return;
+    let touched = collideBar(ball, 0, GOAL_DEPTH, impacts);
+    touched = collideBar(ball, FIELD_WIDTH - GOAL_DEPTH, FIELD_WIDTH, impacts) || touched;
+    for (const player of players) touched = collidePlayer(ball, player, impacts) || touched;
+    collideBounds(ball, impacts);
+    if (!touched) break;
+    if (pass === CONTACT_PASSES - 1) {
+      const stuck = players.some(
+        (player) => Math.hypot(ball.x - player.x, ball.y - player.y) < MIN_BALL_PLAYER_DISTANCE - PENETRATION_TOLERANCE,
+      );
+      if (stuck) rescueBall(state);
+    }
   }
-  const stuck = players.some(
-    (player) => Math.hypot(ball.x - player.x, ball.y - player.y) < MIN_BALL_PLAYER_DISTANCE - PENETRATION_TOLERANCE,
-  );
-  if (stuck) rescueBall(state);
+  if (impacts.touch > 150) pushEvent(state, "touch", ball.x, ball.y, impacts.touch / 900);
+  if (impacts.bar > 150) pushEvent(state, "post", ball.x, ball.y, impacts.bar / 800);
+  if (impacts.floor > 150) pushEvent(state, "bounce", ball.x, ball.y, impacts.floor / 800);
+  if (impacts.wall > 200) pushEvent(state, "wall", ball.x, ball.y, impacts.wall / 800);
 }
 
-function simulate(state: HeadBallState, inputs: [HeadBallInput, HeadBallInput], h: number): number | null {
+// --------------------------------------------------------------- güç balonları
+
+function spawnPowerUpPair(state: HeadBallState): void {
+  const type = POWER_UP_TYPES[Math.floor(nextRandom(state) * POWER_UP_TYPES.length)];
+  const x = 160 + nextRandom(state) * (FIELD_WIDTH / 2 - 160 - 50);
+  const y = GROUND_Y - 6 - nextRandom(state) * 112; // normal bir zıplamayla erişilebilir yükseklikler
+  // Adalet için iki balon da sahanın simetrik noktalarında doğar.
+  for (const bx of [x, FIELD_WIDTH - x]) {
+    state.powerUps.push({ id: state.nextId, type, x: bx, y, ttl: POWER_UP_LIFETIME });
+    state.nextId += 1;
+  }
+  state.spawnIn = POWER_UP_INTERVAL + nextRandom(state) * POWER_UP_INTERVAL_JITTER;
+  pushEvent(state, "spawn", FIELD_WIDTH / 2, y, 0.8);
+}
+
+function updatePowerUps(state: HeadBallState, h: number): void {
+  for (const orb of state.powerUps) orb.ttl -= h;
+  state.powerUps = state.powerUps.filter((orb) => orb.ttl > 0);
+  state.spawnIn -= h;
+  if (state.spawnIn <= 0 && state.powerUps.length === 0) spawnPowerUpPair(state);
+
+  const pickupDistance = PLAYER_RADIUS + POWER_UP_RADIUS;
+  state.powerUps = state.powerUps.filter((orb) => {
+    let best = -1;
+    let bestDistance = pickupDistance;
+    state.players.forEach((player, index) => {
+      const distance = Math.hypot(player.x - orb.x, player.y - orb.y);
+      if (distance < bestDistance) {
+        best = index;
+        bestDistance = distance;
+      }
+    });
+    if (best < 0) return true;
+    // "freeze" balonu toplayanı değil rakibi yavaşlatır.
+    const target = state.players[orb.type === "freeze" ? 1 - best : best];
+    target.effects[orb.type] = Math.max(target.effects[orb.type], POWER_UP_DURATION[orb.type]);
+    pushEvent(state, "powerup", orb.x, orb.y, 1, { player: best, power: orb.type });
+    return false;
+  });
+}
+
+function simulate(
+  state: HeadBallState,
+  inputs: [HeadBallInput, HeadBallInput],
+  h: number,
+  live: boolean,
+): number | null {
   const { ball, players } = state;
   for (let index = 0; index < 2; index += 1) {
     movePlayer(players[index], inputs[index], h);
   }
   separatePlayers(players[0], players[1]);
-  for (let index = 0; index < 2; index += 1) {
-    updateKick(players[index], index, inputs[index], ball, h);
+  if (live) {
+    for (let index = 0; index < 2; index += 1) updateKick(state, index, inputs[index], h);
+    updatePowerUps(state, h);
   }
 
   ball.vy += BALL_GRAVITY * h;
@@ -451,21 +620,22 @@ function simulate(state: HeadBallState, inputs: [HeadBallInput, HeadBallInput], 
     ball.vx -= Math.sign(ball.vx) * decel;
   }
 
+  if (!live) return null;
   // Gol: top ağın içinde (üst direğin altında) ve kale çizgisini tamamen geçti.
   if (ball.y > GOAL_TOP) {
-    if (ball.x + BALL_RADIUS < GOAL_DEPTH) {
-      state.goals[1] += 1;
-      resetAfterGoal(state);
-      return 1;
-    }
-    if (ball.x - BALL_RADIUS > FIELD_WIDTH - GOAL_DEPTH) {
-      state.goals[0] += 1;
-      resetAfterGoal(state);
-      return 0;
+    const scorer = ball.x + BALL_RADIUS < GOAL_DEPTH ? 1 : ball.x - BALL_RADIUS > FIELD_WIDTH - GOAL_DEPTH ? 0 : null;
+    if (scorer !== null) {
+      state.goals[scorer] += 1;
+      state.resetIn = GOAL_PAUSE;
+      state.pendingReset = true;
+      pushEvent(state, "goal", ball.x, ball.y, 1, { player: scorer });
+      return scorer;
     }
   }
   return null;
 }
+
+const IDLE_INPUTS: [HeadBallInput, HeadBallInput] = [{ ...EMPTY_HEADBALL_INPUT }, { ...EMPTY_HEADBALL_INPUT }];
 
 export function stepHeadBall(
   state: HeadBallState,
@@ -475,16 +645,20 @@ export function stepHeadBall(
   const dt = clamp(deltaSeconds, 0, 1 / 20);
   if (dt === 0) return null;
 
-  if (state.resetIn > 0) {
-    state.resetIn = Math.max(0, state.resetIn - dt);
-    return null;
-  }
-
   // Küçük alt adımlar: hızlı top ince bir engelden "tünelleyip" geçemez.
   const steps = Math.max(1, Math.ceil(dt / MAX_SUBSTEP));
   const h = dt / steps;
   for (let step = 0; step < steps; step += 1) {
-    const scorer = simulate(state, inputs, h);
+    if (state.resetIn > 0) {
+      state.resetIn = Math.max(0, state.resetIn - h);
+      if (state.pendingReset) {
+        // Kutlama sırasında top ağda yuvarlanır; oyuncular donuk. Süre dolmadan top ortaya alınır.
+        if (state.resetIn <= KICKOFF_FREEZE) kickoff(state);
+        else simulate(state, IDLE_INPUTS, h, false);
+      }
+      continue;
+    }
+    const scorer = simulate(state, inputs, h, true);
     if (scorer !== null) return scorer;
   }
   return null;

@@ -15,6 +15,7 @@ import './index.css';
 const SplashCursor = lazy(() => import('./components/backgrounds/SplashCursor'));
 import { CursorAnimationProvider, useCursorAnimation } from './context/CursorAnimationContext';
 import ProfileCompletionModal from './components/ProfileCompletionModal';
+import PageLoader from './components/ui/PageLoader';
 
 export const hslToHex = (h: number, s: number, l: number) => {
   s /= 100;
@@ -64,14 +65,7 @@ const ProtectedRoute: React.FC<{ children: React.ReactNode; adminOnly?: boolean 
   const { user, loading } = useAuth();
 
   if (loading) {
-    return (
-      <div className="min-h-screen bg-slate-50 dark:bg-zinc-900 flex items-center justify-center">
-        <div className="text-center">
-          <div className="w-12 h-12 border-4 border-indigo-600 border-t-transparent rounded-full animate-spin mx-auto mb-4"></div>
-          <p className="text-slate-500 dark:text-zinc-400 font-medium">Yükleniyor...</p>
-        </div>
-      </div>
-    );
+    return <PageLoader label="Oturum kontrol ediliyor" />;
   }
 
   if (!user) {
@@ -94,14 +88,7 @@ const PublicRoute: React.FC<{ children: React.ReactNode }> = ({ children }) => {
   const { user, loading } = useAuth();
 
   if (loading) {
-    return (
-      <div className="min-h-screen bg-slate-50 dark:bg-zinc-900 flex items-center justify-center">
-        <div className="text-center">
-          <div className="w-12 h-12 border-4 border-indigo-600 border-t-transparent rounded-full animate-spin mx-auto mb-4"></div>
-          <p className="text-slate-500 dark:text-zinc-400 font-medium">Yükleniyor...</p>
-        </div>
-      </div>
-    );
+    return <PageLoader label="Oturum kontrol ediliyor" />;
   }
 
   // Login/Register sayfalarına giriş yapmış kullanıcıları ana sayfaya yönlendir
@@ -180,7 +167,7 @@ const AppRoutes: React.FC = () => {
         /></Suspense>
       )}
 
-      <Suspense fallback={<p role="status" className="p-8 text-center">Sayfa yükleniyor…</p>}><Routes>
+      <Suspense fallback={<PageLoader />}><Routes>
         {/* Public Routes */}
         <Route
           path="/login"

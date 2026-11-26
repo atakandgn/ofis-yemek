@@ -27,6 +27,7 @@ interface HeadballRoom {
   state: HeadBallState;
   inputs: [HeadBallInputChannel, HeadBallInputChannel];
   inputBudget: Map<number, { tokens: number; at: number }>;
+  lastPublishedEventSeq: number;
   interval: NodeJS.Timeout;
   lastTickAt: number;
   lastBroadcastAt: number;
@@ -75,6 +76,7 @@ function getOrCreateRoom(challengeId: number, io: Server): HeadballRoom | null {
     state: createHeadBallState(),
     inputs: [createInputChannel(), createInputChannel()],
     inputBudget: new Map(),
+    lastPublishedEventSeq: 0,
     interval: undefined as unknown as NodeJS.Timeout,
     lastTickAt: Date.now(),
     lastBroadcastAt: 0,
@@ -85,10 +87,16 @@ function getOrCreateRoom(challengeId: number, io: Server): HeadballRoom | null {
   return room;
 }
 
-function publishState(io: Server, room: HeadballRoom): void {
+/**
+ * Anlık görüntüler her seferinde yalnızca yeni olayları taşır (ses/efekt tetikleyiciler).
+ * Odaya yeni katılan istemciye ise geçmiş olaylar gönderilmez; yalnızca olay sayacı iletilir.
+ */
+function publishState(io: Server, room: HeadballRoom, includeEvents = true): void {
+  const events = includeEvents ? room.state.events.filter((event) => event.seq > room.lastPublishedEventSeq) : [];
+  if (includeEvents) room.lastPublishedEventSeq = room.state.eventSeq;
   io.to(`headball:${room.challengeId}`).emit("headball:state", {
     challengeId: room.challengeId,
-    state: room.state,
+    state: { ...room.state, events },
     startsAt: room.startsAt,
     endsAt: room.endsAt,
     serverNow: Date.now(),
@@ -203,7 +211,7 @@ export function attachHeadballSocket(httpServer: HttpServer): Server {
       socket.data.challengeId = challengeId;
       socket.data.playerIndex = index;
       void socket.join(`headball:${challengeId}`);
-      publishState(io, room);
+      publishState(io, room, false);
       acknowledge?.({ ok: true });
     });
 

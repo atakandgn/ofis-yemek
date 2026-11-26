@@ -1,22 +1,29 @@
 import React, { useCallback, useEffect, useRef, useState } from "react";
+import confetti from "canvas-confetti";
 import { io, type Socket } from "socket.io-client";
 import { API_BASE_URL } from "../../constants";
 import { useAuth } from "../../context/AuthContext";
 import type { MiniGameProps } from "./gameTypes";
 import {
   BALL_RADIUS,
-  FIELD_HEIGHT,
   FIELD_WIDTH,
-  FLOOR_Y,
-  GOAL_DEPTH,
-  GOAL_TOP,
-  GROUND_Y,
-  KICK_DURATION,
-  PLAYER_RADIUS,
+  POWER_UP_DURATION,
+  POWER_UP_TYPES,
+  type HeadBallEvent,
   type HeadBallInput,
-  type HeadBallPlayerState,
   type HeadBallState,
+  type PowerUpType,
 } from "../../src/realtime/headballRules";
+import {
+  INTERPOLATION_DELAY_MS,
+  MAX_BUFFERED_SNAPSHOTS,
+  POWER_UP_STYLE,
+  drawField,
+  sampleState,
+  type FxItem,
+  type TimedState,
+} from "./headballRender";
+import { useHeadBallAudio } from "./useHeadBallAudio";
 
 interface HeadballSnapshot {
   challengeId: number;
@@ -28,313 +35,59 @@ interface HeadballSnapshot {
   players: [{ id: number; username: string }, { id: number; username: string }];
 }
 
+interface GoalInfo {
+  scorer: number;
+  key: number;
+}
+
 const EMPTY_INPUT: HeadBallInput = { left: false, right: false, jump: false, kick: false };
-// Sunucu ~30 Hz yayın yapar; çizimi bu kadar geriden izlemek iki anlık görüntü arasında akıcı interpolasyon sağlar.
-const INTERPOLATION_DELAY_MS = 90;
-const MAX_EXTRAPOLATION_MS = 70;
-const MAX_BUFFERED_SNAPSHOTS = 12;
+const FX_LIFETIME_MS = 1500;
+const GOAL_FALLBACK_HIDE_MS = 4500;
 
-interface TimedState {
-  at: number;
-  state: HeadBallState;
-}
-
-const lerp = (from: number, to: number, t: number) => from + (to - from) * t;
-
-function interpolatePlayer(a: HeadBallPlayerState, b: HeadBallPlayerState, t: number): HeadBallPlayerState {
-  return {
-    ...b,
-    x: lerp(a.x, b.x, t),
-    y: lerp(a.y, b.y, t),
-    vx: lerp(a.vx, b.vx, t),
-    vy: lerp(a.vy, b.vy, t),
-    kickTimer: b.kickTimer,
-  };
-}
-
-function extrapolate(state: HeadBallState, seconds: number): HeadBallState {
-  if (state.resetIn > 0 || seconds <= 0) return state;
-  const ball = {
-    ...state.ball,
-    x: Math.min(FIELD_WIDTH - BALL_RADIUS, Math.max(BALL_RADIUS, state.ball.x + state.ball.vx * seconds)),
-    y: Math.min(FLOOR_Y - BALL_RADIUS, Math.max(BALL_RADIUS, state.ball.y + state.ball.vy * seconds)),
-  };
-  const move = (player: HeadBallPlayerState): HeadBallPlayerState => ({
-    ...player,
-    x: Math.min(FIELD_WIDTH - PLAYER_RADIUS, Math.max(PLAYER_RADIUS, player.x + player.vx * seconds)),
-    y: Math.min(GROUND_Y, player.y + player.vy * seconds),
-  });
-  return { ...state, ball, players: [move(state.players[0]), move(state.players[1])] };
-}
-
-function sampleState(buffer: TimedState[], renderAt: number): HeadBallState | null {
-  if (buffer.length === 0) return null;
-  const last = buffer[buffer.length - 1];
-  if (renderAt >= last.at) return extrapolate(last.state, Math.min(renderAt - last.at, MAX_EXTRAPOLATION_MS) / 1000);
-  if (renderAt <= buffer[0].at) return buffer[0].state;
-  for (let index = buffer.length - 2; index >= 0; index -= 1) {
-    const from = buffer[index];
-    if (from.at > renderAt) continue;
-    const to = buffer[index + 1];
-    const t = (renderAt - from.at) / Math.max(1, to.at - from.at);
-    const discontinuity =
-      from.state.goals[0] !== to.state.goals[0] ||
-      from.state.goals[1] !== to.state.goals[1] ||
-      (from.state.resetIn > 0) !== (to.state.resetIn > 0);
-    if (discontinuity) return t < 0.5 ? from.state : to.state;
-    return {
-      ...to.state,
-      players: [
-        interpolatePlayer(from.state.players[0], to.state.players[0], t),
-        interpolatePlayer(from.state.players[1], to.state.players[1], t),
-      ],
-      ball: {
-        x: lerp(from.state.ball.x, to.state.ball.x, t),
-        y: lerp(from.state.ball.y, to.state.ball.y, t),
-        vx: lerp(from.state.ball.vx, to.state.ball.vx, t),
-        vy: lerp(from.state.ball.vy, to.state.ball.vy, t),
-      },
-    };
-  }
-  return last.state;
-}
-
-function drawGoal(ctx: CanvasRenderingContext2D, side: 1 | -1) {
-  const x = side === 1 ? 0 : FIELD_WIDTH;
-  ctx.fillStyle = "rgba(255,255,255,0.11)";
-  ctx.fillRect(side === 1 ? x : x - GOAL_DEPTH, GOAL_TOP, GOAL_DEPTH, FLOOR_Y - GOAL_TOP);
-  ctx.strokeStyle = "rgba(255,255,255,0.22)";
-  ctx.lineWidth = 1;
-  for (let offset = 12; offset < GOAL_DEPTH; offset += 12) {
-    ctx.beginPath();
-    ctx.moveTo(x + offset * side, GOAL_TOP + 3);
-    ctx.lineTo(x + offset * side, FLOOR_Y - 2);
-    ctx.stroke();
-  }
-  for (let row = GOAL_TOP + 14; row < FLOOR_Y; row += 14) {
-    ctx.beginPath();
-    ctx.moveTo(x, row);
-    ctx.lineTo(x + GOAL_DEPTH * side, row);
-    ctx.stroke();
-  }
-  // Üst direk fiziği ile aynı: 4 px yarıçaplı çubuk.
-  ctx.strokeStyle = "#f8fafc";
-  ctx.lineWidth = 8;
-  ctx.lineCap = "round";
-  ctx.beginPath();
-  ctx.moveTo(x, GOAL_TOP);
-  ctx.lineTo(x + GOAL_DEPTH * side, GOAL_TOP);
-  ctx.stroke();
-  ctx.lineCap = "butt";
-}
-
-function kickAngle(timer: number): number {
-  if (timer <= 0) return 0.9;
-  const progress = 1 - timer / KICK_DURATION;
-  if (progress < 0.2) return lerp(0.9, 1.45, progress / 0.2);
-  if (progress < 0.5) return 1.45;
-  return lerp(1.45, 0.9, (progress - 0.5) / 0.5);
-}
-
-function drawPlayer(
-  ctx: CanvasRenderingContext2D,
-  player: HeadBallPlayerState,
-  direction: 1 | -1,
-  color: string,
-  label: string,
-  isOwn: boolean,
-  time: number,
-) {
-  const height = Math.max(0, GROUND_Y - player.y);
-  const shadowScale = 1 - Math.min(height / 160, 0.55);
-  ctx.save();
-  ctx.fillStyle = "rgba(7,25,22,0.28)";
-  ctx.beginPath();
-  ctx.ellipse(player.x, FLOOR_Y - 2, 28 * shadowScale, 6 * shadowScale, 0, 0, Math.PI * 2);
-  ctx.fill();
-
-  ctx.translate(player.x, player.y);
-  ctx.scale(direction, 1);
-
-  // Bacak kafanın arkasında kalır; ayakkabı kafanın önünde sallanır.
-  const angle = kickAngle(player.kickTimer);
-  const pivotX = 2;
-  const pivotY = 8;
-  const reach = 28;
-  const footX = pivotX + Math.sin(angle) * reach;
-  const footY = pivotY + Math.cos(angle) * reach;
-  ctx.strokeStyle = "#17221f";
-  ctx.lineWidth = 7;
-  ctx.lineCap = "round";
-  ctx.beginPath();
-  ctx.moveTo(pivotX, pivotY);
-  ctx.lineTo(footX, footY);
-  ctx.stroke();
-  ctx.lineCap = "butt";
-
-  // Kafa (çarpışma dairesiyle aynı yarıçap).
-  ctx.fillStyle = "#f0c49b";
-  ctx.beginPath();
-  ctx.arc(0, 0, PLAYER_RADIUS, 0, Math.PI * 2);
-  ctx.fill();
-  ctx.fillStyle = "#17221f";
-  ctx.beginPath();
-  ctx.arc(0, 0, PLAYER_RADIUS, Math.PI * 1.08, Math.PI * 1.92);
-  ctx.lineTo(0, -6);
-  ctx.closePath();
-  ctx.fill();
-  ctx.strokeStyle = color;
-  ctx.lineWidth = 4;
-  ctx.beginPath();
-  ctx.arc(0, 0, PLAYER_RADIUS - 2, 0, Math.PI * 2);
-  ctx.stroke();
-  ctx.fillStyle = "#fff";
-  ctx.beginPath();
-  ctx.ellipse(12, -2, 7.5, 9, 0, 0, Math.PI * 2);
-  ctx.fill();
-  ctx.fillStyle = "#17221f";
-  ctx.beginPath();
-  ctx.arc(14.5, -1, 3.6, 0, Math.PI * 2);
-  ctx.fill();
-  ctx.strokeStyle = "#7a3b2a";
-  ctx.lineWidth = 2.5;
-  ctx.beginPath();
-  ctx.arc(7, 12, 8, 0.15 * Math.PI, 0.7 * Math.PI);
-  ctx.stroke();
-
-  // Ayakkabı kafanın önünde çizilir.
-  ctx.save();
-  ctx.translate(footX, footY);
-  ctx.rotate(Math.PI / 2 - angle);
-  ctx.fillStyle = "#f8fafc";
-  ctx.strokeStyle = color;
-  ctx.lineWidth = 3;
-  ctx.beginPath();
-  ctx.roundRect(-4, -6, 20, 12, 5);
-  ctx.fill();
-  ctx.stroke();
-  ctx.restore();
-  ctx.restore();
-
-  ctx.save();
-  ctx.translate(player.x, player.y);
-  ctx.fillStyle = "#fff";
-  ctx.font = "900 13px ui-sans-serif, system-ui, sans-serif";
-  ctx.textAlign = "center";
-  ctx.fillText(label, 0, -PLAYER_RADIUS - 8);
-  if (isOwn) {
-    const bob = Math.sin(time / 180) * 2;
-    ctx.fillStyle = "#fde047";
-    ctx.beginPath();
-    ctx.moveTo(0, -PLAYER_RADIUS - 16 + bob);
-    ctx.lineTo(-6, -PLAYER_RADIUS - 26 + bob);
-    ctx.lineTo(6, -PLAYER_RADIUS - 26 + bob);
-    ctx.closePath();
-    ctx.fill();
-  }
-  ctx.restore();
-}
-
-function drawBall(ctx: CanvasRenderingContext2D, x: number, y: number, spin: number) {
-  const height = Math.max(0, FLOOR_Y - BALL_RADIUS - y);
-  const shadowScale = 1 - Math.min(height / 380, 0.6);
-  ctx.save();
-  ctx.fillStyle = "rgba(7,25,22,0.26)";
-  ctx.beginPath();
-  ctx.ellipse(x, FLOOR_Y - 2, 14 * shadowScale, 4 * shadowScale, 0, 0, Math.PI * 2);
-  ctx.fill();
-  ctx.translate(x, y);
-  ctx.rotate(spin);
-  ctx.fillStyle = "#fffdf4";
-  ctx.beginPath();
-  ctx.arc(0, 0, BALL_RADIUS, 0, Math.PI * 2);
-  ctx.fill();
-  ctx.fillStyle = "#18302b";
-  ctx.beginPath();
-  ctx.arc(0, 0, 5, 0, Math.PI * 2);
-  ctx.fill();
-  for (const angle of [0, 1.25, 2.5, 3.75, 5]) {
-    ctx.beginPath();
-    ctx.arc(Math.cos(angle) * 9, Math.sin(angle) * 9, 3, 0, Math.PI * 2);
-    ctx.fill();
-  }
-  ctx.strokeStyle = "rgba(24,48,43,0.35)";
-  ctx.lineWidth = 1;
-  ctx.beginPath();
-  ctx.arc(0, 0, BALL_RADIUS - 0.5, 0, Math.PI * 2);
-  ctx.stroke();
-  ctx.restore();
-}
-
-function drawField(
-  canvas: HTMLCanvasElement,
-  state: HeadBallState | null,
-  ownIndex: number,
-  ballSpin: number,
-  time: number,
-) {
-  const ctx = canvas.getContext("2d");
-  if (!ctx) return;
-  const ratio = Math.min(window.devicePixelRatio || 1, 2);
-  if (canvas.width !== FIELD_WIDTH * ratio || canvas.height !== FIELD_HEIGHT * ratio) {
-    canvas.width = FIELD_WIDTH * ratio;
-    canvas.height = FIELD_HEIGHT * ratio;
-  }
-  ctx.setTransform(ratio, 0, 0, ratio, 0, 0);
-  const turf = ctx.createLinearGradient(0, 0, 0, FLOOR_Y);
-  turf.addColorStop(0, "#187b59");
-  turf.addColorStop(1, "#0f6048");
-  ctx.fillStyle = "#173b36";
-  ctx.fillRect(0, 0, FIELD_WIDTH, FIELD_HEIGHT);
-  ctx.fillStyle = turf;
-  ctx.fillRect(0, 120, FIELD_WIDTH, FLOOR_Y - 120);
-  for (let stripe = 0; stripe < 9; stripe += 1) {
-    ctx.fillStyle = stripe % 2 ? "rgba(255,255,255,0.025)" : "rgba(0,0,0,0.025)";
-    ctx.fillRect(stripe * 100, 120, 100, FLOOR_Y - 120);
-  }
-  ctx.strokeStyle = "rgba(255,255,255,0.72)";
-  ctx.lineWidth = 2;
-  ctx.beginPath();
-  ctx.moveTo(FIELD_WIDTH / 2, 120);
-  ctx.lineTo(FIELD_WIDTH / 2, FLOOR_Y);
-  ctx.stroke();
-  ctx.beginPath();
-  ctx.arc(FIELD_WIDTH / 2, FLOOR_Y - 2, 55, Math.PI, Math.PI * 2);
-  ctx.stroke();
-  ctx.fillStyle = "#d6f3d6";
-  ctx.fillRect(0, FLOOR_Y, FIELD_WIDTH, FIELD_HEIGHT - FLOOR_Y);
-  ctx.fillStyle = "#f7faf4";
-  ctx.fillRect(0, FLOOR_Y - 4, FIELD_WIDTH, 4);
-  drawGoal(ctx, 1);
-  drawGoal(ctx, -1);
-
-  const players = state?.players;
-  const ball = state?.ball ?? { x: FIELD_WIDTH / 2, y: FLOOR_Y - BALL_RADIUS };
-  const fallback = (x: number): HeadBallPlayerState => ({
-    x, y: GROUND_Y, vx: 0, vy: 0, grounded: true, jumpWasPressed: false, jumpBuffer: 0,
-    kickCooldown: 0, kickTimer: 0, kickHit: false,
-  });
-  const left = players?.[0] ?? fallback(110);
-  const right = players?.[1] ?? fallback(FIELD_WIDTH - 110);
-  drawPlayer(ctx, left, 1, "#fb654e", "1", ownIndex === 0, time);
-  drawPlayer(ctx, right, -1, "#38bdf8", "2", ownIndex === 1, time);
-  drawBall(ctx, ball.x, ball.y, ballSpin);
-}
+const prefersReducedMotion = () =>
+  typeof window !== "undefined" && window.matchMedia?.("(prefers-reduced-motion: reduce)").matches === true;
 
 const TOUCH_BUTTON =
-  "grid h-14 min-w-14 select-none place-items-center rounded-2xl border border-white/15 bg-white/10 px-4 text-lg font-black text-white active:bg-white/25 touch-none";
+  "grid h-14 min-w-14 touch-none select-none place-items-center rounded-2xl border border-white/15 bg-white/10 px-4 text-lg font-black text-white active:bg-white/25";
+
+function PowerChip({ type, remaining, mine }: { type: PowerUpType; remaining: number; mine: boolean }) {
+  const style = POWER_UP_STYLE[type];
+  const label = type === "freeze" ? (mine ? "Donduruldun" : "Rakip dondu") : style.label;
+  return (
+    <div
+      className="relative overflow-hidden rounded-full border border-white/15 bg-black/50 px-2.5 py-1 text-[11px] font-black text-white backdrop-blur-sm"
+      style={{ boxShadow: `0 0 14px ${style.color}55` }}
+    >
+      <span aria-hidden="true" className="mr-1">{style.icon}</span>
+      {label} <span className="tabular-nums text-white/70">{Math.ceil(remaining)}s</span>
+      <span
+        aria-hidden="true"
+        className="absolute bottom-0 left-0 h-[3px]"
+        style={{ width: `${Math.min(100, (remaining / POWER_UP_DURATION[type]) * 100)}%`, background: style.color }}
+      />
+    </div>
+  );
+}
 
 const HeadBallGame: React.FC<MiniGameProps> = ({ challenge }) => {
   const { user, token } = useAuth();
   const canvasRef = useRef<HTMLCanvasElement>(null);
+  const stageRef = useRef<HTMLDivElement>(null);
   const socketRef = useRef<Socket | null>(null);
   const inputRef = useRef<HeadBallInput>({ ...EMPTY_INPUT });
   const bufferRef = useRef<TimedState[]>([]);
   const ownIndexRef = useRef(0);
+  const fxRef = useRef<FxItem[]>([]);
+  const lastEventSeqRef = useRef<number | null>(null);
+  const timersRef = useRef<Set<number>>(new Set());
   const [snapshot, setSnapshot] = useState<HeadballSnapshot | null>(null);
   const [connection, setConnection] = useState("Bağlanıyor");
   const [clockNow, setClockNow] = useState(Date.now());
+  const [goalInfo, setGoalInfo] = useState<GoalInfo | null>(null);
   const challengeId = challenge?.challengeId;
+  const audio = useHeadBallAudio();
+  const audioRef = useRef(audio);
+  audioRef.current = audio;
 
   const sendInput = useCallback(() => {
     socketRef.current?.emit("headball:input", { ...inputRef.current });
@@ -347,11 +100,90 @@ const HeadBallGame: React.FC<MiniGameProps> = ({ challenge }) => {
     sendInput();
   }, [sendInput]);
 
+  const later = useCallback((callback: () => void, delay: number) => {
+    const timer = window.setTimeout(() => {
+      timersRef.current.delete(timer);
+      callback();
+    }, delay);
+    timersRef.current.add(timer);
+  }, []);
+
+  const shake = useCallback((amplitude: number) => {
+    const stage = stageRef.current;
+    if (!stage || prefersReducedMotion() || typeof stage.animate !== "function") return;
+    const a = amplitude;
+    stage.animate(
+      [
+        { transform: "translate(0,0)" },
+        { transform: `translate(${-a}px, ${a * 0.5}px)` },
+        { transform: `translate(${a * 0.8}px, ${-a * 0.6}px)` },
+        { transform: `translate(${-a * 0.6}px, ${-a * 0.4}px)` },
+        { transform: `translate(${a * 0.3}px, ${a * 0.3}px)` },
+        { transform: "translate(0,0)" },
+      ],
+      { duration: 120 + amplitude * 28, easing: "ease-out" },
+    );
+  }, []);
+
+  const celebrate = useCallback((scorer: number) => {
+    setGoalInfo({ scorer, key: Date.now() });
+    shake(11);
+    if (prefersReducedMotion()) return;
+    const colors = scorer === 0 ? ["#fb654e", "#fde047", "#ffffff"] : ["#38bdf8", "#fde047", "#ffffff"];
+    const base = { colors, disableForReducedMotion: true, zIndex: 60 };
+    confetti({ ...base, particleCount: 90, angle: 60, spread: 70, origin: { x: 0.02, y: 0.7 } });
+    confetti({ ...base, particleCount: 90, angle: 120, spread: 70, origin: { x: 0.98, y: 0.7 } });
+    later(() => confetti({ ...base, particleCount: 120, spread: 110, startVelocity: 38, origin: { x: 0.5, y: 0.45 } }), 420);
+    later(() => confetti({ ...base, particleCount: 70, spread: 90, origin: { x: 0.5, y: 0.35 } }), 1100);
+  }, [later, shake]);
+
+  // Sunucu olayları: ses + görsel efektler. Çizim INTERPOLATION_DELAY_MS kadar geriden izlendiği için
+  // olaylar da o kadar geciktirilerek görüntüyle eşlenir.
+  const handleEvent = useCallback((event: HeadBallEvent) => {
+    audioRef.current.playEvent(event);
+    const born = performance.now();
+    const fx = fxRef.current;
+    switch (event.type) {
+      case "kick": {
+        const rocket = event.power === "rocket";
+        fx.push({ kind: "ring", x: event.x, y: event.y, born, color: rocket ? "#ff8a3d" : "#ffffff", size: rocket ? 95 : 56 });
+        if (rocket) shake(5);
+        break;
+      }
+      case "touch":
+        fx.push({ kind: "ring", x: event.x, y: event.y, born, color: "rgba(255,255,255,0.75)", size: 30 });
+        break;
+      case "post":
+        fx.push({ kind: "text", x: event.x, y: event.y - 14, born, color: "#fde68a", size: 20, text: "DİREK!" });
+        shake(3);
+        break;
+      case "powerup": {
+        if (!event.power) break;
+        const style = POWER_UP_STYLE[event.power];
+        fx.push({ kind: "ring", x: event.x, y: event.y, born, color: style.color, size: 90 });
+        fx.push({ kind: "text", x: event.x, y: event.y - 24, born, color: style.color, size: 22, text: `${style.icon} ${style.label}` });
+        break;
+      }
+      case "goal":
+        celebrate(event.player ?? 0);
+        break;
+      case "kickoff":
+        setGoalInfo(null);
+        break;
+      default:
+        break;
+    }
+  }, [celebrate, shake]);
+  const handleEventRef = useRef(handleEvent);
+  handleEventRef.current = handleEvent;
+
   useEffect(() => {
     if (!token || !challengeId) return;
     setConnection("Bağlanıyor");
     setSnapshot(null);
+    setGoalInfo(null);
     bufferRef.current = [];
+    lastEventSeqRef.current = null;
     const socket = io(new URL(API_BASE_URL).origin, {
       auth: { token },
       transports: ["websocket"],
@@ -371,10 +203,30 @@ const HeadBallGame: React.FC<MiniGameProps> = ({ challenge }) => {
       const buffer = bufferRef.current;
       buffer.push({ at: performance.now(), state: next.state });
       if (buffer.length > MAX_BUFFERED_SNAPSHOTS) buffer.splice(0, buffer.length - MAX_BUFFERED_SNAPSHOTS);
+
+      const { events, eventSeq } = next.state;
+      const lastSeq = lastEventSeqRef.current;
+      if (lastSeq === null || eventSeq < lastSeq) {
+        lastEventSeqRef.current = eventSeq; // odaya ilk giriş: geçmiş olayları çalma
+      } else {
+        lastEventSeqRef.current = eventSeq;
+        for (const event of events) {
+          if (event.seq > lastSeq) {
+            const timer = window.setTimeout(() => {
+              timersRef.current.delete(timer);
+              handleEventRef.current(event);
+            }, INTERPOLATION_DELAY_MS);
+            timersRef.current.add(timer);
+          }
+        }
+      }
       setSnapshot({ ...next, receivedAt: Date.now() });
       setConnection("Canlı maç");
     });
-    socket.on("headball:finished", () => setConnection("Maç sona erdi"));
+    socket.on("headball:finished", () => {
+      setConnection("Maç sona erdi");
+      audioRef.current.finalWhistle();
+    });
     socket.on("disconnect", () => setConnection("Bağlantı yenileniyor"));
     socket.on("connect_error", () => setConnection("Sunucuya bağlanılamadı"));
     return () => {
@@ -388,6 +240,18 @@ const HeadBallGame: React.FC<MiniGameProps> = ({ challenge }) => {
     return () => window.clearInterval(timer);
   }, []);
 
+  // Beklenmedik bir durumda "GOOOL" yazısı ekranda takılı kalmasın.
+  useEffect(() => {
+    if (!goalInfo) return;
+    const timer = window.setTimeout(() => setGoalInfo(null), GOAL_FALLBACK_HIDE_MS);
+    return () => window.clearTimeout(timer);
+  }, [goalInfo]);
+
+  useEffect(() => () => {
+    timersRef.current.forEach((timer) => window.clearTimeout(timer));
+    timersRef.current.clear();
+  }, []);
+
   const ownIndex = Math.max(0, snapshot?.players.findIndex((player) => player.id === user?.id) ?? 0);
   ownIndexRef.current = ownIndex;
 
@@ -396,6 +260,7 @@ const HeadBallGame: React.FC<MiniGameProps> = ({ challenge }) => {
     let frame = 0;
     let spin = 0;
     let lastBallX: number | null = null;
+    let lastExcitementAt = 0;
     const render = (time: number) => {
       const canvas = canvasRef.current;
       if (canvas) {
@@ -405,8 +270,21 @@ const HeadBallGame: React.FC<MiniGameProps> = ({ challenge }) => {
             spin += (state.ball.x - lastBallX) / BALL_RADIUS;
           }
           lastBallX = state.ball.x;
+          // Top kaleye yaklaştıkça tribün coşar.
+          if (time - lastExcitementAt > 220) {
+            lastExcitementAt = time;
+            const edge = Math.min(state.ball.x, FIELD_WIDTH - state.ball.x);
+            audioRef.current.setExcitement(Math.max(0, 1 - edge / 300));
+          }
         }
-        drawField(canvas, state, ownIndexRef.current, spin, time);
+        fxRef.current = fxRef.current.filter((item) => time - item.born < FX_LIFETIME_MS);
+        drawField(canvas, state, {
+          ownIndex: ownIndexRef.current,
+          ballSpin: spin,
+          time,
+          fx: fxRef.current,
+          celebrating: state?.pendingReset ?? false,
+        });
       }
       frame = window.requestAnimationFrame(render);
     };
@@ -465,7 +343,18 @@ const HeadBallGame: React.FC<MiniGameProps> = ({ challenge }) => {
   const seconds = String(remainingSeconds % 60).padStart(2, "0");
   const rivalIndex = ownIndex === 0 ? 1 : 0;
   const startsInSeconds = snapshot ? Math.ceil((snapshot.startsAt - serverClock) / 1000) : 0;
-  const isGoalPause = (snapshot?.state.resetIn ?? 0) > 0;
+  const state = snapshot?.state;
+  const isKickoffPause = (state?.resetIn ?? 0) > 0 && !state?.pendingReset;
+  const matchLive = remainingSeconds > 0 && startsInSeconds <= 0;
+  const scorerName = goalInfo
+    ? goalInfo.scorer === ownIndex
+      ? "Sen attın!"
+      : `${snapshot?.players[goalInfo.scorer]?.username ?? "Rakip"} attı!`
+    : "";
+  const activeChips = (index: number, mine: boolean) =>
+    POWER_UP_TYPES.filter((type) => (state?.players[index]?.effects?.[type] ?? 0) > 0).map((type) => (
+      <PowerChip key={type} type={type} remaining={state?.players[index].effects[type] ?? 0} mine={mine} />
+    ));
 
   return (
     <section className="overflow-hidden rounded-2xl border border-emerald-900/20 bg-[#102b27] text-white shadow-xl">
@@ -475,26 +364,75 @@ const HeadBallGame: React.FC<MiniGameProps> = ({ challenge }) => {
           <p className="mt-0.5 truncate text-sm font-black">{snapshot?.players[ownIndex]?.username ?? user?.username} <span className="px-1 text-emerald-300">vs</span> {snapshot?.players[rivalIndex]?.username ?? "Rakip"}</p>
         </div>
         <div className="flex items-center gap-3">
+          <button
+            type="button"
+            onClick={audio.toggle}
+            aria-pressed={audio.enabled}
+            aria-label={audio.enabled ? "Oyun seslerini kapat" : "Oyun seslerini aç"}
+            className="grid h-9 w-9 place-items-center rounded-lg bg-white/10 text-base transition hover:bg-white/20 focus:outline-none focus-visible:ring-2 focus-visible:ring-emerald-300"
+          >
+            <span aria-hidden="true">{audio.enabled ? "🔊" : "🔇"}</span>
+          </button>
           <p aria-label="Maç skoru" className="font-mono text-xl font-black tabular-nums">
-            <span className="text-[#fb8066]">{snapshot?.state.goals[ownIndex] ?? 0}</span>
+            <span className="text-[#fb8066]">{state?.goals[ownIndex] ?? 0}</span>
             <span className="px-2 text-white/40">:</span>
-            <span className="text-sky-300">{snapshot?.state.goals[rivalIndex] ?? 0}</span>
+            <span className="text-sky-300">{state?.goals[rivalIndex] ?? 0}</span>
           </p>
           <p aria-label="Kalan süre" className="min-w-16 rounded-lg bg-white/10 px-2.5 py-1.5 text-center font-mono text-lg font-black tabular-nums">{minutes}:{seconds}</p>
         </div>
       </div>
-      <div className="relative bg-[#173b36]">
+      <div ref={stageRef} className="overflow-hidden bg-[#173b36]">
+        <div className="relative">
         <canvas ref={canvasRef} aria-label="İki karakterin oynadığı futbol sahası" className="block aspect-[15/8] w-full" />
         <p role="status" className="absolute left-3 top-3 rounded-full border border-white/10 bg-black/35 px-2.5 py-1 text-[10px] font-bold text-white/90 backdrop-blur-sm">
           <span className={`mr-1.5 inline-block h-1.5 w-1.5 rounded-full ${connection === "Canlı maç" ? "bg-emerald-400" : "bg-amber-300"}`} />{connection}
         </p>
+        {audio.enabled && !audio.unlocked && (
+          <p className="pointer-events-none absolute right-3 top-3 rounded-full border border-white/10 bg-black/45 px-2.5 py-1 text-[10px] font-bold text-white/85 backdrop-blur-sm">
+            🔊 Sesi açmak için tuşa bas / dokun
+          </p>
+        )}
+        <div className="pointer-events-none absolute inset-x-3 bottom-3 hidden items-end justify-between gap-2 sm:flex">
+          <div className="flex flex-wrap gap-1.5">{activeChips(ownIndex, true)}</div>
+          <div className="flex flex-wrap justify-end gap-1.5">{activeChips(rivalIndex, false)}</div>
+        </div>
         {remainingSeconds > 0 && startsInSeconds > 0 && (
           <p className="absolute inset-0 grid place-items-center bg-black/30 text-5xl font-black tabular-nums">{startsInSeconds}</p>
         )}
-        {remainingSeconds > 0 && startsInSeconds <= 0 && isGoalPause && (
-          <p className="pointer-events-none absolute inset-0 grid place-items-center text-6xl font-black italic tracking-wide text-yellow-300 drop-shadow-[0_4px_12px_rgba(0,0,0,0.5)]">GOL!</p>
+        {matchLive && isKickoffPause && (
+          <p className="headball-kickoff pointer-events-none absolute inset-x-0 top-1/3 text-center text-2xl font-black tracking-wide text-white drop-shadow-[0_3px_10px_rgba(0,0,0,0.55)]">
+            Top ortadan başlıyor…
+          </p>
+        )}
+        {goalInfo && matchLive && (
+          <div key={goalInfo.key} role="status" className="headball-goal-overlay pointer-events-none absolute inset-0 grid place-items-center overflow-hidden">
+            <span className="sr-only">Gol! {scorerName}</span>
+            <div aria-hidden="true" className="headball-goal-flash absolute inset-0" />
+            <div aria-hidden="true" className="headball-goal-rays absolute left-1/2 top-1/2" />
+            <div aria-hidden="true" className="relative text-center">
+              <p className="headball-goal-title flex justify-center">
+                {"GOOOOL!".split("").map((letter, index) => (
+                  <span key={index} className="headball-goal-letter" style={{ "--i": index } as React.CSSProperties}>{letter}</span>
+                ))}
+              </p>
+              <p className="headball-goal-scorer mt-1 text-lg font-black text-white drop-shadow-[0_3px_8px_rgba(0,0,0,0.6)] sm:text-2xl">
+                {scorerName}
+              </p>
+              <p className="headball-goal-score mt-2 inline-block rounded-full bg-black/45 px-4 py-1 font-mono text-xl font-black tabular-nums backdrop-blur-sm">
+                <span className="text-[#fb8066]">{state?.goals[0] ?? 0}</span>
+                <span className="px-2 text-white/50">:</span>
+                <span className="text-sky-300">{state?.goals[1] ?? 0}</span>
+              </p>
+            </div>
+          </div>
         )}
         {remainingSeconds === 0 && <p className="absolute inset-0 grid place-items-center bg-black/35 text-2xl font-black">Süre doldu</p>}
+        </div>
+        {/* Dar ekranda göstergeler sahayı kapatmasın diye sahanın altında ayrı bir şeritte durur. */}
+        <div className="flex min-h-10 flex-wrap items-center justify-between gap-1.5 px-3 py-2 sm:hidden">
+          <div className="flex flex-wrap gap-1.5">{activeChips(ownIndex, true)}</div>
+          <div className="flex flex-wrap justify-end gap-1.5">{activeChips(rivalIndex, false)}</div>
+        </div>
       </div>
       <div className="flex items-center justify-between gap-2 px-4 pt-3 md:hidden">
         <div className="flex gap-2">
@@ -510,6 +448,7 @@ const HeadBallGame: React.FC<MiniGameProps> = ({ challenge }) => {
         <span><kbd className="rounded bg-white/15 px-1.5 py-1 text-white">A</kbd> <kbd className="rounded bg-white/15 px-1.5 py-1 text-white">D</kbd> hareket</span>
         <span><kbd className="rounded bg-white/15 px-1.5 py-1 text-white">W</kbd> zıpla</span>
         <span><kbd className="rounded bg-white/15 px-1.5 py-1 text-white">Space</kbd> vur</span>
+        <span className="text-white/55">Sahadaki balonları topla: 🚀 ⚡ 🦘 ❄️</span>
       </div>
     </section>
   );

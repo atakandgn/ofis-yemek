@@ -4,6 +4,7 @@ import {
   EMPTY_HEADBALL_INPUT,
   FIELD_WIDTH,
   FLOOR_Y,
+  GOAL_DEPTH,
   GOAL_TOP,
   createHeadBallState,
   isValidHeadBallInput,
@@ -38,8 +39,19 @@ state.ball.x = -BALL_RADIUS - 1;
 state.ball.y = GOAL_TOP + 20;
 assert.equal(stepHeadBall(state, [...inputs], 1 / 30), 1);
 assert.deepEqual(state.goals, [0, 1]);
-assert.equal(state.ball.x, FIELD_WIDTH / 2);
+assert.ok(state.ball.x < GOAL_DEPTH, "gol sonrası top ağda kalmalı (kutlama sırasında ortaya alınmamalı)");
 assert.ok(state.resetIn > 0);
+assert.equal(state.pendingReset, true);
+assert.equal(state.events.at(-1)?.type, "goal");
+assert.equal(state.events.at(-1)?.player, 1, "golü atan 2. oyuncu olmalı");
+
+// Kutlama bitince top ve oyuncular ortadan başlar.
+for (let frame = 0; frame < 200 && state.pendingReset; frame += 1) stepHeadBall(state, [...inputs], 1 / 20);
+assert.equal(state.pendingReset, false);
+assert.equal(state.ball.x, FIELD_WIDTH / 2);
+assert.equal(state.round, 1);
+assert.equal(state.players[0].x, 110);
+assert.ok(state.events.some((event) => event.type === "kickoff"));
 
 const outsideGoal = createHeadBallState();
 outsideGoal.ball.x = -BALL_RADIUS - 1;

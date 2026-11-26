@@ -6,6 +6,7 @@ import {
   FLOOR_Y,
   GOAL_TOP,
   GROUND_Y,
+  MAX_BALL_SPEED,
   PLAYER_RADIUS,
   createHeadBallState,
   createInputChannel,
@@ -249,7 +250,7 @@ console.log("✅ Kafa Topu fizik (sıkıştırma, tünelleme, vuruş, kale, gird
         assert.ok(player.y <= GROUND_Y + 0.01, "oyuncu zemine gömülmemeli");
       }
       const speed = Math.hypot(state.ball.vx, state.ball.vy);
-      assert.ok(speed <= 1100.5, `top hızı sınırlı olmalı (${speed.toFixed(0)})`);
+      assert.ok(speed <= MAX_BALL_SPEED + 0.5, `top hızı sınırlı olmalı (${speed.toFixed(0)})`);
     }
   }
 }
