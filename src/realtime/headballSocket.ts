@@ -6,11 +6,14 @@ import { userRepo } from "../repositories/user.repo.js";
 import { verifyToken } from "../utils/jwt.js";
 import { challengeService } from "../services/challenge.service.js";
 import {
-  EMPTY_HEADBALL_INPUT,
   createHeadBallState,
+  createInputChannel,
   isValidHeadBallInput,
+  pushInput,
+  readInput,
+  resetInput,
   stepHeadBall,
-  type HeadBallInput,
+  type HeadBallInputChannel,
   type HeadBallState,
 } from "./headballRules.js";
 
@@ -20,10 +23,10 @@ interface HeadballRoom {
   opponentId: number;
   startsAt: number;
   endsAt: number;
+  usernames: [string, string];
   state: HeadBallState;
-  inputs: [HeadBallInput, HeadBallInput];
-  lastKick: [boolean, boolean];
-  lastInputAt: Map<number, number>;
+  inputs: [HeadBallInputChannel, HeadBallInputChannel];
+  inputBudget: Map<number, { tokens: number; at: number }>;
   interval: NodeJS.Timeout;
   lastTickAt: number;
   lastBroadcastAt: number;
@@ -31,8 +34,21 @@ interface HeadballRoom {
 }
 
 const rooms = new Map<number, HeadballRoom>();
-const ROOM_TICK_MS = 1000 / 30;
-const STATE_BROADCAST_MS = 50;
+const ROOM_TICK_MS = 1000 / 60;
+const STATE_BROADCAST_MS = 30; // 60 Hz tikin her ikisinde bir ≈ 30 Hz yayın
+const INPUT_BURST = 60;
+const INPUT_REFILL_PER_SECOND = 240;
+
+/** Aşırı sık girdi gönderen istemciyi sınırlar; normal tuş basışlarını asla düşürmez. */
+function allowInput(room: HeadballRoom, userId: number, now: number): boolean {
+  const bucket = room.inputBudget.get(userId) ?? { tokens: INPUT_BURST, at: now };
+  bucket.tokens = Math.min(INPUT_BURST, bucket.tokens + ((now - bucket.at) / 1000) * INPUT_REFILL_PER_SECOND);
+  bucket.at = now;
+  room.inputBudget.set(userId, bucket);
+  if (bucket.tokens < 1) return false;
+  bucket.tokens -= 1;
+  return true;
+}
 
 function participantIndex(room: HeadballRoom, userId: number): 0 | 1 | null {
   if (room.challengerId === userId) return 0;
@@ -55,10 +71,10 @@ function getOrCreateRoom(challengeId: number, io: Server): HeadballRoom | null {
     opponentId: row.opponent_id,
     startsAt: Date.parse(row.starts_at),
     endsAt: Date.parse(row.ends_at),
+    usernames: [row.challenger_username, row.opponent_username],
     state: createHeadBallState(),
-    inputs: [{ ...EMPTY_HEADBALL_INPUT }, { ...EMPTY_HEADBALL_INPUT }],
-    lastKick: [false, false],
-    lastInputAt: new Map(),
+    inputs: [createInputChannel(), createInputChannel()],
+    inputBudget: new Map(),
     interval: undefined as unknown as NodeJS.Timeout,
     lastTickAt: Date.now(),
     lastBroadcastAt: 0,
@@ -70,8 +86,6 @@ function getOrCreateRoom(challengeId: number, io: Server): HeadballRoom | null {
 }
 
 function publishState(io: Server, room: HeadballRoom): void {
-  const row = challengeRepo.getById(room.challengeId);
-  if (!row) return;
   io.to(`headball:${room.challengeId}`).emit("headball:state", {
     challengeId: room.challengeId,
     state: room.state,
@@ -79,8 +93,8 @@ function publishState(io: Server, room: HeadballRoom): void {
     endsAt: room.endsAt,
     serverNow: Date.now(),
     players: [
-      { id: room.challengerId, username: row.challenger_username },
-      { id: room.opponentId, username: row.opponent_username },
+      { id: room.challengerId, username: room.usernames[0] },
+      { id: room.opponentId, username: room.usernames[1] },
     ],
   });
 }
@@ -99,12 +113,15 @@ function tickRoom(room: HeadballRoom, io: Server): void {
 
   if (now >= room.startsAt) {
     const dt = Math.min((now - room.lastTickAt) / 1000, 1 / 20);
-    const scoredBy = stepHeadBall(room.state, room.inputs, dt);
+    const scoredBy = stepHeadBall(room.state, [readInput(room.inputs[0]), readInput(room.inputs[1])], dt);
     if (scoredBy !== null) {
-      const row = challengeRepo.getById(room.challengeId);
-      if (row) {
+      try {
         challengeService.recordHeadballGoals(room.challengeId, room.state.goals[0], room.state.goals[1]);
+      } catch (error) {
+        console.error("Kafa Topu skoru kaydedilemedi", error);
       }
+      publishState(io, room);
+      room.lastBroadcastAt = now;
     }
   }
   room.lastTickAt = now;
@@ -194,16 +211,14 @@ export function attachHeadballSocket(httpServer: HttpServer): Server {
       if (!joinedRoom || joinedRoom.finished || !isValidHeadBallInput(payload)) return;
       const index = participantIndex(joinedRoom, userId);
       if (index === null) return;
-      const now = Date.now();
-      if (now - (joinedRoom.lastInputAt.get(userId) ?? 0) < 20) return;
-      joinedRoom.lastInputAt.set(userId, now);
-      joinedRoom.inputs[index] = { ...payload };
+      if (!allowInput(joinedRoom, userId, Date.now())) return;
+      pushInput(joinedRoom.inputs[index], payload);
     });
 
     socket.on("disconnect", () => {
       if (!joinedRoom) return;
       const index = participantIndex(joinedRoom, userId);
-      if (index !== null) joinedRoom.inputs[index] = { ...EMPTY_HEADBALL_INPUT };
+      if (index !== null) resetInput(joinedRoom.inputs[index]);
       joinedRoom = null;
     });
   });
