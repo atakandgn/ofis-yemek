@@ -364,6 +364,7 @@ for (const type of POWER_UP_TYPES) {
       assert.ok(Math.hypot(state.ball.vx, state.ball.vy) <= MAX_BALL_SPEED + 0.5);
       assert.ok(state.ball.y <= FLOOR_Y - BALL_RADIUS + 0.01);
       assert.ok(state.powerUps.length <= 3);
+      for (const top of state.goalTops) assert.ok(top >= FLOOR_Y - (FLOOR_Y - GOAL_TOP) * 2 - 0.01 && top <= GOAL_TOP + 0.01);
       if (state.resetIn === 0) {
         for (const player of state.players) {
           const gap = Math.hypot(state.ball.x - player.x, state.ball.y - player.y) - (player.r + BALL_RADIUS);
@@ -373,6 +374,42 @@ for (const type of POWER_UP_TYPES) {
     }
   }
   assert.ok(pickups > 0, "stres testinde en az bir balon toplanmalı");
+}
+
+// 12) Kale boyu: normal kale büyütüldü; Dev Kale rakibin kalesini kısa süreliğine 2 katına çıkarır.
+{
+  assert.ok(FLOOR_Y - GOAL_TOP >= 105, `normal kale yüksekliği büyütülmeli (${FLOOR_Y - GOAL_TOP})`);
+  const highShot = (bigGoal: boolean) => {
+    const state = seeded();
+    state.players[0].x = 300;
+    state.players[1].x = 600;
+    if (bigGoal) giveEffect(state, 0, "bigGoal"); // 1. oyuncunun (sol) kalesi büyür
+    run(state, 0.6);
+    const top = state.goalTops[0];
+    state.ball.x = 160;
+    state.ball.y = FLOOR_Y - (FLOOR_Y - GOAL_TOP) * 1.6; // normal direğin üstünde, dev direğin altında
+    state.ball.vx = -700;
+    state.ball.vy = 0;
+    let scorer: number | null = null;
+    for (let frame = 0; frame < 60 && scorer === null; frame += 1) scorer = stepHeadBall(state, idle(), 1 / 60);
+    return { top, scorer };
+  };
+  const normal = highShot(false);
+  const big = highShot(true);
+  assert.equal(normal.top, GOAL_TOP);
+  assert.ok(Math.abs(big.top - (FLOOR_Y - (FLOOR_Y - GOAL_TOP) * 2)) < 0.5, `kale 2 katına çıkmalı (direk y=${big.top})`);
+  assert.equal(normal.scorer, null, "normal kalede yüksek top direğin üstünden geçmeli");
+  assert.equal(big.scorer, 1, "dev kalede aynı yüksek top gol olmalı");
+
+  // Toplayanın değil rakibin kalesi büyür, süre bitince kale normale döner.
+  const state = seeded();
+  state.players[1].x = 700;
+  state.powerUps = [{ id: 1, type: "bigGoal", x: state.players[0].x + 15, y: GROUND_Y - 10, ttl: 9 }];
+  run(state, 0.8);
+  assert.equal(state.goalTops[0], GOAL_TOP, "toplayanın kalesi değişmemeli");
+  assert.ok(state.goalTops[1] < GOAL_TOP - 100, "rakibin kalesi büyümeli");
+  run(state, POWER_UP_DURATION.bigGoal + 0.6);
+  assert.equal(state.goalTops[1], GOAL_TOP, "süre bitince kale normale dönmeli");
 }
 
 console.log("✅ Kafa Topu güç balonları, servis, gol kutlaması ve olay testleri başarılı");

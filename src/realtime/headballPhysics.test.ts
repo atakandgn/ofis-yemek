@@ -273,8 +273,11 @@ console.log("✅ Kafa Topu fizik (sıkıştırma, tünelleme, vuruş, kale, gird
     jump: random() < 0.25,
     kick: random() < 0.2,
   });
-  for (let match = 0; match < 12; match += 1) {
-    const state = createHeadBallState();
+  // Deterministik: tohumlar sabit. 140 maç, oyuncu+zemin ve iki oyuncu arasında sıkışma
+  // durumlarını (eskiden 127., 128. ve 130. maçlarda yakalanan) kapsar.
+  seed = 1;
+  for (let match = 0; match < 140; match += 1) {
+    const state = createHeadBallState(match + 1);
     let held: [HeadBallInput, HeadBallInput] = [randomInput(), randomInput()];
     for (let frame = 0; frame < 3000; frame += 1) {
       if (random() < 0.08) held = [randomInput(), randomInput()];

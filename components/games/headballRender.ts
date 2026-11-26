@@ -77,6 +77,10 @@ export function sampleState(buffer: TimedState[], renderAt: number): HeadBallSta
     if (discontinuity) return t < 0.5 ? from.state : to.state;
     return {
       ...to.state,
+      goalTops: [
+        lerp(from.state.goalTops[0], to.state.goalTops[0], t),
+        lerp(from.state.goalTops[1], to.state.goalTops[1], t),
+      ],
       players: [
         interpolatePlayer(from.state.players[0], to.state.players[0], t),
         interpolatePlayer(from.state.players[1], to.state.players[1], t),
@@ -92,31 +96,36 @@ export function sampleState(buffer: TimedState[], renderAt: number): HeadBallSta
   return last.state;
 }
 
-function drawGoal(ctx: CanvasRenderingContext2D, side: 1 | -1) {
+function drawGoal(ctx: CanvasRenderingContext2D, side: 1 | -1, top: number, growing: boolean, time: number) {
   const x = side === 1 ? 0 : FIELD_WIDTH;
-  ctx.fillStyle = "rgba(255,255,255,0.11)";
-  ctx.fillRect(side === 1 ? x : x - GOAL_DEPTH, GOAL_TOP, GOAL_DEPTH, FLOOR_Y - GOAL_TOP);
+  ctx.fillStyle = growing ? "rgba(45,212,191,0.16)" : "rgba(255,255,255,0.11)";
+  ctx.fillRect(side === 1 ? x : x - GOAL_DEPTH, top, GOAL_DEPTH, FLOOR_Y - top);
   ctx.strokeStyle = "rgba(255,255,255,0.22)";
   ctx.lineWidth = 1;
   for (let offset = 12; offset < GOAL_DEPTH; offset += 12) {
     ctx.beginPath();
-    ctx.moveTo(x + offset * side, GOAL_TOP + 3);
+    ctx.moveTo(x + offset * side, top + 3);
     ctx.lineTo(x + offset * side, FLOOR_Y - 2);
     ctx.stroke();
   }
-  for (let row = GOAL_TOP + 14; row < FLOOR_Y; row += 14) {
+  for (let row = FLOOR_Y - 14; row > top; row -= 14) {
     ctx.beginPath();
     ctx.moveTo(x, row);
     ctx.lineTo(x + GOAL_DEPTH * side, row);
     ctx.stroke();
   }
-  // Üst direk fiziği ile aynı: 4 px yarıçaplı çubuk.
-  ctx.strokeStyle = "#f8fafc";
+  // Ön direk ve üst direk (fizikteki 4 px yarıçaplı çubuk).
+  ctx.strokeStyle = growing ? `rgba(94,234,212,${0.75 + 0.25 * Math.sin(time / 110)})` : "#f8fafc";
   ctx.lineWidth = 8;
   ctx.lineCap = "round";
   ctx.beginPath();
-  ctx.moveTo(x, GOAL_TOP);
-  ctx.lineTo(x + GOAL_DEPTH * side, GOAL_TOP);
+  ctx.moveTo(x, top);
+  ctx.lineTo(x + GOAL_DEPTH * side, top);
+  ctx.stroke();
+  ctx.lineWidth = 3;
+  ctx.beginPath();
+  ctx.moveTo(x + GOAL_DEPTH * side, top);
+  ctx.lineTo(x + GOAL_DEPTH * side, FLOOR_Y);
   ctx.stroke();
   ctx.lineCap = "butt";
 }
@@ -136,6 +145,7 @@ export const POWER_UP_STYLE: Record<PowerUpType, PowerUpStyle> = {
   shrink: { color: "#a78bfa", icon: "🐜", label: "Mini Rakip" },
   shield: { color: "#e2e8f0", icon: "🛡️", label: "Kale Duvarı" },
   reverse: { color: "#fb7185", icon: "🔄", label: "Ters Kontrol" },
+  bigGoal: { color: "#2dd4bf", icon: "🥅", label: "Dev Kale" },
 };
 
 /** Etkinin kimde olduğuna göre gösterge metni. */
@@ -143,6 +153,7 @@ export function effectLabel(type: PowerUpType, mine: boolean): string {
   if (type === "freeze") return mine ? "Donduruldun" : "Rakip dondu";
   if (type === "shrink") return mine ? "Küçüldün" : "Rakip küçüldü";
   if (type === "reverse") return mine ? "Kontroller ters!" : "Rakip sersem";
+  if (type === "bigGoal") return mine ? "Kalen dev oldu!" : "Rakip kalesi dev!";
   return POWER_UP_STYLE[type].label;
 }
 
@@ -535,7 +546,7 @@ function drawCrowd(ctx: CanvasRenderingContext2D, time: number, celebrating: boo
   }
 }
 
-function drawShield(ctx: CanvasRenderingContext2D, owner: number, remaining: number, time: number) {
+function drawShield(ctx: CanvasRenderingContext2D, owner: number, remaining: number, time: number, top: number) {
   const x = shieldX(owner);
   const blink = remaining < 2 && Math.floor(time / 120) % 2 === 0 ? 0.35 : 1;
   const pulse = 0.75 + 0.25 * Math.sin(time / 140);
@@ -546,16 +557,16 @@ function drawShield(ctx: CanvasRenderingContext2D, owner: number, remaining: num
   glow.addColorStop(0.5, `rgba(186,230,253,${0.55 * pulse})`);
   glow.addColorStop(1, "rgba(125,211,252,0)");
   ctx.fillStyle = glow;
-  ctx.fillRect(x - 18, GOAL_TOP - 10, 36, FLOOR_Y - GOAL_TOP + 10);
+  ctx.fillRect(x - 18, top - 10, 36, FLOOR_Y - top + 10);
   ctx.fillStyle = "rgba(240,249,255,0.92)";
   ctx.beginPath();
-  ctx.roundRect(x - 4, GOAL_TOP - 8, 8, FLOOR_Y - GOAL_TOP + 8, 4);
+  ctx.roundRect(x - 4, top - 8, 8, FLOOR_Y - top + 8, 4);
   ctx.fill();
   // Akan enerji çizgileri
   ctx.strokeStyle = "rgba(56,189,248,0.9)";
   ctx.lineWidth = 2;
   for (let band = 0; band < 4; band += 1) {
-    const y = GOAL_TOP - 6 + (((time / 6 + band * 24) % (FLOOR_Y - GOAL_TOP + 6)));
+    const y = top - 6 + (((time / 6 + band * 24) % (FLOOR_Y - top + 6)));
     ctx.beginPath();
     ctx.moveTo(x - 6, y);
     ctx.lineTo(x + 6, y - 6);
@@ -686,12 +697,14 @@ export function drawField(canvas: HTMLCanvasElement, state: HeadBallState | null
   ctx.fillRect(0, FLOOR_Y, FIELD_WIDTH, FIELD_HEIGHT - FLOOR_Y);
   ctx.fillStyle = "#f7faf4";
   ctx.fillRect(0, FLOOR_Y - 4, FIELD_WIDTH, 4);
-  drawGoal(ctx, 1);
-  drawGoal(ctx, -1);
+  const goalTops = state?.goalTops ?? [GOAL_TOP, GOAL_TOP];
+  const fieldPlayers = state?.players ?? FALLBACK_PLAYERS;
+  drawGoal(ctx, 1, goalTops[0], fieldPlayers[0].effects.bigGoal > 0 || goalTops[0] < GOAL_TOP - 0.5, view.time);
+  drawGoal(ctx, -1, goalTops[1], fieldPlayers[1].effects.bigGoal > 0 || goalTops[1] < GOAL_TOP - 0.5, view.time);
 
   const [left, right] = state?.players ?? FALLBACK_PLAYERS;
   [left, right].forEach((player, owner) => {
-    if (player.effects.shield > 0) drawShield(ctx, owner, player.effects.shield, view.time);
+    if (player.effects.shield > 0) drawShield(ctx, owner, player.effects.shield, view.time, goalTops[owner]);
   });
   if (state) drawServeHint(ctx, state, view.time);
   for (const orb of state?.powerUps ?? []) drawPowerUp(ctx, orb, view.time);

@@ -381,6 +381,15 @@ export class HeadBallAudio {
         this.tone({ frequency: 220, endFrequency: 440, duration: 0.3, volume: 0.16, type: "square" });
         this.noise({ duration: 0.6, volume: 0.08, filter: "bandpass", frequency: 3000, endFrequency: 6000, q: 2, attack: 0.08 });
         break;
+      case "bigGoal":
+        // Dev Kale: esneyip uzayan komik "boyyyng" + tribünden "ooo"
+        this.tone({ frequency: 120, endFrequency: 480, duration: 0.6, volume: 0.2, type: "triangle", attack: 0.02 });
+        this.tone({ frequency: 240, endFrequency: 960, delay: 0.05, duration: 0.5, volume: 0.1, type: "sine" });
+        [0.55, 0.68].forEach((delay) => {
+          this.tone({ frequency: 480, endFrequency: 360, delay, duration: 0.12, volume: 0.12, type: "square" });
+        });
+        this.swell(0.7, 1.6);
+        break;
       case "reverse":
         // Ters kontrol: birbirini kesen iki kayan ses (sersemletici)
         this.tone({ frequency: 700, endFrequency: 260, duration: 0.45, volume: 0.13, type: "sine" });

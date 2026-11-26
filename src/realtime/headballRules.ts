@@ -1,7 +1,8 @@
 export const FIELD_WIDTH = 900;
 export const FIELD_HEIGHT = 480;
 export const FLOOR_Y = 420;
-export const GOAL_TOP = 332;
+/** Normal kale üst direği (kale yüksekliği FLOOR_Y - GOAL_TOP = 110 px). */
+export const GOAL_TOP = 310;
 export const GOAL_DEPTH = 58;
 /** Normal kafa yarıçapı. Dev Kafa / Mini Rakip etkileri oyuncunun `r` değerini değiştirir. */
 export const PLAYER_RADIUS = 30;
@@ -18,15 +19,18 @@ export const SERVE_Y = 60;
 /** Kale önündeki Kale Duvarı çubuğunun x uzaklığı (kale ağzından). */
 export const SHIELD_OFFSET = 6;
 
-export type PowerUpType = "rocket" | "speed" | "jump" | "freeze" | "giant" | "shrink" | "shield" | "reverse";
+export type PowerUpType =
+  | "rocket" | "speed" | "jump" | "freeze" | "giant" | "shrink" | "shield" | "reverse" | "bigGoal";
 export const POWER_UP_TYPES: readonly PowerUpType[] = [
-  "rocket", "speed", "jump", "freeze", "giant", "shrink", "shield", "reverse",
+  "rocket", "speed", "jump", "freeze", "giant", "shrink", "shield", "reverse", "bigGoal",
 ];
-/** Bu balonlar toplayanı değil rakibi etkiler. */
-export const RIVAL_POWER_UPS: readonly PowerUpType[] = ["freeze", "shrink", "reverse"];
+/** Bu balonlar toplayanı değil rakibi etkiler ("bigGoal": rakibin kalesi büyür). */
+export const RIVAL_POWER_UPS: readonly PowerUpType[] = ["freeze", "shrink", "reverse", "bigGoal"];
+/** Dev Kale etkisinde kale yüksekliği bu kat olur. */
+export const BIG_GOAL_SCALE = 2;
 /** Saniye cinsinden etki süresi. */
 export const POWER_UP_DURATION: Record<PowerUpType, number> = {
-  rocket: 10, speed: 8, jump: 8, freeze: 4, giant: 8, shrink: 6, shield: 7, reverse: 5,
+  rocket: 10, speed: 8, jump: 8, freeze: 4, giant: 8, shrink: 6, shield: 7, reverse: 5, bigGoal: 6,
 };
 
 export type KickStyle = "normal" | "drive" | "lob" | "volley";
@@ -71,6 +75,8 @@ const MEGA_JUMP_MULTIPLIER = 1.45;
 const GIANT_SCALE = 1.45;
 const SHRINK_SCALE = 0.65;
 const RADIUS_RATE = 110;
+/** Kale direğinin büyüme/küçülme hızı (px/sn). */
+const GOAL_GROW_RATE = 260;
 
 const POWER_UP_SPAWN_MIN = 3.5;
 const POWER_UP_SPAWN_MAX = 11;
@@ -132,6 +138,8 @@ export interface HeadBallBallState {
 
 export interface HeadBallState {
   players: [HeadBallPlayerState, HeadBallPlayerState];
+  /** Kalelerin anlık üst direk yüksekliği: [sol (1. oyuncunun kalesi), sağ]. Dev Kale ile değişir. */
+  goalTops: [number, number];
   ball: HeadBallBallState;
   goals: [number, number];
   /** Gol kutlaması + yeniden başlama bekleyişi (sn). */
@@ -167,7 +175,7 @@ export const EMPTY_HEADBALL_INPUT: HeadBallInput = {
 };
 
 function emptyEffects(): Record<PowerUpType, number> {
-  return { rocket: 0, speed: 0, jump: 0, freeze: 0, giant: 0, shrink: 0, shield: 0, reverse: 0 };
+  return { rocket: 0, speed: 0, jump: 0, freeze: 0, giant: 0, shrink: 0, shield: 0, reverse: 0, bigGoal: 0 };
 }
 
 function createPlayer(x: number): HeadBallPlayerState {
@@ -190,6 +198,7 @@ function createPlayer(x: number): HeadBallPlayerState {
 export function createHeadBallState(seed = (Math.random() * 0x100000000) >>> 0): HeadBallState {
   const state: HeadBallState = {
     players: [createPlayer(110), createPlayer(FIELD_WIDTH - 110)],
+    goalTops: [GOAL_TOP, GOAL_TOP],
     ball: { x: FIELD_WIDTH / 2, y: FLOOR_Y - BALL_RADIUS, vx: 0, vy: 0 },
     goals: [0, 0],
     resetIn: 0,
@@ -337,6 +346,19 @@ export function targetRadius(player: HeadBallPlayerState): number {
   if (player.effects.giant > 0) scale *= GIANT_SCALE;
   if (player.effects.shrink > 0) scale *= SHRINK_SCALE;
   return PLAYER_RADIUS * scale;
+}
+
+/** Oyuncunun savunduğu kalenin hedef üst direk yüksekliği. */
+export function targetGoalTop(defender: HeadBallPlayerState): number {
+  const height = FLOOR_Y - GOAL_TOP;
+  return FLOOR_Y - height * (defender.effects.bigGoal > 0 ? BIG_GOAL_SCALE : 1);
+}
+
+function updateGoals(state: HeadBallState, h: number): void {
+  for (let side = 0; side < 2; side += 1) {
+    const target = targetGoalTop(state.players[side]);
+    state.goalTops[side] += clamp(target - state.goalTops[side], -GOAL_GROW_RATE * h, GOAL_GROW_RATE * h);
+  }
 }
 
 export function groundYOf(player: HeadBallPlayerState): number {
@@ -660,7 +682,12 @@ function collideBounds(ball: HeadBallBallState, impacts: Impacts): void {
   }
 }
 
-function isFreeBallSpot(x: number, y: number, players: readonly HeadBallPlayerState[]): boolean {
+function isFreeBallSpot(
+  x: number,
+  y: number,
+  players: readonly HeadBallPlayerState[],
+  goalTops: readonly number[],
+): boolean {
   if (x < BALL_RADIUS || x > FIELD_WIDTH - BALL_RADIUS) return false;
   if (y < BALL_RADIUS || y > FLOOR_Y - BALL_RADIUS) return false;
   for (const player of players) {
@@ -668,8 +695,8 @@ function isFreeBallSpot(x: number, y: number, players: readonly HeadBallPlayerSt
   }
   const minBar = BALL_RADIUS + BAR_RADIUS - 0.05;
   return (
-    segmentDistance(x, y, 0, GOAL_TOP, GOAL_DEPTH, GOAL_TOP).distance >= minBar &&
-    segmentDistance(x, y, FIELD_WIDTH - GOAL_DEPTH, GOAL_TOP, FIELD_WIDTH, GOAL_TOP).distance >= minBar
+    segmentDistance(x, y, 0, goalTops[0], GOAL_DEPTH, goalTops[0]).distance >= minBar &&
+    segmentDistance(x, y, FIELD_WIDTH - GOAL_DEPTH, goalTops[1], FIELD_WIDTH, goalTops[1]).distance >= minBar
   );
 }
 
@@ -688,7 +715,7 @@ function rescueBall(state: HeadBallState): void {
       const ny = Math.sin(angle);
       const x = player.x + nx * reach;
       const y = player.y + ny * reach;
-      if (!isFreeBallSpot(x, y, players)) continue;
+      if (!isFreeBallSpot(x, y, players, state.goalTops)) continue;
       const cost = Math.hypot(x - ball.x, y - ball.y) - ny * 6; // eşitlikte yukarıyı tercih et
       if (!best || cost < best.cost) best = { x, y, nx, ny, cost };
     }
@@ -710,9 +737,13 @@ function resolveBallContacts(state: HeadBallState): void {
   const { ball, players } = state;
   const impacts: Impacts = { touch: 0, bar: 0, floor: 0, wall: 0, block: 0 };
   for (let pass = 0; pass < CONTACT_PASSES; pass += 1) {
+    // Önce saha sınırları: yerin altına inmiş top yukarı alınır; ardından oyunculara karşı çözülür.
+    // (Aksi halde sınır düzeltmesi topu bir oyuncunun içine itip fark edilmeden bırakabiliyordu.)
+    collideBounds(ball, impacts);
     let touched = false;
-    for (const [ax, bx] of [[0, GOAL_DEPTH], [FIELD_WIDTH - GOAL_DEPTH, FIELD_WIDTH]]) {
-      const impact = collideSegment(ball, ax, GOAL_TOP, bx, GOAL_TOP, BAR_RADIUS, BAR_BOUNCE);
+    for (const [side, ax, bx] of [[0, 0, GOAL_DEPTH], [1, FIELD_WIDTH - GOAL_DEPTH, FIELD_WIDTH]]) {
+      const top = state.goalTops[side];
+      const impact = collideSegment(ball, ax, top, bx, top, BAR_RADIUS, BAR_BOUNCE);
       if (impact >= 0) {
         touched = true;
         impacts.bar = Math.max(impacts.bar, impact);
@@ -721,7 +752,7 @@ function resolveBallContacts(state: HeadBallState): void {
     players.forEach((player, owner) => {
       if (player.effects.shield <= 0) return;
       const x = shieldX(owner);
-      const impact = collideSegment(ball, x, GOAL_TOP - 6, x, FLOOR_Y, SHIELD_RADIUS, SHIELD_BOUNCE);
+      const impact = collideSegment(ball, x, state.goalTops[owner] - 6, x, FLOOR_Y, SHIELD_RADIUS, SHIELD_BOUNCE);
       if (impact >= 0) {
         touched = true;
         impacts.block = Math.max(impacts.block, impact);
@@ -730,13 +761,12 @@ function resolveBallContacts(state: HeadBallState): void {
     for (const player of players) touched = collidePlayer(ball, player, impacts) || touched;
     collideBounds(ball, impacts);
     if (!touched) break;
-    if (pass === CONTACT_PASSES - 1) {
-      const stuck = players.some(
-        (player) => Math.hypot(ball.x - player.x, ball.y - player.y) < player.r + BALL_RADIUS - PENETRATION_TOLERANCE,
-      );
-      if (stuck) rescueBall(state);
-    }
   }
+  // Hâlâ bir oyuncunun içindeyse (iki oyuncu ya da oyuncu + zemin arasında sıkıştı) kurtar.
+  const stuck = players.some(
+    (player) => Math.hypot(ball.x - player.x, ball.y - player.y) < player.r + BALL_RADIUS - PENETRATION_TOLERANCE,
+  );
+  if (stuck) rescueBall(state);
   if (impacts.touch > 150) pushEvent(state, "touch", ball.x, ball.y, impacts.touch / 900);
   if (impacts.bar > 150) pushEvent(state, "post", ball.x, ball.y, impacts.bar / 800);
   if (impacts.block > 120) pushEvent(state, "block", ball.x, ball.y, impacts.block / 800);
@@ -806,6 +836,7 @@ function simulate(
     movePlayer(players[index], inputs[index], h);
   }
   separatePlayers(players[0], players[1]);
+  updateGoals(state, h);
   if (live) {
     for (let index = 0; index < 2; index += 1) updateKick(state, index, inputs[index], h);
     updatePowerUps(state, h);
@@ -828,8 +859,11 @@ function simulate(
 
   if (!live) return null;
   // Gol: top ağın içinde (üst direğin altında) ve kale çizgisini tamamen geçti.
-  if (ball.y > GOAL_TOP) {
-    const scorer = ball.x + BALL_RADIUS < GOAL_DEPTH ? 1 : ball.x - BALL_RADIUS > FIELD_WIDTH - GOAL_DEPTH ? 0 : null;
+  {
+    const scorer =
+      ball.y > state.goalTops[0] && ball.x + BALL_RADIUS < GOAL_DEPTH ? 1
+        : ball.y > state.goalTops[1] && ball.x - BALL_RADIUS > FIELD_WIDTH - GOAL_DEPTH ? 0
+          : null;
     if (scorer !== null) {
       state.goals[scorer] += 1;
       state.lastScorer = scorer;

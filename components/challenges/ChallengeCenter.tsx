@@ -6,6 +6,7 @@ import type { ChallengeGameId, ChallengeListResponse, GameChallenge } from "../.
 import { challengeService } from "../../services/challengeService";
 import { CHALLENGE_GAME_CATALOG, CHALLENGE_GAME_IDS } from "../games/gameCatalog";
 import type { MiniGameProps } from "../games/gameTypes";
+import { useActivationKeyGuard } from "../ui/useActivationKeyGuard";
 
 const GAME_COMPONENTS: Record<ChallengeGameId, React.LazyExoticComponent<React.ComponentType<MiniGameProps>>> = {
   hunger: lazy(() => import("../HungerBossGame")),
@@ -123,6 +124,20 @@ const ChallengeCenter: React.FC<ChallengeCenterProps> = ({ refreshKey }) => {
     }
   }, [currentChallenge?.id, currentChallenge?.status, currentChallenge?.gameId]);
   const showingHeadballOutro = Boolean(currentChallenge && headballOutroId === currentChallenge.id);
+  const gameOnScreen = Boolean(open && currentChallenge && (currentChallenge.status === "playing" || showingHeadballOutro));
+  // Oyun sırasında ve bittikten sonraki 3 sn Space/Enter odaktaki düğmeyi (kapat, yeni meydan okuma…) tetiklemesin.
+  useActivationKeyGuard(gameOnScreen);
+
+  // Diyalog açılınca odak içeri taşınır; dışarıdaki "Odaya dön" düğmesi odakta kalıp Space ile tetiklenmez.
+  const dialogRef = useRef<HTMLElement>(null);
+  useEffect(() => {
+    if (!open) return;
+    const frame = window.requestAnimationFrame(() => {
+      const dialog = dialogRef.current;
+      if (dialog && !dialog.contains(document.activeElement)) dialog.focus({ preventScroll: true });
+    });
+    return () => window.cancelAnimationFrame(frame);
+  }, [open]);
 
   const ActiveChallengeGame = currentChallenge
     ? GAME_COMPONENTS[currentChallenge.gameId]
@@ -193,10 +208,12 @@ const ChallengeCenter: React.FC<ChallengeCenterProps> = ({ refreshKey }) => {
       {open && ReactDOM.createPortal(
         <div className="fixed inset-0 z-[1450] flex items-center justify-center overflow-y-auto bg-slate-950/70 p-3 backdrop-blur-sm sm:p-6">
           <section
+            ref={dialogRef}
+            tabIndex={-1}
             role="dialog"
             aria-modal="true"
             aria-labelledby="challenge-title"
-            className="relative my-auto max-h-[94dvh] w-full max-w-3xl overflow-y-auto rounded-3xl border border-slate-200 bg-white text-slate-900 shadow-2xl dark:border-zinc-700 dark:bg-zinc-900 dark:text-white"
+            className="relative my-auto max-h-[94dvh] w-full max-w-3xl overflow-y-auto rounded-3xl outline-none border border-slate-200 bg-white text-slate-900 shadow-2xl dark:border-zinc-700 dark:bg-zinc-900 dark:text-white"
           >
             <header className="flex items-start justify-between gap-4 border-b border-slate-200 bg-slate-950 px-5 py-5 text-white dark:border-zinc-700 sm:px-7">
               <div>
