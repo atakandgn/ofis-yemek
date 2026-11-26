@@ -37,6 +37,7 @@ export function useActivationKeyGuard(active: boolean, graceMs = 3000) {
     const guard = (event: KeyboardEvent) => {
       if (!ACTIVATION_KEYS.has(event.key)) return;
       if (Date.now() > guardUntilRef.current) return;
+      if (event.key === "Enter" && event.target instanceof HTMLElement && event.target.closest("[data-key-guard-allow-enter]")) return;
       if (isActivatable(event.target)) event.preventDefault();
     };
     window.addEventListener("keydown", guard, true);

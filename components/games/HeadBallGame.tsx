@@ -100,6 +100,8 @@ const HeadBallGame: React.FC<MiniGameProps> = ({ challenge }) => {
   const [goalInfo, setGoalInfo] = useState<GoalInfo | null>(null);
   const [lastTenBanner, setLastTenBanner] = useState(false);
   const [finished, setFinished] = useState(false);
+  const [canExit, setCanExit] = useState(false);
+  const [exitRequested, setExitRequested] = useState(false);
   const statsRef = useRef<MatchStats>({ shots: [0, 0], powerUps: [0, 0] });
   const announcedSecondRef = useRef<number | null>(null);
   const endedRef = useRef(false);
@@ -211,6 +213,8 @@ const HeadBallGame: React.FC<MiniGameProps> = ({ challenge }) => {
     setSnapshot(null);
     setGoalInfo(null);
     setFinished(false);
+    setCanExit(false);
+    setExitRequested(false);
     setLastTenBanner(false);
     statsRef.current = { shots: [0, 0], powerUps: [0, 0] };
     announcedSecondRef.current = null;
@@ -412,6 +416,9 @@ const HeadBallGame: React.FC<MiniGameProps> = ({ challenge }) => {
     if (!matchOver || endedRef.current) return;
     endedRef.current = true;
     setGoalInfo(null);
+    // "Geç" düğmesi kart göründükten biraz sonra açılır: maç biterken basılmaya devam eden
+    // tuşlar/dokunuşlar yanlışlıkla sonuç ekranını geçmesin.
+    later(() => setCanExit(true), 1800);
     audioRef.current.matchEnd(result);
     shake(6);
     if (result === "win" && !prefersReducedMotion()) {
@@ -541,7 +548,18 @@ const HeadBallGame: React.FC<MiniGameProps> = ({ challenge }) => {
                   <dd className="mt-0.5 font-mono text-base tabular-nums">{statsRef.current.powerUps[ownIndex]} – {statsRef.current.powerUps[rivalIndex]}</dd>
                 </div>
               </dl>
-              <p className="mt-3 hidden text-[11px] font-semibold text-white/50 sm:block">Sonuçlar birazdan kaydedilecek…</p>
+              <button
+                type="button"
+                disabled={!canExit || exitRequested}
+                data-key-guard-allow-enter
+                onClick={() => {
+                  setExitRequested(true);
+                  challenge?.onExit?.();
+                }}
+                className="headball-final-exit pointer-events-auto mt-2 inline-flex items-center gap-1.5 rounded-xl bg-emerald-400 px-4 py-1.5 text-xs font-black text-emerald-950 shadow-lg shadow-emerald-900/40 transition hover:bg-emerald-300 focus:outline-none focus-visible:ring-4 focus-visible:ring-emerald-200/60 disabled:cursor-not-allowed disabled:opacity-40 sm:mt-4 sm:px-5 sm:py-2.5 sm:text-sm"
+              >
+                {exitRequested ? "Sonuç hazırlanıyor…" : canExit ? "Geç ›" : "Bekle…"}
+              </button>
             </div>
           </div>
         )}

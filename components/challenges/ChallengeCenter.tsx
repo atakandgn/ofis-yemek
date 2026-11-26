@@ -18,8 +18,6 @@ const GAME_COMPONENTS: Record<ChallengeGameId, React.LazyExoticComponent<React.C
   headball: lazy(() => import("../games/HeadBallGame")),
 };
 
-const HEADBALL_OUTRO_MS = 7000;
-
 interface ChallengeCenterProps {
   refreshKey: number;
 }
@@ -105,8 +103,10 @@ const ChallengeCenter: React.FC<ChallengeCenterProps> = ({ refreshKey }) => {
       ? currentChallenge.opponent.ready
       : currentChallenge.challenger.ready
     : false;
-  // Kafa Topu bitince sonuç kartına geçmeden önce oyundaki maç sonu ekranı birkaç saniye görünsün.
+  // Kafa Topu bitince oyundaki maç sonu ekranı, oyuncu "Geç" düğmesine basana kadar kalır
+  // (süreyle ya da klavyeyle kendiliğinden kapanmaz).
   const [headballOutroId, setHeadballOutroId] = useState<number | null>(null);
+  const [headballOutroDoneId, setHeadballOutroDoneId] = useState<number | null>(null);
   const previousStatusRef = useRef<{ id: number; status: string } | null>(null);
   useEffect(() => {
     if (!currentChallenge) return;
@@ -119,11 +119,13 @@ const ChallengeCenter: React.FC<ChallengeCenterProps> = ({ refreshKey }) => {
       previous.status === "playing"
     ) {
       setHeadballOutroId(currentChallenge.id);
-      const timer = window.setTimeout(() => setHeadballOutroId(null), HEADBALL_OUTRO_MS);
-      return () => window.clearTimeout(timer);
     }
   }, [currentChallenge?.id, currentChallenge?.status, currentChallenge?.gameId]);
-  const showingHeadballOutro = Boolean(currentChallenge && headballOutroId === currentChallenge.id);
+  const showingHeadballOutro = Boolean(
+    currentChallenge &&
+      headballOutroId === currentChallenge.id &&
+      headballOutroDoneId !== currentChallenge.id,
+  );
   const gameOnScreen = Boolean(open && currentChallenge && (currentChallenge.status === "playing" || showingHeadballOutro));
   // Oyun sırasında ve bittikten sonraki 3 sn Space/Enter odaktaki düğmeyi (kapat, yeni meydan okuma…) tetiklemesin.
   useActivationKeyGuard(gameOnScreen);
@@ -292,6 +294,7 @@ const ChallengeCenter: React.FC<ChallengeCenterProps> = ({ refreshKey }) => {
                             ? currentChallenge.opponent.score
                             : currentChallenge.challenger.score,
                           onFinish: (score) => void submitChallengeScore(score),
+                          onExit: () => setHeadballOutroDoneId(currentChallenge.id),
                         }}
                       />
                     </Suspense>}

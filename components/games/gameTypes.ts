@@ -17,6 +17,8 @@ export interface MiniGameProps {
     endsAt: string;
     opponentScore: number | null;
     onFinish: (score: number) => void;
+    /** Oyunun kendi maç sonu ekranından çıkılmak istendiğinde (ör. "Geç" düğmesi). */
+    onExit?: () => void;
   };
 }
 
