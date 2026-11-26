@@ -1,12 +1,13 @@
 import { Router } from "express";
 import { chatController } from "../controllers/chat.controller.js";
-import { authMiddleware } from "../middlewares/auth.js";
+import { authMiddleware, requireCompleteProfile } from "../middlewares/auth.js";
 
 const router = Router();
+router.use(authMiddleware, requireCompleteProfile);
 
-router.get("/", authMiddleware, chatController.getMessages);
-router.post("/", authMiddleware, chatController.sendMessage);
-router.put("/:id", authMiddleware, chatController.editMessage);
-router.delete("/:id", authMiddleware, chatController.deleteMessage);
+router.get("/", chatController.getMessages);
+router.post("/", chatController.sendMessage);
+router.put("/:id", chatController.editMessage);
+router.delete("/:id", chatController.deleteMessage);
 
 export default router;

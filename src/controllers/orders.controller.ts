@@ -12,13 +12,14 @@ export const ordersController = {
 
   saveOrder(req: Request, res: Response, next: NextFunction): void {
     try {
-      const { choices, note } = req.body;
+      const { choices, note, couponId } = req.body;
       const result = orderService.saveOrder(
         req.user.id,
         req.user.username,
         req.user.role,
         choices,
         note ?? null,
+        couponId ?? null,
       );
       res.json(result);
     } catch (error) {
@@ -43,6 +44,10 @@ export const ordersController = {
     try {
       const targetUserId = parseInt(String(req.params.userId), 10);
       const { isPaid } = req.body;
+      if (typeof isPaid !== "boolean" || !Number.isInteger(targetUserId) || targetUserId <= 0) {
+        res.status(400).json({ error: "Geçersiz ödeme bilgisi" });
+        return;
+      }
       const result = orderService.updatePaymentStatus(
         req.user.id,
         req.user.role,

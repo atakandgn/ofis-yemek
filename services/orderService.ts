@@ -35,7 +35,12 @@ export const orderService = {
     }
   },
 
-  saveOrUpdateOrder: async (name: string, choices: OrderItem[], note?: string | null): Promise<Order[]> => {
+  saveOrUpdateOrder: async (
+    name: string,
+    choices: OrderItem[],
+    note?: string | null,
+    couponId?: number | null,
+  ): Promise<Order[]> => {
     // Geçersiz (boş veya 0 adetli) seçimleri filtrele
     const validChoices = choices.filter(c => c.item && c.quantity > 0);
     if (validChoices.length === 0) throw new Error("En az bir ürün seçilmelidir.");
@@ -44,10 +49,13 @@ export const orderService = {
       const response = await fetch(API_URL, {
         method: 'POST',
         headers: getAuthHeaders(),
-        body: JSON.stringify({ name, choices: validChoices, note: note ?? null }),
+        body: JSON.stringify({ name, choices: validChoices, note: note ?? null, couponId: couponId ?? null }),
       });
       
-      if (!response.ok) throw new Error('Sipariş kaydedilemedi');
+      if (!response.ok) {
+        const body = await response.json().catch(() => ({})) as { error?: string; message?: string };
+        throw new Error(body.error ?? body.message ?? 'Sipariş kaydedilemedi');
+      }
       return await response.json();
     } catch (error) {
       console.error('Sipariş kaydetme hatası:', error);

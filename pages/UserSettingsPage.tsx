@@ -1,13 +1,41 @@
-import React, { useState } from "react";
-import { useNavigate } from "react-router-dom";
+import React, { useEffect, useState } from "react";
+import { useLocation, useNavigate } from "react-router-dom";
 import { toast } from "react-toastify";
 import { useAuth } from "../context/AuthContext";
 import { API_BASE_URL } from "../constants";
+import { gameScoreService } from "../services/gameScoreService";
+import type { BadgeCatalogItem, BadgeCategory, GameBadge } from "../types";
 
 const API_URL = API_BASE_URL;
 
+const BADGE_CATEGORIES: Array<{ value: "all" | BadgeCategory; label: string }> = [
+  { value: "all", label: "Tümü" },
+  { value: "daily", label: "Günlük" },
+  { value: "mastery", label: "Ustalık" },
+  { value: "streak", label: "Seri" },
+  { value: "season", label: "Sezon" },
+  { value: "order", label: "Sipariş" },
+  { value: "community", label: "Topluluk" },
+  { value: "league", label: "Lig" },
+];
+
+const RARITY_LABELS = {
+  common: "Yaygın",
+  rare: "Nadir",
+  epic: "Destansı",
+  legendary: "Efsanevi",
+} as const;
+
+const RARITY_CLASSES = {
+  common: "bg-slate-100 text-slate-600 dark:bg-zinc-700 dark:text-zinc-300",
+  rare: "bg-sky-100 text-sky-700 dark:bg-sky-950/60 dark:text-sky-300",
+  epic: "bg-violet-100 text-violet-700 dark:bg-violet-950/60 dark:text-violet-300",
+  legendary: "bg-amber-100 text-amber-700 dark:bg-amber-950/60 dark:text-amber-300",
+} as const;
+
 const UserSettingsPage: React.FC = () => {
   const navigate = useNavigate();
+  const location = useLocation();
   const { user, token, updateProfile } = useAuth();
 
   const backPath = user?.role === "admin" ? "/admin" : "/";
@@ -26,6 +54,58 @@ const UserSettingsPage: React.FC = () => {
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [showCurrentPassword, setShowCurrentPassword] = useState(false);
   const [showNewPassword, setShowNewPassword] = useState(false);
+  const [badges, setBadges] = useState<GameBadge[]>([]);
+  const [badgeCatalog, setBadgeCatalog] = useState<BadgeCatalogItem[]>([]);
+  const [badgeCategory, setBadgeCategory] = useState<"all" | BadgeCategory>("all");
+  const [badgeStats, setBadgeStats] = useState({ unlocked: 0, total: 0, completionPercent: 0 });
+  const [badgesLoading, setBadgesLoading] = useState(true);
+  const [equippingBadgeId, setEquippingBadgeId] = useState<number | null | "none">("none");
+
+  useEffect(() => {
+    gameScoreService
+      .getBadges()
+      .then((result) => {
+        setBadges(result.badges);
+        setBadgeCatalog(result.catalog);
+        setBadgeStats(result.stats);
+      })
+      .catch(() => toast.error("Rozet koleksiyonu yüklenemedi"))
+      .finally(() => setBadgesLoading(false));
+  }, []);
+
+  useEffect(() => {
+    if (location.hash !== "#badges") return;
+    const frame = window.requestAnimationFrame(() => {
+      const badgeSection = document.getElementById("badges");
+      if (!badgeSection) return;
+      const reduceMotion = window.matchMedia(
+        "(prefers-reduced-motion: reduce)",
+      ).matches;
+      badgeSection.scrollIntoView({
+        behavior: reduceMotion ? "auto" : "smooth",
+        block: "start",
+      });
+      badgeSection.focus({ preventScroll: true });
+    });
+    return () => window.cancelAnimationFrame(frame);
+  }, [location.hash]);
+
+  const handleEquipBadge = async (badgeId: number | null) => {
+    if (!user || !token) return;
+    setEquippingBadgeId(badgeId);
+    try {
+      const result = await gameScoreService.equipBadge(badgeId);
+      setBadges((current) =>
+        current.map((badge) => ({ ...badge, isEquipped: badge.id === badgeId })),
+      );
+      updateProfile(token, { ...user, equippedBadge: result.equippedBadge });
+      toast.success(result.equippedBadge ? `${result.equippedBadge.name} takıldı` : "Baş harflerin kullanılacak");
+    } catch (error) {
+      toast.error(error instanceof Error ? error.message : "Rozet değiştirilemedi");
+    } finally {
+      setEquippingBadgeId("none");
+    }
+  };
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -51,7 +131,10 @@ const UserSettingsPage: React.FC = () => {
       return;
     }
 
-    if (!newPassword && newUsername === user?.username) {
+    if (
+      !newPassword &&
+      newUsername === user?.username
+    ) {
       toast.info("Değişiklik yapılmadı", { theme: isDark ? "dark" : "light" });
       return;
     }
@@ -146,7 +229,7 @@ const UserSettingsPage: React.FC = () => {
               <div className="absolute bottom-0 left-0 -ml-6 -mb-6 w-24 h-24 bg-white/5 rounded-full blur-2xl" />
               <div className="relative flex items-center gap-4">
                 <div className="w-16 h-16 rounded-2xl bg-white/20 backdrop-blur-sm flex items-center justify-center text-white text-2xl font-extrabold uppercase">
-                  {user?.username?.charAt(0) || "?"}
+                  {user?.equippedBadge?.emoji ?? user?.username?.charAt(0) ?? "?"}
                 </div>
                 <div>
                   <h2 className="text-xl font-extrabold text-white">
@@ -186,6 +269,31 @@ const UserSettingsPage: React.FC = () => {
                   placeholder="Yeni kullanıcı adı"
                   minLength={2}
                 />
+              </div>
+
+              <div>
+                <div className="mb-2 flex items-center justify-between gap-3">
+                  <span className="flex items-center gap-2 text-sm font-bold text-slate-700 dark:text-slate-300">
+                    <span className="h-5 w-1.5 rounded-full bg-emerald-500" />
+                    Ad Soyad
+                  </span>
+                  <span className="rounded-lg bg-slate-100 px-2 py-1 text-[9px] font-black uppercase tracking-wider text-slate-400 dark:bg-zinc-700 dark:text-zinc-400">
+                    Yalnızca görüntüleme
+                  </span>
+                </div>
+                <div className="flex items-center gap-3 rounded-2xl border border-slate-200 bg-slate-50 px-4 py-3.5 dark:border-zinc-600 dark:bg-zinc-700/70">
+                  <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-emerald-100 text-sm font-black text-emerald-700 dark:bg-emerald-900/40 dark:text-emerald-300">
+                    {user?.name?.charAt(0)}{user?.surname?.charAt(0)}
+                  </span>
+                  <div className="min-w-0">
+                    <p className="truncate text-sm font-bold text-slate-800 dark:text-white">
+                      {user?.name} {user?.surname}
+                    </p>
+                    <p className="mt-0.5 text-[10px] font-medium text-slate-400">
+                      Değişiklik için yöneticinizle iletişime geçin.
+                    </p>
+                  </div>
+                </div>
               </div>
 
               {/* Mevcut Şifre */}
@@ -282,6 +390,120 @@ const UserSettingsPage: React.FC = () => {
               )}
             </div>
           </div>
+
+          <section
+            id="badges"
+            tabIndex={-1}
+            className="scroll-mt-24 rounded-3xl border border-slate-100 bg-white p-6 shadow-xl shadow-slate-200/50 outline-none focus:ring-4 focus:ring-violet-200 dark:border-zinc-700 dark:bg-zinc-800 dark:shadow-none dark:focus:ring-violet-900"
+          >
+            <div className="flex items-start justify-between gap-4">
+              <div>
+                <p className="text-[10px] font-black uppercase tracking-[0.2em] text-violet-500">Foody koleksiyonu</p>
+                <h2 className="mt-1 text-lg font-extrabold text-slate-900 dark:text-white">Rozet koleksiyonun</h2>
+                <p className="mt-1 text-xs font-medium text-slate-500 dark:text-zinc-400">Hedefleri tamamla, rozetleri aç ve favorini sipariş avatarında sergile.</p>
+              </div>
+              <span className="text-3xl">{user?.equippedBadge?.emoji ?? "🏅"}</span>
+            </div>
+
+            {!badgesLoading && badgeStats.total > 0 && (
+              <div className="mt-5 rounded-2xl bg-gradient-to-r from-violet-600 to-indigo-600 p-4 text-white shadow-lg shadow-violet-200/60 dark:shadow-none">
+                <div className="flex items-end justify-between gap-4">
+                  <div>
+                    <p className="text-[10px] font-black uppercase tracking-[0.18em] text-violet-100">Koleksiyon ilerlemesi</p>
+                    <p className="mt-1 text-2xl font-black">{badgeStats.unlocked}<span className="text-sm text-violet-200"> / {badgeStats.total} rozet</span></p>
+                  </div>
+                  <span className="rounded-full bg-white/15 px-3 py-1 text-sm font-black">%{badgeStats.completionPercent}</span>
+                </div>
+                <div className="mt-3 h-2 overflow-hidden rounded-full bg-black/20">
+                  <div className="h-full rounded-full bg-gradient-to-r from-amber-300 to-yellow-200 transition-all" style={{ width: `${badgeStats.completionPercent}%` }} />
+                </div>
+              </div>
+            )}
+
+            {badgesLoading ? (
+              <p className="mt-5 text-sm font-semibold text-slate-400">Rozetler yükleniyor…</p>
+            ) : (
+              <>
+              <h3 className="mt-6 text-xs font-black uppercase tracking-[0.16em] text-slate-400">Takılabilir rozetlerin</h3>
+              <div className="mt-3 grid gap-3 sm:grid-cols-2">
+                <button
+                  type="button"
+                  onClick={() => void handleEquipBadge(null)}
+                  disabled={equippingBadgeId !== "none"}
+                  className={`rounded-2xl border p-4 text-left transition ${!user?.equippedBadge ? "border-indigo-500 bg-indigo-50 ring-2 ring-indigo-100 dark:bg-indigo-950/30 dark:ring-indigo-900" : "border-slate-200 hover:border-indigo-300 dark:border-zinc-700"}`}
+                >
+                  <div className="flex items-center gap-3"><span className="flex h-11 w-11 items-center justify-center rounded-xl bg-slate-100 font-black text-slate-600 dark:bg-zinc-700 dark:text-zinc-200">{user?.username.slice(0, 2).toLocaleUpperCase("tr-TR")}</span><div><p className="text-sm font-black text-slate-800 dark:text-white">Baş harflerimi kullan</p><p className="text-[10px] font-semibold text-slate-400">Rozeti kaldır</p></div></div>
+                </button>
+                {badges.map((badge) => (
+                  <button
+                    key={badge.id}
+                    type="button"
+                    onClick={() => void handleEquipBadge(badge.id)}
+                    disabled={equippingBadgeId !== "none"}
+                    className={`rounded-2xl border p-4 text-left transition hover:-translate-y-0.5 ${badge.isEquipped ? "border-amber-400 bg-amber-50 ring-2 ring-amber-100 dark:bg-amber-950/20 dark:ring-amber-900" : "border-slate-200 hover:border-amber-300 dark:border-zinc-700"}`}
+                  >
+                    <div className="flex items-center gap-3"><span className="flex h-11 w-11 items-center justify-center rounded-xl bg-gradient-to-br from-amber-100 to-violet-100 text-2xl dark:from-amber-900/40 dark:to-violet-900/40">{badge.emoji}</span><div className="min-w-0"><p className="truncate text-sm font-black text-slate-800 dark:text-white">{badge.name}</p><p className="truncate text-[10px] font-semibold text-slate-400">{badge.seasonLabel}{badge.rank ? ` · ${badge.rank}. sıra` : ""}</p></div></div>
+                  </button>
+                ))}
+                {badges.length === 0 && <p className="sm:col-span-2 rounded-2xl bg-slate-50 p-4 text-center text-xs font-semibold text-slate-500 dark:bg-zinc-900 dark:text-zinc-400">Henüz rozetin yok. Oyun oynayarak, sipariş vererek veya oylamaya katılarak ilk rozetini kazanabilirsin.</p>}
+              </div>
+
+              <div className="mt-8 flex flex-wrap items-center justify-between gap-3">
+                <div>
+                  <h3 className="text-sm font-black text-slate-800 dark:text-white">Tüm rozet hedefleri</h3>
+                  <p className="mt-0.5 text-[11px] font-medium text-slate-400">Kilitli rozetlerde anlık ilerlemeni takip et.</p>
+                </div>
+                <div className="flex max-w-full gap-1 overflow-x-auto pb-1" role="group" aria-label="Rozet kategorileri">
+                  {BADGE_CATEGORIES.map((category) => (
+                    <button
+                      key={category.value}
+                      type="button"
+                      onClick={() => setBadgeCategory(category.value)}
+                      className={`whitespace-nowrap rounded-full px-3 py-1.5 text-[10px] font-black transition ${badgeCategory === category.value ? "bg-violet-600 text-white shadow-sm" : "bg-slate-100 text-slate-500 hover:bg-violet-100 hover:text-violet-700 dark:bg-zinc-700 dark:text-zinc-300 dark:hover:bg-violet-950"}`}
+                    >
+                      {category.label}
+                    </button>
+                  ))}
+                </div>
+              </div>
+
+              <div className="mt-4 grid gap-3 sm:grid-cols-2 xl:grid-cols-3">
+                {badgeCatalog
+                  .filter((badge) => badgeCategory === "all" || badge.category === badgeCategory)
+                  .sort((a, b) => Number(b.unlocked) - Number(a.unlocked))
+                  .map((badge) => {
+                    const percent = Math.min(100, Math.round((badge.current / badge.target) * 100));
+                    return (
+                      <article
+                        key={badge.code}
+                        className={`relative overflow-hidden rounded-2xl border p-4 transition ${badge.unlocked ? "border-emerald-200 bg-emerald-50/40 dark:border-emerald-900 dark:bg-emerald-950/10" : "border-slate-200 bg-slate-50/60 dark:border-zinc-700 dark:bg-zinc-900/50"}`}
+                      >
+                        <div className="flex items-start gap-3">
+                          <span className={`flex h-12 w-12 shrink-0 items-center justify-center rounded-2xl text-2xl ${badge.unlocked ? "bg-white shadow-sm dark:bg-zinc-800" : "bg-slate-200 grayscale dark:bg-zinc-700"}`} aria-hidden="true">
+                            {badge.unlocked ? badge.emoji : "🔒"}
+                          </span>
+                          <div className="min-w-0 flex-1">
+                            <div className="flex flex-wrap items-center gap-1.5">
+                              <h4 className="truncate text-sm font-black text-slate-800 dark:text-white">{badge.name}</h4>
+                              <span className={`rounded-full px-2 py-0.5 text-[8px] font-black uppercase tracking-wide ${RARITY_CLASSES[badge.rarity]}`}>{RARITY_LABELS[badge.rarity]}</span>
+                            </div>
+                            <p className="mt-1 text-[11px] font-medium leading-relaxed text-slate-500 dark:text-zinc-400">{badge.description}</p>
+                          </div>
+                        </div>
+                        <div className="mt-3 flex items-center justify-between gap-2 text-[10px] font-bold">
+                          <span className={badge.unlocked ? "text-emerald-600 dark:text-emerald-400" : "text-slate-500 dark:text-zinc-400"}>{badge.unlocked ? "✓ Kazanıldı" : badge.requirement}</span>
+                          <span className="shrink-0 tabular-nums text-slate-400">{badge.current}/{badge.target}</span>
+                        </div>
+                        <div className="mt-2 h-1.5 overflow-hidden rounded-full bg-slate-200 dark:bg-zinc-700">
+                          <div className={`h-full rounded-full ${badge.unlocked ? "bg-emerald-500" : "bg-violet-500"}`} style={{ width: `${percent}%` }} />
+                        </div>
+                      </article>
+                    );
+                  })}
+              </div>
+              </>
+            )}
+          </section>
 
           {/* Submit Buttons */}
           <div className="flex gap-3">

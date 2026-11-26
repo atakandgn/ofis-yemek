@@ -3,12 +3,22 @@ import { adminController } from "../controllers/admin.controller.js";
 import { menuController } from "../controllers/menu.controller.js";
 import { ordersController } from "../controllers/orders.controller.js";
 import { settingsController } from "../controllers/settings.controller.js";
-import { authMiddleware } from "../middlewares/auth.js";
+import { authMiddleware, requireCompleteProfile } from "../middlewares/auth.js";
 import { requireRole } from "../middlewares/requireRole.js";
+import { notificationController } from "../controllers/notification.controller.js";
+import { notificationSettingsController } from "../controllers/notification-settings.controller.js";
 
 const router = Router();
 
-const adminOnly = [authMiddleware, requireRole("admin")];
+const adminOnly = [authMiddleware, requireCompleteProfile, requireRole("admin")];
+
+// Dashboard and reports
+router.get("/dashboard", ...adminOnly, adminController.getDashboard);
+router.get(
+  "/reports/orders.csv",
+  ...adminOnly,
+  adminController.downloadOrdersCsv,
+);
 
 // User management
 router.get("/pending-users", ...adminOnly, adminController.getPendingUsers);
@@ -31,9 +41,31 @@ router.put(
 
 // Settings
 router.put("/settings", ...adminOnly, settingsController.updateSettings);
+router.get(
+  "/notification-settings",
+  ...adminOnly,
+  notificationSettingsController.get,
+);
+router.put(
+  "/notification-settings",
+  ...adminOnly,
+  notificationSettingsController.update,
+);
 
 // Orders
 router.post("/archive-orders", ...adminOnly, ordersController.archiveOrders);
 router.get("/order-history", ...adminOnly, adminController.getOrderHistory);
+
+// In-app notifications
+router.get(
+  "/notifications/recipients",
+  ...adminOnly,
+  notificationController.getRecipientGroup,
+);
+router.post(
+  "/notifications",
+  ...adminOnly,
+  notificationController.sendAsAdmin,
+);
 
 export default router;

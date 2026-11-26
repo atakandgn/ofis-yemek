@@ -1,9 +1,10 @@
-import React, { useState, useEffect, useCallback, useMemo } from "react";
+import React, { useState, useEffect, useCallback, useMemo, useRef } from "react";
 import { useNavigate } from "react-router-dom";
 import confetti from "canvas-confetti";
 import { toast } from "react-toastify";
-import { OrderState, OrderItem } from "../types";
+import { GameRewardStatus, Order, OrderState, OrderItem } from "../types";
 import { orderService } from "../services/orderService";
+import { gameScoreService } from "../services/gameScoreService";
 import { useAuth } from "../context/AuthContext";
 import OrderForm from "../components/OrderForm";
 import Summary from "../components/Summary";
@@ -16,21 +17,28 @@ import FloatPayment from "../components/FloatPayment";
 import LiveChat from "../components/LiveChat";
 import RestaurantVote from "../components/RestaurantVote";
 import PersonalOrderHistory from "../components/PersonalOrderHistory";
+import MealReviews from "../components/MealReviews";
+import BossBattleModal from "../components/BossBattleModal";
+import RewardWheelModal from "../components/games/RewardWheelModal";
+import NotificationCenter from "../components/NotificationCenter";
+import ManualNotificationModal from "../components/ManualNotificationModal";
+import ChallengeCenter from "../components/challenges/ChallengeCenter";
 import DotGrid from "../components/backgrounds/DotGrids";
 import {
-  ChevronRight,
   CircleDollarSign,
+  Gamepad2,
   LogOut,
   MousePointer2,
   PackageCheck,
   Rainbow,
   RefreshCw,
-  Settings,
   ShoppingBag,
+  Trophy,
   User,
   UsersRound,
 } from "lucide-react";
 import { useCursorAnimation } from "@/context/CursorAnimationContext";
+import { normalizeOrdersSnapshot } from "../utils/orderSync";
 
 const API_URL = API_BASE_URL;
 
@@ -67,6 +75,30 @@ const OrderPage: React.FC = () => {
     menu: [],
     settings: null,
   });
+  const ordersEventVersionRef = useRef(0);
+  const ordersRequestIdRef = useRef(0);
+
+  const applyRealtimeOrders = useCallback((orders: unknown) => {
+    ordersEventVersionRef.current += 1;
+    setState((prev) => ({
+      ...prev,
+      orders: normalizeOrdersSnapshot(orders),
+      loading: false,
+    }));
+  }, []);
+
+  const applyMutationOrders = useCallback(
+    (orders: unknown, eventVersionAtStart: number) => {
+      // İstek sürerken daha güncel bir SSE anlık görüntüsü geldiyse eski HTTP
+      // yanıtının onu ezmesine izin verme.
+      if (ordersEventVersionRef.current !== eventVersionAtStart) return;
+      setState((prev) => ({
+        ...prev,
+        orders: normalizeOrdersSnapshot(orders),
+      }));
+    },
+    [],
+  );
 
   const activeOrderStats = useMemo(() => {
     const itemCount = state.orders.reduce(
@@ -96,24 +128,38 @@ const OrderPage: React.FC = () => {
   }, [state.orders]);
 
   const [showLeaderboard, setShowLeaderboard] = useState(false);
+  const [gameLeaderboardRefreshKey, setGameLeaderboardRefreshKey] = useState(0);
+  const [notificationRefreshKey, setNotificationRefreshKey] = useState(0);
+  const [manualNotificationOrder, setManualNotificationOrder] =
+    useState<Order | null>(null);
   const [historyRefreshKey, setHistoryRefreshKey] = useState(0);
+  const [challengeRefreshKey, setChallengeRefreshKey] = useState(0);
   const [prefillOrder, setPrefillOrder] = useState<{
     requestId: number;
     choices: OrderItem[];
     note?: string | null;
   } | null>(null);
-  const [orderingAllowed, setOrderingAllowed] = useState(true);
+  const [orderingAllowed, setOrderingAllowed] = useState(false);
+  const [orderingStatusLoaded, setOrderingStatusLoaded] = useState(false);
   const [orderingMessage, setOrderingMessage] = useState("");
+  const [bossBattleOpen, setBossBattleOpen] = useState(false);
+  const [bossBattleAutoHandled, setBossBattleAutoHandled] = useState(false);
+  const [rewardStatus, setRewardStatus] = useState<GameRewardStatus | null>(null);
+  const [rewardWheelOpen, setRewardWheelOpen] = useState(false);
+  const [dailyGameStatus, setDailyGameStatus] = useState<
+    "idle" | "loading" | "played" | "not-played" | "unavailable"
+  >("idle");
 
   const ORDER_INFO_MESSAGES = [
-    "Lütfen herkes sadece kendi seçimini yapsın.",
-    "Ödemelerimizi yemek yedikten sonra yapalım. Fiyatlar güncellenebilir.",
-    //   "Mesai varsa Foody var! 🍽️",
+    // "Lütfen herkes sadece kendi seçimini yapsın.",
+    // "Ödemelerimizi yemek yedikten sonra yapalım. Fiyatlar güncellenebilir.",
+    // "Mesai varsa Foody var! 🍽️",
     // "Deadline bekler, yemek beklemez 😄",
     // "Gece mesaisinin yakıtı yolda! 🚀",
     // "İşler uzun, siparişler bol olsun 🌯",
     // "Önce yemek, sonra son bir görev daha 😅",
-    // "Fazla mesaiye ekstra sos yakışır ✨",
+    // "Yemek siparişi, motivasyonun gizli silahıdır! 💪",
+    "ÖDEMELER ATAKAN'A YAPILMAYACAK! 🔔",
   ];
 
   const [activeInfoIndex, setActiveInfoIndex] = useState(0);
@@ -142,7 +188,7 @@ const OrderPage: React.FC = () => {
 
     const interval = setInterval(() => {
       setActiveInfoIndex((prev) => (prev + 1) % ORDER_INFO_MESSAGES.length);
-    }, 7000);
+    }, 5000);
 
     return () => clearInterval(interval);
   }, [orderingAllowed]);
@@ -174,9 +220,14 @@ const OrderPage: React.FC = () => {
         const data = await res.json();
         setOrderingAllowed(data.allowed);
         setOrderingMessage(data.reason ?? data.message ?? "");
+      } else {
+        setOrderingAllowed(false);
       }
     } catch (error) {
       console.error("Ordering status check failed:", error);
+      setOrderingAllowed(false);
+    } finally {
+      setOrderingStatusLoaded(true);
     }
   }, []);
 
@@ -204,22 +255,59 @@ const OrderPage: React.FC = () => {
     }
   }, []);
 
-  const loadOrders = useCallback(async () => {
-    setState((prev) => ({ ...prev, loading: true }));
+  const loadOrders = useCallback(async (options?: { silent?: boolean }) => {
+    const silent = options?.silent ?? false;
+    const requestId = ++ordersRequestIdRef.current;
+    const eventVersionAtStart = ordersEventVersionRef.current;
+    if (!silent) setState((prev) => ({ ...prev, loading: true }));
     try {
       const orders = await orderService.getOrders();
+      if (
+        requestId !== ordersRequestIdRef.current ||
+        eventVersionAtStart !== ordersEventVersionRef.current
+      ) {
+        return;
+      }
       setState((prev) => ({
         ...prev,
-        orders,
+        orders: normalizeOrdersSnapshot(orders),
         loading: false,
       }));
     } catch (error) {
-      setState((prev) => ({
-        ...prev,
-        loading: false,
-      }));
-      toast.error("Yükleme sırasında hata oluştu.");
+      if (requestId === ordersRequestIdRef.current) {
+        setState((prev) => ({ ...prev, loading: false }));
+        if (!silent) toast.error("Yükleme sırasında hata oluştu.");
+      }
     }
+  }, []);
+
+  const loadRewards = useCallback(async () => {
+    if (!token) return;
+    try {
+      setRewardStatus(await gameScoreService.getRewards());
+    } catch (error) {
+      console.error("Oyun ödülleri yüklenemedi:", error);
+    }
+  }, [token]);
+
+  useEffect(() => {
+    void loadRewards();
+    const handleRewardUpdate = (event: Event) => {
+      const status = (event as CustomEvent<GameRewardStatus>).detail;
+      if (status) setRewardStatus(status);
+      else void loadRewards();
+    };
+    window.addEventListener("foody-game-reward-updated", handleRewardUpdate);
+    return () => window.removeEventListener("foody-game-reward-updated", handleRewardUpdate);
+  }, [loadRewards]);
+
+  useEffect(() => {
+    const openFromHash = () => {
+      if (window.location.hash === "#reward-wheel") setRewardWheelOpen(true);
+    };
+    openFromHash();
+    window.addEventListener("hashchange", openFromHash);
+    return () => window.removeEventListener("hashchange", openFromHash);
   }, []);
 
   useEffect(() => {
@@ -229,7 +317,10 @@ const OrderPage: React.FC = () => {
     checkOrderingStatus();
 
     // Her dakika sipariş durumunu kontrol et
-    const statusInterval = setInterval(checkOrderingStatus, 60000);
+    const statusInterval = setInterval(() => {
+      void checkOrderingStatus();
+      void loadOrders({ silent: true });
+    }, 60000);
 
     // SSE bağlantısı kur (token ile)
     const sseUrl = token
@@ -242,28 +333,39 @@ const OrderPage: React.FC = () => {
         const data = JSON.parse(event.data);
 
         if (data.type === "init") {
+          ordersEventVersionRef.current += 1;
           setState((prev) => ({
             ...prev,
-            orders: data.orders,
+            orders: normalizeOrdersSnapshot(data.orders),
+            menu: data.menu ?? prev.menu,
+            settings: data.settings ?? prev.settings,
             loading: false,
           }));
+          if (data.orderStatus) {
+            setOrderingAllowed(Boolean(data.orderStatus.allowed));
+            setOrderingMessage(
+              data.orderStatus.reason ?? data.orderStatus.message ?? "",
+            );
+            setOrderingStatusLoaded(true);
+          }
         } else if (data.type === "orderSaved") {
-          setState((prev) => ({ ...prev, orders: data.orders }));
+          applyRealtimeOrders(data.orders);
           toast.info("📢 Yeni sipariş geldi!", {
             position: "top-right",
             autoClose: 3000,
           });
         } else if (data.type === "orderDeleted") {
-          setState((prev) => ({ ...prev, orders: data.orders }));
+          applyRealtimeOrders(data.orders);
           toast.warning("📢 Bir sipariş silindi", {
             position: "top-right",
             autoClose: 3000,
           });
         } else if (data.type === "paymentStatusUpdated") {
-          setState((prev) => ({ ...prev, orders: data.orders }));
+          applyRealtimeOrders(data.orders);
         } else if (data.type === "ordersArchived") {
-          setState((prev) => ({ ...prev, orders: data.orders ?? [] }));
+          applyRealtimeOrders(data.orders ?? []);
           setHistoryRefreshKey((current) => current + 1);
+          void loadRewards();
         } else if (
           data.type === "menuUpdated" ||
           data.type === "settingsUpdated"
@@ -286,31 +388,89 @@ const OrderPage: React.FC = () => {
         } else if (data.type === "votesUpdated") {
           setSseVotes(data.votes);
           setSseSuggestions(data.suggestions);
+        } else if (data.type === "gameScoreUpdated") {
+          setGameLeaderboardRefreshKey((current) => current + 1);
+          void loadRewards();
+        } else if (data.type === "userBadgeUpdated") {
+          setState((prev) => ({
+            ...prev,
+            orders: prev.orders.map((order) =>
+              order.userId === data.userId
+                ? { ...order, equippedBadge: data.equippedBadge ?? null }
+                : order,
+            ),
+          }));
+          setGameLeaderboardRefreshKey((current) => current + 1);
+        } else if (data.type === "userIdentityUpdated") {
+          setState((prev) => ({
+            ...prev,
+            orders: prev.orders.map((order) =>
+              order.userId === data.userId
+                ? { ...order, fullName: data.fullName ?? null }
+                : order,
+            ),
+          }));
+        } else if (data.type === "notificationCreated") {
+          setNotificationRefreshKey((current) => current + 1);
+          if (data.notification) {
+            toast.info(
+              `${data.notification.title}: ${data.notification.message}`,
+              { position: "top-right", autoClose: 6000 },
+            );
+          }
+        } else if (data.type === "challengeUpdated") {
+          setChallengeRefreshKey((current) => current + 1);
         }
       } catch (error) {
         console.error("SSE mesaj işleme hatası:", error);
       }
     };
 
-    eventSource.onerror = () => {
-      eventSource.close();
+    // EventSource bağlantı koptuğunda kendisi tekrar bağlanır. Sunucu her yeni
+    // bağlantıda güncel "init" anlık görüntüsünü gönderdiği için liste iyileşir.
+    eventSource.onerror = () => undefined;
+
+    const syncWhenVisible = () => {
+      if (document.visibilityState === "visible") {
+        void loadOrders({ silent: true });
+      }
     };
+    document.addEventListener("visibilitychange", syncWhenVisible);
 
     return () => {
       eventSource.close();
       clearInterval(statusInterval);
+      document.removeEventListener("visibilitychange", syncWhenVisible);
     };
-  }, [loadOrders, loadMenu, loadSettings, checkOrderingStatus]);
+  }, [
+    loadOrders,
+    loadMenu,
+    loadSettings,
+    checkOrderingStatus,
+    loadRewards,
+    applyRealtimeOrders,
+  ]);
 
-  const handleSave = async (name: string, choices: OrderItem[], note?: string | null) => {
+  const handleSave = async (
+    name: string,
+    choices: OrderItem[],
+    note?: string | null,
+    couponId?: number | null,
+  ) => {
     if (!orderingAllowed) {
       toast.error(orderingMessage || "Şu anda sipariş verilemez.");
       return;
     }
 
     setState((prev) => ({ ...prev, loading: true }));
+    const eventVersionAtStart = ordersEventVersionRef.current;
     try {
-      const updatedOrders = await orderService.saveOrUpdateOrder(name, choices, note ?? null);
+      const updatedOrders = await orderService.saveOrUpdateOrder(name, choices, note ?? null, couponId);
+      const previouslyPaid = state.orders.find(order => order.userId === user?.id)?.isPaid;
+      const savedOrder = updatedOrders.find(order => order.userId === user?.id);
+      if (previouslyPaid && savedOrder && !savedOrder.isPaid) {
+        toast.info("Sipariş tutarı değişti. Ödeme onayının yeniden verilmesi gerekiyor.", { autoClose: 6000 });
+      }
 
       // Trigger confetti
       const duration = 3000;
@@ -337,7 +497,9 @@ const OrderPage: React.FC = () => {
         });
       }, 250);
 
-      setState((prev) => ({ ...prev, orders: updatedOrders, loading: false }));
+      applyMutationOrders(updatedOrders, eventVersionAtStart);
+      setState((prev) => ({ ...prev, loading: false }));
+      void loadRewards();
 
       toast.success("Siparişiniz başarıyla alındı! Afiyet olsun! 🎉😋", {
         position: "top-center",
@@ -354,6 +516,7 @@ const OrderPage: React.FC = () => {
   };
 
   const handleUpdatePayment = async (userId: number, isPaid: boolean) => {
+    const eventVersionAtStart = ordersEventVersionRef.current;
     try {
       const res = await fetch(`${API_URL}/orders/${userId}/payment`, {
         method: "PATCH",
@@ -367,7 +530,7 @@ const OrderPage: React.FC = () => {
         return;
       }
       const updatedOrders = await res.json();
-      setState((prev) => ({ ...prev, orders: updatedOrders }));
+      applyMutationOrders(updatedOrders, eventVersionAtStart);
       toast.success(isPaid ? "Ödeme kaydedildi!" : "Ödeme durumu geri alındı.", {
         position: "top-center",
         autoClose: 2500,
@@ -380,9 +543,12 @@ const OrderPage: React.FC = () => {
 
   const handleDelete = async (name: string) => {
     setState((prev) => ({ ...prev, loading: true }));
+    const eventVersionAtStart = ordersEventVersionRef.current;
     try {
       const updatedOrders = await orderService.deleteOrder(name);
-      setState((prev) => ({ ...prev, orders: updatedOrders, loading: false }));
+      applyMutationOrders(updatedOrders, eventVersionAtStart);
+      setState((prev) => ({ ...prev, loading: false }));
+      void loadRewards();
       toast.success("Kayıt başarıyla silindi.", {
         position: "top-center",
         theme: isDark ? "dark" : "light",
@@ -409,6 +575,89 @@ const OrderPage: React.FC = () => {
   };
 
   const toggleTheme = () => setIsDark(!isDark);
+
+  const dismissBossBattle = useCallback(() => {
+    setBossBattleOpen(false);
+  }, []);
+
+  const startBossBattleMission = useCallback(() => {
+    setBossBattleOpen(false);
+    window.setTimeout(() => {
+      document
+        .getElementById("order-form")
+        ?.scrollIntoView({ behavior: "smooth", block: "start" });
+    }, 0);
+  }, []);
+
+  const openBossBattle = useCallback(() => {
+    if (!state.settings?.bossBattleEnabled) return;
+    setBossBattleAutoHandled(true);
+    setBossBattleOpen(true);
+  }, [state.settings?.bossBattleEnabled]);
+
+  useEffect(() => {
+    if (!state.settings?.bossBattleEnabled || !token) {
+      setDailyGameStatus("idle");
+      return;
+    }
+
+    let cancelled = false;
+    setDailyGameStatus("loading");
+    gameScoreService
+      .getLeaderboard()
+      .then((leaderboard) => {
+        if (!cancelled) {
+          setDailyGameStatus(
+            leaderboard.currentUser.hasPlayedToday ? "played" : "not-played",
+          );
+        }
+      })
+      .catch((error) => {
+        console.error("Günlük oyun durumu kontrol edilemedi:", error);
+        if (!cancelled) setDailyGameStatus("unavailable");
+      });
+
+    return () => {
+      cancelled = true;
+    };
+  }, [state.settings?.bossBattleEnabled, token]);
+
+  useEffect(() => {
+    const bossBattleEnabled = state.settings?.bossBattleEnabled;
+    if (bossBattleEnabled === undefined) return;
+
+    if (!bossBattleEnabled) {
+      setBossBattleOpen(false);
+      setBossBattleAutoHandled(false);
+      return;
+    }
+
+    if (
+      dailyGameStatus === "idle" ||
+      dailyGameStatus === "loading" ||
+      bossBattleAutoHandled
+    ) {
+      return;
+    }
+
+    if (dailyGameStatus === "not-played") {
+      setBossBattleOpen(true);
+    } else {
+      setBossBattleOpen(false);
+    }
+    if (!bossBattleAutoHandled) {
+      setBossBattleAutoHandled(true);
+    }
+  }, [
+    bossBattleAutoHandled,
+    dailyGameStatus,
+    state.settings?.bossBattleEnabled,
+  ]);
+
+  const showBossBattle = Boolean(
+    bossBattleOpen &&
+    state.settings?.bossBattleEnabled,
+  );
 
   return (
     <div className="min-h-screen transition-colors duration-300 bg-slate-50 dark:bg-zinc-900 relative overflow-hidden">
@@ -448,9 +697,9 @@ const OrderPage: React.FC = () => {
         dark:bg-zinc-900/70
         dark:shadow-[0_8px_40px_rgba(79,70,229,0.04)]"
       >
-      <div className="max-w-7xl mx-auto flex items-center justify-between">
-          <div className="flex flex-col md:flex-row md:items-center gap-2 md:gap-4">
-            <div className="flex items-end justify-end gap-3">
+        <div className="max-w-7xl mx-auto flex items-center justify-between">
+          <div className="flex flex-col md:flex-row md:items-center gap-2">
+            <div className="flex items-end justify-end gap-2">
               <img
                 src={
                   !isDark
@@ -458,10 +707,10 @@ const OrderPage: React.FC = () => {
                     : "/bg-remove-removebg-preview.png"
                 }
                 alt="Logo"
-                className="rounded-md object-contain h-20 w-32"
+                className="rounded-md object-contain h-20 w-28"
               />
               <div className="flex flex-col">
-                <h1 className="text-2xl font-extrabold text-slate-900 dark:text-white tracking-tight leading-none">
+                <h1 className="text-xl font-extrabold text-slate-900 dark:text-white tracking-tight leading-none">
                   <span className="text-indigo-600">Foody </span>Office
                 </h1>
                 <p className="text-xs font-semibold text-slate-400 mt-1.5 uppercase tracking-wider">
@@ -480,7 +729,7 @@ const OrderPage: React.FC = () => {
             )}
 
             {orderingAllowed && (
-              <div className="flex items-center gap-2 text-sm font-medium text-amber-700 dark:text-amber-400 bg-amber-50 dark:bg-amber-900/20 border border-amber-100 dark:border-amber-900/30 px-4 py-1.5 rounded-full max-w-[350px] overflow-hidden">
+              <div className="flex items-center gap-2 text-sm font-medium text-amber-700 dark:text-amber-400 bg-amber-50 dark:bg-amber-900/20 border border-amber-100 dark:border-amber-900/30 px-4 py-1.5 rounded-full max-[300px] overflow-hidden">
                 <span className="relative flex h-2 w-2 shrink-0">
                   <span className="animate-ping absolute inline-flex h-full w-full rounded-full bg-amber-400 opacity-75"></span>
                   <span className="relative inline-flex rounded-full h-2 w-2 bg-amber-500"></span>
@@ -488,7 +737,7 @@ const OrderPage: React.FC = () => {
 
                 <span
                   key={activeInfoIndex}
-                  className="animate-fade-in-up"
+                  className="animate-fade-in-up text-center"
                 >
                   {ORDER_INFO_MESSAGES[activeInfoIndex]}
                 </span>
@@ -503,19 +752,119 @@ const OrderPage: React.FC = () => {
               </div>
             )}
 
+            {state.settings?.bossBattleEnabled && (
+              <div
+                className={`group relative h-11 w-11 shrink-0 ${showBossBattle ? "" : "animate-quest-attention"
+                  }`}
+              >
+                <span
+                  aria-hidden="true"
+                  className={`pointer-events-none absolute -inset-1 rounded-[1.1rem] bg-gradient-to-br from-emerald-300 via-cyan-400 to-blue-600 blur-md transition duration-300 motion-reduce:animate-none ${showBossBattle
+                      ? "scale-110 opacity-80"
+                      : "animate-pulse opacity-40 group-hover:scale-110 group-hover:opacity-70"
+                    }`}
+                />
+                <button
+                  type="button"
+                  onClick={openBossBattle}
+                  aria-label="Foody Quest oyunlarını aç"
+                  aria-expanded={showBossBattle}
+                  className={`relative flex h-11 w-11 items-center justify-center rounded-2xl border text-white shadow-lg transition duration-200 hover:-translate-y-1 hover:scale-105 focus:outline-none focus:ring-4 focus:ring-emerald-300 active:translate-y-0 active:scale-95 motion-reduce:transform-none dark:focus:ring-emerald-900 ${showBossBattle
+                      ? "border-emerald-100/80 bg-gradient-to-br from-emerald-400 via-cyan-500 to-blue-600 shadow-cyan-500/40"
+                      : "border-white/30 bg-gradient-to-br from-emerald-400 via-cyan-500 to-blue-600 shadow-emerald-500/40"
+                    }`}
+                  title="Foody Quest'i Aç"
+                >
+                  <Gamepad2
+                    className={`h-5 w-5 drop-shadow transition-transform duration-300 motion-reduce:transform-none ${showBossBattle
+                        ? "rotate-6 scale-110"
+                        : "group-hover:-rotate-6 group-hover:scale-110"
+                      }`}
+                  />
+                  <span className="absolute -right-3 -top-2 inline-flex min-w-8 items-center justify-center rounded-full border-2 border-white bg-emerald-300 px-1.5 py-0.5 text-[7px] font-black uppercase tracking-wider text-emerald-950 shadow-md dark:border-zinc-900">
+                    Oyna
+                  </span>
+                </button>
+              </div>
+            )}
+
+            {rewardStatus && (
+              <div className="group relative h-11 w-11 shrink-0">
+                {rewardStatus.state === "ready" && (
+                  <span aria-hidden="true" className="pointer-events-none absolute -inset-1 animate-pulse rounded-[1.1rem] bg-gradient-to-br from-amber-300 via-fuchsia-500 to-violet-600 opacity-70 blur-md motion-reduce:animate-none" />
+                )}
+                <button
+                  type="button"
+                  onClick={() => setRewardWheelOpen(true)}
+                  className={`relative flex h-11 w-11 items-center justify-center rounded-2xl border text-xl shadow-lg transition hover:-translate-y-1 hover:scale-105 focus:outline-none focus:ring-4 active:scale-95 ${rewardStatus.state === "ready"
+                      ? "animate-pulse border-amber-100/70 bg-gradient-to-br from-amber-300 via-orange-400 to-fuchsia-500 shadow-orange-500/40 focus:ring-amber-300 motion-reduce:animate-none"
+                      : rewardStatus.state === "spun"
+                        ? "border-cyan-200/50 bg-gradient-to-br from-cyan-500 to-indigo-600 shadow-cyan-500/25 focus:ring-cyan-300"
+                        : "border-violet-200/40 bg-gradient-to-br from-violet-600 to-indigo-700 shadow-violet-500/25 focus:ring-violet-300"
+                    }`}
+                  title={
+                    rewardStatus.state === "ready"
+                      ? "Ödül çarkın hazır"
+                      : rewardStatus.state === "spun"
+                        ? "Bugünkü çark hakkını kullandın"
+                        : `Çark ilerlemesi: ${rewardStatus.completedGames}/3`
+                  }
+                  aria-label={
+                    rewardStatus.state === "ready"
+                      ? "Ödül çarkı hazır, aç"
+                      : rewardStatus.state === "spun"
+                        ? "Ödül çarkı bugün kullanıldı, ayrıntıları aç"
+                        : `Ödül çarkı kilitli, üç oyundan ${rewardStatus.completedGames} tanesi tamamlandı`
+                  }
+                >
+                  {rewardStatus.state === "spun" ? "✓" : "🎁"}
+                  <span className={`absolute -right-3 -top-2 inline-flex min-w-8 items-center justify-center rounded-full border-2 border-white px-1.5 py-0.5 text-[7px] font-black uppercase tracking-wider shadow-md dark:border-zinc-900 ${rewardStatus.state === "ready"
+                      ? "bg-amber-300 text-amber-950"
+                      : rewardStatus.state === "spun"
+                        ? "bg-cyan-200 text-cyan-950"
+                        : "bg-violet-200 text-violet-950"
+                    }`}>
+                    {rewardStatus.state === "ready" ? "Hazır" : rewardStatus.state === "spun" ? "Yarın" : `${rewardStatus.completedGames}/3`}
+                  </span>
+                </button>
+              </div>
+            )}
+
+            <NotificationCenter refreshKey={notificationRefreshKey} />
+
             {/* Leaderboard Toggle */}
-            <button
-              onClick={() => setShowLeaderboard(!showLeaderboard)}
-              aria-label="Liderlik tablosunu aç"
-              aria-expanded={showLeaderboard}
-              className={`p-3 rounded-2xl transition-all shadow-sm w-[44px] h-[44px] ${showLeaderboard
-                ? "bg-indigo-600 text-white"
-                : "bg-slate-100 dark:bg-zinc-700 text-slate-600 dark:text-zinc-200 hover:bg-indigo-600 hover:text-white dark:hover:bg-indigo-600"
-                }`}
-              title="Liderlik Tablosu"
-            >
-              🏆
-            </button>
+            <div className="group relative h-11 w-11 shrink-0">
+              <span
+                aria-hidden="true"
+                className={`pointer-events-none absolute -inset-1 rounded-[1.1rem] bg-gradient-to-br from-amber-300 via-orange-500 to-rose-500 blur-md transition duration-300 motion-reduce:animate-none ${showLeaderboard
+                    ? "scale-110 opacity-80"
+                    : "animate-pulse opacity-45 group-hover:scale-110 group-hover:opacity-75"
+                  }`}
+              />
+              <button
+                type="button"
+                onClick={() => setShowLeaderboard(!showLeaderboard)}
+                aria-label={
+                  showLeaderboard
+                    ? "Liderlik tablosunu kapat"
+                    : "Liderlik tablosunu aç"
+                }
+                aria-expanded={showLeaderboard}
+                className={`relative flex h-11 w-11 items-center justify-center overflow-visible rounded-2xl border text-white shadow-lg transition duration-200 hover:-translate-y-1 hover:scale-105 focus:outline-none focus:ring-4 focus:ring-amber-300 active:translate-y-0 active:scale-95 dark:focus:ring-amber-900 ${showLeaderboard
+                    ? "border-amber-300/80 bg-gradient-to-br from-amber-400 via-orange-500 to-rose-500 shadow-orange-500/35"
+                    : "border-white/30 bg-gradient-to-br from-amber-400 via-orange-500 to-rose-500 shadow-orange-500/35"
+                  }`}
+                title="Foody Liglerini Aç"
+              >
+                <Trophy
+                  className={`h-5 w-5 drop-shadow transition-transform duration-300 ${showLeaderboard ? "rotate-6 scale-110" : "group-hover:-rotate-6"
+                    }`}
+                />
+                <span className="absolute -right-2.5 -top-2 inline-flex min-w-7 items-center justify-center rounded-full border-2 border-white bg-amber-400 px-1.5 py-0.5 text-[7px] font-black uppercase tracking-wider text-amber-950 shadow-md dark:border-zinc-900">
+                  Lig
+                </span>
+              </button>
+            </div>
 
             {/* Color Picker */}
             <ColorPicker />
@@ -527,32 +876,9 @@ const OrderPage: React.FC = () => {
               title={isDark ? "Aydınlık Moda Geç" : "Karanlık Moda Geç"}
             >
               {isDark ? (
-                <svg
-                  xmlns="http://www.w3.org/2000/svg"
-                  className="h-5 w-5 transition-transform group-hover:rotate-45"
-                  viewBox="0 0 24 24"
-                  fill="none"
-                  stroke="currentColor"
-                  strokeWidth={2}
-                  strokeLinecap="round"
-                  strokeLinejoin="round"
-                >
-                  <circle cx="12" cy="12" r="4" />
-                  <path d="M12 2v2M12 20v2M4.93 4.93l1.41 1.41M17.66 17.66l1.41 1.41M2 12h2M20 12h2M6.34 17.66l-1.41 1.41M19.07 4.93l-1.41 1.41" />
-                </svg>
+                <svg xmlns="http://www.w3.org/2000/svg" fill="none" stroke="currentColor" strokeLinecap="round" strokeLinejoin="round" className="h-5 w-5 transition-transform group-hover:rotate-45" strokeWidth={2} viewBox="0 0 24 24"><circle cx="12" cy="12" r="4"/><path d="M12 2v2m0 16v2M4.93 4.93l1.41 1.41m11.32 11.32 1.41 1.41M2 12h2m16 0h2M6.34 17.66l-1.41 1.41M19.07 4.93l-1.41 1.41"/></svg>
               ) : (
-                <svg
-                  xmlns="http://www.w3.org/2000/svg"
-                  className="h-5 w-5 transition-transform group-hover:-rotate-12"
-                  viewBox="0 0 24 24"
-                  fill="none"
-                  stroke="currentColor"
-                  strokeWidth={2}
-                  strokeLinecap="round"
-                  strokeLinejoin="round"
-                >
-                  <path d="M21 12.79A9 9 0 1111.21 3a7 7 0 009.79 9.79z" />
-                </svg>
+                <svg xmlns="http://www.w3.org/2000/svg" fill="none" stroke="currentColor" strokeLinecap="round" strokeLinejoin="round" className="h-5 w-5 transition-transform group-hover:-rotate-12" strokeWidth={2} viewBox="0 0 24 24"><path d="M21 12.79A9 9 0 1 1 11.21 3 7 7 0 0 0 21 12.79"/></svg>
               )}
             </button> */}
 
@@ -892,41 +1218,74 @@ const OrderPage: React.FC = () => {
 
             {/* User Menu */}
             {user ? (
-              <div className="flex items-center gap-2">
-                <div
-                  className="h-[44px] hidden md:flex items-center gap-2 text-sm font-medium text-slate-700 dark:text-zinc-300 bg-slate-100 dark:bg-zinc-700 px-3 py-2 rounded-xl transition-all cursor-pointer hover:bg-indigo-100 dark:hover:bg-indigo-900/30 hover:text-indigo-700 dark:hover:text-indigo-300"
-                  onClick={() =>
-                    navigate(user.role === "admin" ? "/admin" : "/settings")
-                  }
-                  title={
-                    user.role === "admin"
-                      ? "Admin Paneline Git"
-                      : "Hesap Ayarları"
-                  }
-                >
-                  <User
-                    size={18}
-                    className="text-slate-500 dark:text-zinc-400"
-                  />
-                  <span>{user.username}</span>
-                  {user.role === "admin" ? (
-                    <Settings
-                      size={16}
-                      className="text-indigo-500 dark:text-indigo-400"
-                    />
-                  ) : (
-                    <ChevronRight
-                      size={16}
-                      className="text-slate-400 dark:text-zinc-500"
-                    />
-                  )}
+              <div className="flex items-center gap-1.5">
+                <div className="group relative">
+                  <button
+                    type="button"
+                    className="relative flex h-10 w-10 items-center justify-center rounded-xl border border-slate-200/70 bg-slate-100 text-slate-600 shadow-sm transition duration-200 hover:-translate-y-0.5 hover:border-indigo-200 hover:bg-indigo-50 hover:shadow-md focus:outline-none focus:ring-4 focus:ring-indigo-100 dark:border-zinc-600/60 dark:bg-zinc-700 dark:text-zinc-200 dark:hover:border-indigo-700 dark:hover:bg-indigo-950/50 dark:focus:ring-indigo-950"
+                    onClick={() =>
+                      navigate(user.role === "admin" ? "/admin" : "/settings")
+                    }
+                    aria-label={user.role === "admin" ? "Admin panelini aç" : "Hesap ayarlarını aç"}
+                  >
+                    {user.equippedBadge ? (
+                      <span
+                        className="text-xl leading-none transition duration-300 group-hover:rotate-6 group-hover:scale-110"
+                        aria-hidden="true"
+                      >
+                        {user.equippedBadge.emoji}
+                      </span>
+                    ) : (
+                      <User size={17} aria-hidden="true" />
+                    )}
+                  </button>
+
+                  <div className="pointer-events-none absolute right-0 top-full z-[1200] w-64 origin-top-right translate-y-1 scale-95 pt-2 opacity-0 blur-[2px] transition duration-200 ease-out group-hover:translate-y-0 group-hover:scale-100 group-hover:opacity-100 group-hover:blur-0 group-focus-within:translate-y-0 group-focus-within:scale-100 group-focus-within:opacity-100 group-focus-within:blur-0">
+                    <div className="absolute right-3 top-0 h-3 w-3 -translate-y-0.5 rotate-45 border-l border-t border-slate-200 bg-white dark:border-zinc-700 dark:bg-[#151722]" />
+                    <div className="relative overflow-hidden rounded-2xl border border-slate-200/90 bg-white/95 p-4 text-left shadow-2xl shadow-slate-900/20 backdrop-blur-xl dark:border-zinc-700/90 dark:bg-[#151722]/95 dark:shadow-black/60">
+                      <div className="pointer-events-none absolute inset-x-0 top-0 h-px bg-gradient-to-r from-transparent via-indigo-400/60 to-transparent dark:via-violet-400/50" />
+                      <div className="pointer-events-none absolute -right-8 -top-8 h-24 w-24 rounded-full bg-indigo-400/15 blur-2xl dark:bg-violet-500/20" />
+                      <div className="pointer-events-none absolute -bottom-10 -left-8 h-20 w-20 rounded-full bg-cyan-400/10 blur-2xl dark:bg-indigo-500/10" />
+                      <div className="relative flex items-center gap-3">
+                        <span className="flex h-11 w-11 shrink-0 items-center justify-center rounded-2xl border border-indigo-400/20 bg-gradient-to-br from-indigo-500 to-violet-600 text-xl text-white shadow-lg shadow-indigo-500/20 dark:border-violet-300/20 dark:from-violet-500 dark:to-indigo-700 dark:shadow-black/40">
+                          {user.equippedBadge?.emoji ?? <User size={18} />}
+                        </span>
+                        <div className="min-w-0 flex-1">
+                          <p className="truncate text-sm font-black text-slate-900 dark:text-zinc-50">
+                            {user.username}
+                          </p>
+                          {(user.name || user.surname) && (
+                            <p className="mt-0.5 truncate text-[10px] font-semibold text-slate-500 dark:text-zinc-400">
+                              {[user.name, user.surname].filter(Boolean).join(" ")}
+                            </p>
+                          )}
+                        </div>
+                        <span className={`rounded-full px-2 py-1 text-[8px] font-black uppercase tracking-wider ${user.role === "admin"
+                            ? "border border-violet-200 bg-violet-50 text-violet-700 dark:border-violet-500/25 dark:bg-violet-500/10 dark:text-violet-300"
+                            : "border border-slate-200 bg-slate-50 text-slate-600 dark:border-zinc-700 dark:bg-zinc-800/80 dark:text-zinc-300"
+                          }`}>
+                          {user.role === "admin" ? "Admin" : "Kullanıcı"}
+                        </span>
+                      </div>
+                      {user.equippedBadge && (
+                        <div className="relative mt-3 flex items-center justify-between rounded-xl border border-indigo-100 bg-indigo-50/80 px-3 py-2 dark:border-indigo-400/15 dark:bg-indigo-400/[0.07]">
+                          <span className="text-[9px] font-black uppercase tracking-wider text-indigo-500 dark:text-indigo-300">Seçili rozet</span>
+                          <span className="max-w-[8rem] truncate text-[10px] font-bold text-indigo-700 dark:text-indigo-200">{user.equippedBadge.name}</span>
+                        </div>
+                      )}
+                      <p className="relative mt-3 border-t border-slate-100 pt-3 text-center text-[9px] font-semibold text-slate-400 dark:border-white/[0.06] dark:text-zinc-500">
+                        {user.role === "admin" ? "Admin paneli için tıkla" : "Hesap ayarları için tıkla"}
+                      </p>
+                    </div>
+                  </div>
                 </div>
                 <button
                   onClick={logout}
-                  className="p-3 bg-slate-100 dark:bg-zinc-700 text-slate-600 dark:text-zinc-200 rounded-2xl hover:bg-rose-500 hover:text-white transition-all shadow-sm"
+                  className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-slate-100 text-slate-600 shadow-sm transition-all hover:bg-rose-500 hover:text-white dark:bg-zinc-700 dark:text-zinc-200"
                   title="Çıkış Yap"
+                  aria-label="Çıkış yap"
                 >
-                  <LogOut size={20} />
+                  <LogOut size={18} />
                 </button>
               </div>
             ) : (
@@ -964,6 +1323,8 @@ const OrderPage: React.FC = () => {
               settings={state.settings}
               onCountdownEnd={checkOrderingStatus}
               prefillOrder={prefillOrder}
+              coupons={rewardStatus?.coupons ?? []}
+              currentOrder={state.orders.find((order) => order.userId === user?.id) ?? null}
             />
             <Summary orders={state.orders} menu={state.menu} />
           </div>
@@ -1006,7 +1367,7 @@ const OrderPage: React.FC = () => {
 
                 <button
                   type="button"
-                  onClick={loadOrders}
+                  onClick={() => void loadOrders()}
                   disabled={state.loading}
                   aria-label="Sipariş listesini yenile"
                   title="Listeyi yenile"
@@ -1072,10 +1433,14 @@ const OrderPage: React.FC = () => {
               currentUser={user?.username}
               isAdmin={user?.role === "admin"}
               orderingAllowed={orderingAllowed}
+              onNotifyUser={
+                user?.role === "admin" ? setManualNotificationOrder : undefined
+              }
             />
           </div>
         </div>
 
+        <MealReviews refreshKey={historyRefreshKey} />
         <PersonalOrderHistory
           menu={state.menu}
           orderingAllowed={orderingAllowed}
@@ -1098,22 +1463,63 @@ const OrderPage: React.FC = () => {
             onClick={() => setShowLeaderboard(false)}
             className="absolute inset-0 h-full w-full cursor-default bg-slate-950/45 backdrop-blur-sm animate-backdrop-fade"
           />
-          <div className="leaderboard-drawer absolute inset-x-0 bottom-0 h-[92dvh] overflow-hidden rounded-t-[2rem] border border-white/10 bg-slate-50 shadow-2xl dark:bg-zinc-950 sm:left-auto sm:right-0 sm:top-0 sm:h-full sm:w-[540px] sm:max-w-[92vw] sm:rounded-none sm:rounded-l-[2rem]">
-            <Leaderboard onClose={() => setShowLeaderboard(false)} />
+          <div className="leaderboard-drawer absolute inset-x-0 bottom-0 h-[92dvh] overflow-hidden rounded-t-[2rem] border border-white/10 bg-slate-50 shadow-2xl dark:bg-zinc-950 sm:left-auto sm:right-0 sm:top-0 sm:h-full sm:w-[600 px] sm:max-w-[92vw] sm:rounded-none sm:rounded-l-[2rem]">
+            <Leaderboard
+              onClose={() => setShowLeaderboard(false)}
+              gameRefreshKey={gameLeaderboardRefreshKey}
+            />
           </div>
         </div>
       )}
 
+      {showBossBattle && (
+        <BossBattleModal
+          onDismiss={dismissBossBattle}
+          onStart={startBossBattleMission}
+        />
+      )}
+
+
+      {rewardWheelOpen && rewardStatus && (
+        <RewardWheelModal
+          status={rewardStatus}
+          gamesEnabled={Boolean(state.settings?.bossBattleEnabled)}
+          isAdmin={user?.role === "admin"}
+          onStatusChange={setRewardStatus}
+          onPlayGames={() => {
+            if (!state.settings?.bossBattleEnabled) return;
+            setRewardWheelOpen(false);
+            setBossBattleAutoHandled(true);
+            setBossBattleOpen(true);
+          }}
+          onClose={() => {
+            setRewardWheelOpen(false);
+            if (window.location.hash === "#reward-wheel") {
+              window.history.replaceState(null, "", window.location.pathname + window.location.search);
+            }
+          }}
+        />
+      )}
+
+      {user?.role === "admin" && token && manualNotificationOrder && (
+        <ManualNotificationModal
+          order={manualNotificationOrder}
+          token={token}
+          onClose={() => setManualNotificationOrder(null)}
+        />
+      )}
+
       {/* Float Payment Button */}
-      <FloatPayment
+      {/* <FloatPayment
         orders={state.orders}
         menu={state.menu}
         currentUser={user?.username}
         currentUserId={user?.id}
         onUpdatePayment={handleUpdatePayment}
-      />
+      /> */}
       {/* Live Chat */}
       <LiveChat sseMessages={chatMessages} />
+      <ChallengeCenter refreshKey={challengeRefreshKey} />
 
       <footer className="py-8 text-center text-slate-400 dark:text-slate-600 text-sm font-medium border-t border-slate-100 dark:border-slate-900 transition-colors duration-300">
         &copy; 2026 ETE Foody Office &bull; Ekip Yemek Siparişi

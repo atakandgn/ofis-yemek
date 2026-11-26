@@ -8,6 +8,11 @@ interface SseClient {
 }
 
 let clients: SseClient[] = [];
+let nextClientId = 1;
+
+export function createClientId(): number {
+  return nextClientId++;
+}
 
 export function addClient(client: SseClient): void {
   clients.push(client);
@@ -33,6 +38,23 @@ export function publish(type: string, data: Record<string, unknown>): void {
   if (clients.length > 0) {
     console.log(
       `📢 \x1b[36m${clients.length}\x1b[0m istemciye '\x1b[33m${type}\x1b[0m' bildirimi gönderildi`,
+    );
+  }
+}
+
+export function publishToUser(
+  userId: number,
+  type: string,
+  data: Record<string, unknown>,
+): void {
+  const message = JSON.stringify({ type, ...data });
+  const targetClients = clients.filter((client) => client.userId === userId);
+  targetClients.forEach((client) => {
+    client.res.write(`data: ${message}\n\n`);
+  });
+  if (targetClients.length > 0) {
+    console.log(
+      `🔔 ${targetClients.length} istemciye kullanıcı bildirimi gönderildi`,
     );
   }
 }

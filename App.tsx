@@ -1,4 +1,4 @@
-import React from 'react';
+import React, { lazy, Suspense } from 'react';
 import { BrowserRouter, Routes, Route, Navigate } from 'react-router-dom';
 import { ToastContainer } from 'react-toastify'
 //@ts-ignore;
@@ -7,13 +7,15 @@ import { AuthProvider, useAuth } from './context/AuthContext';
 import { ThemeColorProvider, useThemeColor } from './context/ThemeColorContext';
 import LoginPage from './pages/LoginPage';
 import RegisterPage from './pages/RegisterPage';
-import OrderPage from './pages/OrderPage';
-import AdminPage from './pages/AdminPage';
-import UserSettingsPage from './pages/UserSettingsPage';
+const OrderPage = lazy(() => import('./pages/OrderPage'));
+const AdminPage = lazy(() => import('./pages/AdminPage'));
+const UserSettingsPage = lazy(() => import('./pages/UserSettingsPage'));
 //@ts-ignore
 import './index.css';
-import SplashCursor from './components/backgrounds/SplashCursor';
+const SplashCursor = lazy(() => import('./components/backgrounds/SplashCursor'));
 import { CursorAnimationProvider, useCursorAnimation } from './context/CursorAnimationContext';
+import ProfileCompletionModal from './components/ProfileCompletionModal';
+import PageLoader from './components/ui/PageLoader';
 
 export const hslToHex = (h: number, s: number, l: number) => {
   s /= 100;
@@ -63,18 +65,15 @@ const ProtectedRoute: React.FC<{ children: React.ReactNode; adminOnly?: boolean 
   const { user, loading } = useAuth();
 
   if (loading) {
-    return (
-      <div className="min-h-screen bg-slate-50 dark:bg-zinc-900 flex items-center justify-center">
-        <div className="text-center">
-          <div className="w-12 h-12 border-4 border-indigo-600 border-t-transparent rounded-full animate-spin mx-auto mb-4"></div>
-          <p className="text-slate-500 dark:text-zinc-400 font-medium">Yükleniyor...</p>
-        </div>
-      </div>
-    );
+    return <PageLoader label="Oturum kontrol ediliyor" />;
   }
 
   if (!user) {
     return <Navigate to="/login" replace />;
+  }
+
+  if (!user.profileComplete) {
+    return <ProfileCompletionModal />;
   }
 
   if (adminOnly && user.role !== 'admin') {
@@ -89,14 +88,7 @@ const PublicRoute: React.FC<{ children: React.ReactNode }> = ({ children }) => {
   const { user, loading } = useAuth();
 
   if (loading) {
-    return (
-      <div className="min-h-screen bg-slate-50 dark:bg-zinc-900 flex items-center justify-center">
-        <div className="text-center">
-          <div className="w-12 h-12 border-4 border-indigo-600 border-t-transparent rounded-full animate-spin mx-auto mb-4"></div>
-          <p className="text-slate-500 dark:text-zinc-400 font-medium">Yükleniyor...</p>
-        </div>
-      </div>
-    );
+    return <PageLoader label="Oturum kontrol ediliyor" />;
   }
 
   // Login/Register sayfalarına giriş yapmış kullanıcıları ana sayfaya yönlendir
@@ -136,7 +128,7 @@ const AppRoutes: React.FC = () => {
 
       {/* Animated Cursor */}
       {cursorAnimationEnabled && (
-        <SplashCursor
+        <Suspense fallback={null}><SplashCursor
 
           /*
            * Hue veya Rainbow Mode değişirse
@@ -172,10 +164,10 @@ const AppRoutes: React.FC = () => {
            * tema rengini kullan.
            */
           COLOR={themeColor}
-        />
+        /></Suspense>
       )}
 
-      <Routes>
+      <Suspense fallback={<PageLoader />}><Routes>
         {/* Public Routes */}
         <Route
           path="/login"
@@ -226,7 +218,7 @@ const AppRoutes: React.FC = () => {
 
         {/* Catch all - redirect to home */}
         <Route path="*" element={<Navigate to="/" replace />} />
-      </Routes>
+      </Routes></Suspense>
     </>
   );
 };

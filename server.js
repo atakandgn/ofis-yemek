@@ -127,6 +127,22 @@ function initializeDatabase() {
       total_items INTEGER DEFAULT 0
     );
 
+    CREATE TABLE IF NOT EXISTS game_scores (
+      user_id INTEGER NOT NULL,
+      game_id TEXT NOT NULL CHECK (game_id IN ('hunger', 'memory', 'tower')),
+      best_raw_score INTEGER NOT NULL DEFAULT 0,
+      best_league_score INTEGER NOT NULL DEFAULT 0,
+      boost_id TEXT NOT NULL CHECK (boost_id IN ('focus', 'doner', 'ayran')),
+      attempts INTEGER NOT NULL DEFAULT 1,
+      achieved_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,
+      last_played_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,
+      PRIMARY KEY (user_id, game_id),
+      FOREIGN KEY (user_id) REFERENCES users(id) ON DELETE CASCADE
+    );
+
+    CREATE INDEX IF NOT EXISTS idx_game_scores_game_league
+      ON game_scores (game_id, best_league_score DESC);
+
     CREATE TABLE IF NOT EXISTS settings (
       id INTEGER PRIMARY KEY CHECK (id = 1),
       order_start_time TEXT DEFAULT '09:00',
@@ -320,6 +336,93 @@ function notifyClients(type, data) {
   if (clients.length > 0) {
     console.log(`📢 \x1b[36m${clients.length}\x1b[0m istemciye '\x1b[33m${type}\x1b[0m' bildirimi gönderildi`);
   }
+}
+
+const GAME_IDS = ['hunger', 'memory', 'tower'];
+const BOOST_IDS = ['focus', 'doner', 'ayran'];
+const GAME_BASE_MAX = { hunger: 100, memory: 100, tower: 180 };
+const GAME_RAW_MAX = {
+  hunger: { focus: 120, doner: 100, ayran: 100 },
+  memory: { focus: 120, doner: 100, ayran: 100 },
+  tower: { focus: 216, doner: 180, ayran: 180 }
+};
+
+function buildGameLeaderboard(userId) {
+  const rows = db.prepare(`
+    SELECT gs.*, u.username
+    FROM game_scores gs
+    JOIN users u ON u.id = gs.user_id
+    WHERE u.approved = 1
+  `).all();
+  const users = new Map();
+  for (const row of rows) {
+    const current = users.get(row.user_id) || {
+      username: row.username,
+      bestScores: { hunger: 0, memory: 0, tower: 0 },
+      gamesCompleted: 0
+    };
+    current.bestScores[row.game_id] = row.best_league_score;
+    current.gamesCompleted += 1;
+    users.set(row.user_id, current);
+  }
+
+  const sortedOverall = [...users.entries()].map(([id, user]) => ({
+    id,
+    ...user,
+    totalScore: GAME_IDS.reduce((sum, gameId) => sum + user.bestScores[gameId], 0)
+  })).sort((a, b) =>
+    b.totalScore - a.totalScore ||
+    b.gamesCompleted - a.gamesCompleted ||
+    a.username.localeCompare(b.username, 'tr')
+  );
+  let rank = 0;
+  let previousKey = '';
+  const overall = sortedOverall.map((entry, index) => {
+    const key = `${entry.totalScore}:${entry.gamesCompleted}`;
+    if (key !== previousKey) rank = index + 1;
+    previousKey = key;
+    return {
+      rank,
+      username: entry.username,
+      totalScore: entry.totalScore,
+      gamesCompleted: entry.gamesCompleted,
+      bestScores: entry.bestScores
+    };
+  });
+
+  const games = {};
+  for (const gameId of GAME_IDS) {
+    let gameRank = 0;
+    let previousScore = null;
+    games[gameId] = rows.filter(row => row.game_id === gameId)
+      .sort((a, b) => b.best_league_score - a.best_league_score || a.username.localeCompare(b.username, 'tr'))
+      .map((row, index) => {
+        if (row.best_league_score !== previousScore) gameRank = index + 1;
+        previousScore = row.best_league_score;
+        return {
+          rank: gameRank,
+          username: row.username,
+          score: row.best_league_score,
+          rawScore: row.best_raw_score,
+          boostId: row.boost_id,
+          attempts: row.attempts
+        };
+      });
+  }
+
+  const currentUsername = db.prepare('SELECT username FROM users WHERE id = ?').get(userId)?.username;
+  return {
+    overall,
+    games,
+    currentUser: {
+      overallRank: overall.find(entry => entry.username === currentUsername)?.rank ?? null,
+      gameRanks: {
+        hunger: games.hunger.find(entry => entry.username === currentUsername)?.rank ?? null,
+        memory: games.memory.find(entry => entry.username === currentUsername)?.rank ?? null,
+        tower: games.tower.find(entry => entry.username === currentUsername)?.rank ?? null
+      }
+    }
+  };
 }
 
 function getOrdersFormatted() {
@@ -530,6 +633,7 @@ app.delete('/api/admin/user/:id', authMiddleware, adminMiddleware, (req, res) =>
     return res.status(400).json({ error: 'Admin kullanıcı silinemez' });
   }
 
+  db.prepare('DELETE FROM game_scores WHERE user_id = ?').run(userId);
   db.prepare('DELETE FROM users WHERE id = ?').run(userId);
   db.prepare('DELETE FROM orders WHERE user_id = ?').run(userId);
 
@@ -813,6 +917,56 @@ app.get('/api/leaderboard', authMiddleware, (req, res) => {
 
   // console.log('🏆 Leaderboard sonucu:', leaderboard);
   res.json(leaderboard);
+});
+
+app.get('/api/games/leaderboard', authMiddleware, (req, res) => {
+  res.json(buildGameLeaderboard(req.user.id));
+});
+
+app.post('/api/games/scores', authMiddleware, (req, res) => {
+  const { gameId, boostId, rawScore } = req.body || {};
+  if (!GAME_IDS.includes(gameId)) return res.status(400).json({ error: 'Geçersiz oyun' });
+  if (!BOOST_IDS.includes(boostId)) return res.status(400).json({ error: 'Geçersiz güçlendirme' });
+  if (!Number.isInteger(rawScore) || rawScore < 0) {
+    return res.status(400).json({ error: 'Skor negatif olmayan tam sayı olmalı' });
+  }
+  if (rawScore > GAME_RAW_MAX[gameId][boostId]) {
+    return res.status(400).json({ error: 'Skor oyun sınırını aşıyor' });
+  }
+
+  const leagueScore = Math.min(100, Math.round((rawScore / GAME_BASE_MAX[gameId]) * 100));
+  const existing = db.prepare('SELECT * FROM game_scores WHERE user_id = ? AND game_id = ?').get(req.user.id, gameId);
+  const isPersonalBest = !existing || leagueScore > existing.best_league_score;
+  if (!existing) {
+    db.prepare(`
+      INSERT INTO game_scores
+        (user_id, game_id, best_raw_score, best_league_score, boost_id, attempts)
+      VALUES (?, ?, ?, ?, ?, 1)
+    `).run(req.user.id, gameId, rawScore, leagueScore, boostId);
+  } else if (isPersonalBest) {
+    db.prepare(`
+      UPDATE game_scores
+      SET best_raw_score = ?, best_league_score = ?, boost_id = ?, attempts = attempts + 1,
+          achieved_at = CURRENT_TIMESTAMP, last_played_at = CURRENT_TIMESTAMP
+      WHERE user_id = ? AND game_id = ?
+    `).run(rawScore, leagueScore, boostId, req.user.id, gameId);
+  } else {
+    db.prepare(`UPDATE game_scores SET attempts = attempts + 1, last_played_at = CURRENT_TIMESTAMP WHERE user_id = ? AND game_id = ?`)
+      .run(req.user.id, gameId);
+  }
+
+  const saved = db.prepare('SELECT * FROM game_scores WHERE user_id = ? AND game_id = ?').get(req.user.id, gameId);
+  const leaderboard = buildGameLeaderboard(req.user.id);
+  if (isPersonalBest) notifyClients('gameScoreUpdated', { gameId });
+  res.status(201).json({
+    rawScore,
+    leagueScore,
+    isPersonalBest,
+    personalBest: saved.best_league_score,
+    overallRank: leaderboard.currentUser.overallRank,
+    gameRank: leaderboard.currentUser.gameRanks[gameId],
+    topFive: leaderboard.games[gameId].slice(0, 5)
+  });
 });
 
 app.post('/api/admin/archive-orders', authMiddleware, adminMiddleware, (req, res) => {

@@ -3,6 +3,8 @@ import { db } from "../db/index.js";
 export interface UserRow {
   id: number;
   username: string;
+  name: string;
+  surname: string;
   password: string;
   role: string;
   approved: number;
@@ -66,13 +68,39 @@ export const userRepo = {
   },
 
   delete(id: number): void {
-    db.prepare("DELETE FROM favorite_orders WHERE user_id = ?").run(id);
-    db.prepare("DELETE FROM users WHERE id = ?").run(id);
+    db.transaction(() => {
+      // These older tables were created without ON DELETE CASCADE. They must be
+      // cleared before the user row or SQLite rejects the deletion.
+      db.prepare("DELETE FROM orders WHERE user_id = ?").run(id);
+      db.prepare("DELETE FROM chat_messages WHERE user_id = ?").run(id);
+      db.prepare("DELETE FROM restaurant_votes WHERE user_id = ?").run(id);
+      db.prepare("DELETE FROM user_engagement_stats WHERE user_id = ?").run(id);
+
+      db.prepare("DELETE FROM user_badge_equipment WHERE user_id = ?").run(id);
+      db.prepare("DELETE FROM game_badges WHERE user_id = ?").run(id);
+      db.prepare("DELETE FROM game_daily_scores WHERE user_id = ?").run(id);
+      db.prepare("DELETE FROM notification_reads WHERE user_id = ?").run(id);
+      db.prepare("DELETE FROM notifications WHERE target_user_id = ?").run(id);
+      db.prepare(
+        "UPDATE notifications SET created_by_user_id = NULL WHERE created_by_user_id = ?",
+      ).run(id);
+      db.prepare("DELETE FROM favorite_orders WHERE user_id = ?").run(id);
+      db.prepare("DELETE FROM game_scores WHERE user_id = ?").run(id);
+      db.prepare("DELETE FROM users WHERE id = ?").run(id);
+    })();
   },
 
   updateUsername(id: number, newUsername: string): void {
     db.prepare("UPDATE users SET username = ? WHERE id = ?").run(
       newUsername,
+      id,
+    );
+  },
+
+  updateIdentity(id: number, name: string, surname: string): void {
+    db.prepare("UPDATE users SET name = ?, surname = ? WHERE id = ?").run(
+      name,
+      surname,
       id,
     );
   },
@@ -119,6 +147,7 @@ export const userRepo = {
   },
 
   getLeaderboard(): Array<{
+    id: number;
     username: string;
     total_orders: number;
     total_spent: number;
@@ -127,13 +156,14 @@ export const userRepo = {
     return db
       .prepare(
         `
-        SELECT username, total_orders, total_spent, score
+        SELECT id, username, total_orders, total_spent, score
         FROM users
         WHERE approved = 1 AND total_orders > 0
         ORDER BY score DESC, total_orders DESC
       `,
       )
       .all() as Array<{
+      id: number;
       username: string;
       total_orders: number;
       total_spent: number;
@@ -159,5 +189,49 @@ export const userRepo = {
 
   getAllUsers(): UserRow[] {
     return db.prepare("SELECT * FROM users").all() as UserRow[];
+  },
+
+  getApprovedWithoutOrder(): Array<{ id: number; username: string }> {
+    return db
+      .prepare(
+        `SELECT u.id, u.username
+         FROM users u
+         LEFT JOIN orders o ON o.user_id = u.id
+         WHERE u.approved = 1 AND o.user_id IS NULL`,
+      )
+      .all() as Array<{ id: number; username: string }>;
+  },
+
+  getApprovedWithoutVote(): Array<{ id: number; username: string }> {
+    return db
+      .prepare(
+        `SELECT u.id, u.username
+         FROM users u
+         LEFT JOIN restaurant_votes rv ON rv.user_id = u.id
+         WHERE u.approved = 1 AND rv.user_id IS NULL`,
+      )
+      .all() as Array<{ id: number; username: string }>;
+  },
+
+  getApprovedUsersWithLastPlay(): Array<{
+    id: number;
+    username: string;
+    lastPlayedAt: string | null;
+  }> {
+    return db
+      .prepare(
+        `SELECT u.id,
+                u.username,
+                MAX(gs.last_played_at) AS lastPlayedAt
+         FROM users u
+         LEFT JOIN game_scores gs ON gs.user_id = u.id
+         WHERE u.approved = 1
+         GROUP BY u.id, u.username`,
+      )
+      .all() as Array<{
+      id: number;
+      username: string;
+      lastPlayedAt: string | null;
+    }>;
   },
 };

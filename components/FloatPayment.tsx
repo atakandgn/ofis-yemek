@@ -62,6 +62,7 @@ const FloatPayment: React.FC<FloatPaymentProps> = ({
   // Kullanıcının sipariş toplamını hesapla
   const userTotal = useMemo(() => {
     if (!userOrder) return 0;
+    if ((userOrder.discountPercent ?? 0) > 0) return userOrder.totalPrice;
     let total = 0;
     userOrder.choices.forEach((choice) => {
       const menuItem = menuItems.find((m) => m.name === choice.item);
