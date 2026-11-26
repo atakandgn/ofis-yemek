@@ -232,22 +232,19 @@ const ChallengeCenter: React.FC<ChallengeCenterProps> = ({ refreshKey }) => {
   // (süreyle ya da klavyeyle kendiliğinden kapanmaz).
   const [headballOutroId, setHeadballOutroId] = useState<number | null>(null);
   const [headballOutroDoneId, setHeadballOutroDoneId] = useState<number | null>(null);
-  const previousStatusRef = useRef<{ id: number; status: string } | null>(null);
-  useEffect(() => {
-    if (!currentChallenge) return;
-    const previous = previousStatusRef.current;
-    previousStatusRef.current = { id: currentChallenge.id, status: currentChallenge.status };
-    if (
-      currentChallenge.gameId === "headball" &&
-      currentChallenge.status === "completed" &&
-      previous?.id === currentChallenge.id &&
-      previous.status === "playing"
-    ) {
-      setHeadballOutroId(currentChallenge.id);
-    }
-  }, [currentChallenge?.id, currentChallenge?.status, currentChallenge?.gameId]);
+  // Maç OYNANIRKEN işaretlenir ve bu, efekt değil render sırasında yapılır. Böylece durum "completed"a
+  // döndüğü ilk render'da da oyun ekranda kalır. (Efektle yapıldığında oyun o render'da bir anlığına
+  // kaldırılıp sıfırdan yükleniyor, biten maça bağlanamayınca maç sonu ekranı hiç çıkmıyordu.)
+  if (
+    currentChallenge?.gameId === "headball" &&
+    currentChallenge.status === "playing" &&
+    headballOutroId !== currentChallenge.id
+  ) {
+    setHeadballOutroId(currentChallenge.id);
+  }
   const showingHeadballOutro = Boolean(
     currentChallenge &&
+      currentChallenge.status === "completed" &&
       headballOutroId === currentChallenge.id &&
       headballOutroDoneId !== currentChallenge.id,
   );
@@ -366,7 +363,7 @@ const ChallengeCenter: React.FC<ChallengeCenterProps> = ({ refreshKey }) => {
                     </div>
                   </div>
                   <span className="rounded-full bg-rose-100 px-3 py-1.5 text-[10px] font-black uppercase text-rose-700 dark:bg-rose-950/60 dark:text-rose-200">
-                    {currentChallenge.status === "pending" ? "Davet bekliyor" : currentChallenge.status === "ready" ? "Oda hazır" : "Oyun başladı"}
+                    {currentChallenge.status === "pending" ? "Davet bekliyor" : currentChallenge.status === "ready" ? "Oda hazır" : currentChallenge.status === "playing" ? "Oyun başladı" : currentChallenge.status === "completed" ? "Maç bitti" : "Kapandı"}
                   </span>
                 </div>
 

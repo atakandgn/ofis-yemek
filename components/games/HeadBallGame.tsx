@@ -107,6 +107,9 @@ const HeadBallGame: React.FC<MiniGameProps> = ({ challenge }) => {
   const endedRef = useRef(false);
   const challengeId = challenge?.challengeId;
   const audio = useHeadBallAudio();
+  const onExitRef = useRef(challenge?.onExit);
+  onExitRef.current = challenge?.onExit;
+  const snapshotSeenRef = useRef(false);
   const audioRef = useRef(audio);
   audioRef.current = audio;
 
@@ -221,6 +224,7 @@ const HeadBallGame: React.FC<MiniGameProps> = ({ challenge }) => {
     endedRef.current = false;
     bufferRef.current = [];
     lastEventSeqRef.current = null;
+    snapshotSeenRef.current = false;
     const socket = io(new URL(API_BASE_URL).origin, {
       auth: { token },
       transports: ["websocket"],
@@ -231,12 +235,17 @@ const HeadBallGame: React.FC<MiniGameProps> = ({ challenge }) => {
     socket.on("connect", () => {
       setConnection("Odaya katılıyor");
       socket.emit("headball:join", { challengeId }, (result: { ok: boolean; error?: string }) => {
-        if (!result.ok) setConnection(result.error ?? "Odaya katılınamadı");
-        else sendInput(); // yeniden bağlanınca basılı tuşları sunucuyla eşitle
+        if (!result.ok) {
+          setConnection(result.error ?? "Odaya katılınamadı");
+          // Maç artık aktif değil (bitti/iptal) ve elimizde maçtan hiç görüntü yok: boş sahada
+          // bekletmek yerine sonuç ekranına geç.
+          if (!snapshotSeenRef.current) onExitRef.current?.();
+        } else sendInput(); // yeniden bağlanınca basılı tuşları sunucuyla eşitle
       });
     });
     socket.on("headball:state", (next: Omit<HeadballSnapshot, "receivedAt">) => {
       if (next.challengeId !== challengeId) return;
+      snapshotSeenRef.current = true;
       const buffer = bufferRef.current;
       buffer.push({ at: performance.now(), state: next.state });
       if (buffer.length > MAX_BUFFERED_SNAPSHOTS) buffer.splice(0, buffer.length - MAX_BUFFERED_SNAPSHOTS);
