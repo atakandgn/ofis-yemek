@@ -6,7 +6,7 @@
 
 /* ---- Işık dizisi: ampuller yumuşakça yanıp söner ---- */
 :root[data-theme="christmas"] .xmas-bulb {
-  filter: drop-shadow(0 0 4px var(--bulb));
+  filter: drop-shadow(0 0 5px var(--bulb));
   animation: xmas-twinkle 2.4s ease-in-out infinite;
 }
 

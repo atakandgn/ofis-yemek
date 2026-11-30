@@ -39,15 +39,15 @@ const LightString: React.FC = () => {
       viewBox={`0 0 ${width} ${height}`}
       className="pointer-events-none fixed left-0 top-0 z-[60]"
     >
-      <path d={path} fill="none" stroke="rgba(100,130,115,0.75)" strokeWidth="1.2" strokeLinecap="round" />
+      <path d={path} fill="none" stroke="rgba(100,130,115,0.85)" strokeWidth="1.4" strokeLinecap="round" />
       {bulbs.map((bulb, index) => (
         <g
           key={index}
           className="xmas-bulb"
           style={{ "--bulb": bulb.color, animationDelay: `${bulb.delay}s` } as React.CSSProperties}
         >
-          <rect x={bulb.x - 2} y={bulb.y - 1} width={4} height={3} rx={1} fill="#2b3a33" />
-          <ellipse cx={bulb.x} cy={bulb.y + BULB_HEIGHT - 3.5} rx={3} ry={3.5} fill={bulb.color} />
+          <rect x={bulb.x - 2.5} y={bulb.y - 1} width={5} height={3} rx={1} fill="#2b3a33" />
+          <ellipse cx={bulb.x} cy={bulb.y + BULB_HEIGHT - 4.2} rx={3.8} ry={4.2} fill={bulb.color} />
         </g>
       ))}
     </svg>

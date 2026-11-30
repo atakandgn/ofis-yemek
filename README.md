@@ -214,6 +214,10 @@ Backend, kök dizindeki `tsconfig.server.json` ile ayrı bir TypeScript konfigü
 - Ana DB: `data/database.db`
 - Backup dizini: `data/backup/` — en son 3 backup tutulur
 
+### Noel Teması
+
+`constants.ts` içindeki `CHRISTMAS_THEME_ENABLED` değeri Noel temasını açar/kapatır. `false` yapıldığında Noel seçeneği renk seçicide görünmez ve uygulama eski haliyle açılır. Kullanıcının seçimi tarayıcıda `themePreset` anahtarında saklanır; kayıt yoksa Noel seçili gelir, kullanıcı başka bir renk seçince bu seçim korunur.
+
 ---
 
 ## 7. Varsayılan Admin Bilgisi
