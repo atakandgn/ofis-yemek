@@ -38,7 +38,10 @@ import {
   UsersRound,
 } from "lucide-react";
 import { useCursorAnimation } from "@/context/CursorAnimationContext";
+import { useThemeColor } from "@/context/ThemeColorContext";
+import SantaHat from "../components/christmas/SantaHat";
 import { normalizeOrdersSnapshot } from "../utils/orderSync";
+import { themedConfettiColors } from "../utils/themedConfetti";
 
 const API_URL = API_BASE_URL;
 
@@ -46,11 +49,16 @@ const OrderPage: React.FC = () => {
   const navigate = useNavigate();
 
   const {
-    cursorAnimationEnabled,
-    rainbowMode,
+    cursorAnimationEnabled: cursorAnimationSaved,
+    rainbowMode: rainbowModeSaved,
     toggleCursorAnimation,
     toggleRainbowMode,
   } = useCursorAnimation();
+  const { isChristmas } = useThemeColor();
+  // Noel temasında imleç efekti ve gökkuşağı modu kapalıdır. Kayıtlı tercih değişmez, başka renk
+  // seçilince geri gelir; aşağıdaki düğmeler bu "etkin" değerleri gösterir.
+  const cursorAnimationEnabled = cursorAnimationSaved && !isChristmas;
+  const rainbowMode = rainbowModeSaved && !isChristmas;
 
   const { user, token, logout } = useAuth();
   const [chatMessages, setChatMessages] = useState<any[]>([]);
@@ -475,7 +483,7 @@ const OrderPage: React.FC = () => {
       // Trigger confetti
       const duration = 3000;
       const animationEnd = Date.now() + duration;
-      const defaults = { startVelocity: 30, spread: 360, ticks: 60, zIndex: 0 };
+      const defaults = { startVelocity: 30, spread: 360, ticks: 60, zIndex: 0, colors: themedConfettiColors() };
 
       const randomInRange = (min: number, max: number) =>
         Math.random() * (max - min) + min;
@@ -659,23 +667,37 @@ const OrderPage: React.FC = () => {
     state.settings?.bossBattleEnabled,
   );
 
+  const logoImage = (
+    <img
+      src={
+        !isDark
+          ? "/ico-removebg-preview-new.png"
+          : "/bg-remove-removebg-preview.png"
+      }
+      alt="Logo"
+      className="rounded-md object-contain h-20 w-28"
+    />
+  );
+
   return (
     <div className="min-h-screen transition-colors duration-300 bg-slate-50 dark:bg-zinc-900 relative overflow-hidden">
 
-      {/* DotGrid Background */}
-      <div className="absolute inset-0 z-0 pointer-events-none opacity-40">
-        <DotGrid
-          dotSize={2}
-          gap={20}
-          baseColor={isDark ? "#525263" : "#aab7c7"}
-          activeColor={isDark ? "#6f7cee" : "#5052d3"}
-          proximity={120}
-          shockRadius={250}
-          shockStrength={5}
-          resistance={750}
-          returnDuration={1.5}
-        />
-      </div>
+      {/* DotGrid Background (Noel temasında kapalı) */}
+      {!isChristmas && (
+        <div className="absolute inset-0 z-0 pointer-events-none opacity-40">
+          <DotGrid
+            dotSize={2}
+            gap={20}
+            baseColor={isDark ? "#525263" : "#aab7c7"}
+            activeColor={isDark ? "#6f7cee" : "#5052d3"}
+            proximity={120}
+            shockRadius={250}
+            shockStrength={5}
+            resistance={750}
+            returnDuration={1.5}
+          />
+        </div>
+      )}
 
       {/* Header */}
       <header
@@ -700,15 +722,14 @@ const OrderPage: React.FC = () => {
         <div className="max-w-7xl mx-auto flex items-center justify-between">
           <div className="flex flex-col md:flex-row md:items-center gap-2">
             <div className="flex items-end justify-end gap-2">
-              <img
-                src={
-                  !isDark
-                    ? "/ico-removebg-preview-new.png"
-                    : "/bg-remove-removebg-preview.png"
-                }
-                alt="Logo"
-                className="rounded-md object-contain h-20 w-28"
-              />
+              {isChristmas ? (
+                <div className="relative">
+                  {logoImage}
+                  <SantaHat className="pointer-events-none absolute -left-1 -top-3 h-9 w-9 -rotate-12" />
+                </div>
+              ) : (
+                logoImage
+              )}
               <div className="flex flex-col">
                 <h1 className="text-xl font-extrabold text-slate-900 dark:text-white tracking-tight leading-none">
                   <span className="text-indigo-600">Foody </span>Office
@@ -1011,10 +1032,13 @@ const OrderPage: React.FC = () => {
               <button
                 type="button"
                 onClick={toggleCursorAnimation}
+                disabled={isChristmas}
                 title={
-                  cursorAnimationEnabled
-                    ? "Animasyonlu İmleç Aktif"
-                    : "Animasyonsuz İmleç Aktif"
+                  isChristmas
+                    ? "Noel temasında imleç efekti kapalı"
+                    : cursorAnimationEnabled
+                      ? "Animasyonlu İmleç Aktif"
+                      : "Animasyonsuz İmleç Aktif"
                 }
                 className="
       flex items-center
@@ -1029,6 +1053,10 @@ const OrderPage: React.FC = () => {
       dark:hover:bg-zinc-600
 
       transition-all
+
+      disabled:opacity-40
+      disabled:cursor-not-allowed
+      disabled:hover:bg-transparent
     "
               >
                 {/* Cursor Icon */}
@@ -1119,11 +1147,13 @@ const OrderPage: React.FC = () => {
                 onClick={toggleRainbowMode}
                 disabled={!cursorAnimationEnabled}
                 title={
-                  !cursorAnimationEnabled
-                    ? "Rainbow için animasyonlu imleci açın"
-                    : rainbowMode
-                      ? "Rainbow Mode Aktif"
-                      : "Rainbow Mode Kapalı"
+                  isChristmas
+                    ? "Noel temasında gökkuşağı modu kapalı"
+                    : !cursorAnimationEnabled
+                      ? "Rainbow için animasyonlu imleci açın"
+                      : rainbowMode
+                        ? "Rainbow Mode Aktif"
+                        : "Rainbow Mode Kapalı"
                 }
                 className="
       flex items-center
