@@ -717,7 +717,7 @@ const OrderPage: React.FC = () => {
 
         dark:border-indigo-500/[0.08]
         dark:bg-zinc-900/70
-        dark:shadow-[0_8px_40px_rgba(79,70,229,0.04)]"
+        dark:shadow-[0_8px_40px_rgb(var(--c-indigo-600)/0.04)]"
       >
         <div className="max-w-7xl mx-auto flex items-center justify-between">
           <div className="flex flex-col md:flex-row md:items-center gap-2">
@@ -820,7 +820,7 @@ const OrderPage: React.FC = () => {
                   className={`relative flex h-11 w-11 items-center justify-center rounded-2xl border text-xl shadow-lg transition hover:-translate-y-1 hover:scale-105 focus:outline-none focus:ring-4 active:scale-95 ${rewardStatus.state === "ready"
                       ? "animate-pulse border-amber-100/70 bg-gradient-to-br from-amber-300 via-orange-400 to-fuchsia-500 shadow-orange-500/40 focus:ring-amber-300 motion-reduce:animate-none"
                       : rewardStatus.state === "spun"
-                        ? "border-cyan-200/50 bg-gradient-to-br from-cyan-500 to-indigo-600 shadow-cyan-500/25 focus:ring-cyan-300"
+                        ? "border-cyan-200/50 bg-gradient-to-br from-cyan-500 to-indigo-600 xmas:from-emerald-500 xmas:to-teal-700 shadow-cyan-500/25 focus:ring-cyan-300"
                         : "border-violet-200/40 bg-gradient-to-br from-violet-600 to-indigo-700 shadow-violet-500/25 focus:ring-violet-300"
                     }`}
                   title={
@@ -1271,8 +1271,8 @@ const OrderPage: React.FC = () => {
                   </button>
 
                   <div className="pointer-events-none absolute right-0 top-full z-[1200] w-64 origin-top-right translate-y-1 scale-95 pt-2 opacity-0 blur-[2px] transition duration-200 ease-out group-hover:translate-y-0 group-hover:scale-100 group-hover:opacity-100 group-hover:blur-0 group-focus-within:translate-y-0 group-focus-within:scale-100 group-focus-within:opacity-100 group-focus-within:blur-0">
-                    <div className="absolute right-3 top-0 h-3 w-3 -translate-y-0.5 rotate-45 border-l border-t border-slate-200 bg-white dark:border-zinc-700 dark:bg-[#151722]" />
-                    <div className="relative overflow-hidden rounded-2xl border border-slate-200/90 bg-white/95 p-4 text-left shadow-2xl shadow-slate-900/20 backdrop-blur-xl dark:border-zinc-700/90 dark:bg-[#151722]/95 dark:shadow-black/60">
+                    <div className="absolute right-3 top-0 h-3 w-3 -translate-y-0.5 rotate-45 border-l border-t border-slate-200 bg-white dark:border-zinc-700 dark:bg-[#151722] dark:xmas:bg-[#0d1a15]" />
+                    <div className="relative overflow-hidden rounded-2xl border border-slate-200/90 bg-white/95 p-4 text-left shadow-2xl shadow-slate-900/20 backdrop-blur-xl dark:border-zinc-700/90 dark:bg-[#151722]/95 dark:xmas:bg-[#0d1a15]/95 dark:shadow-black/60">
                       <div className="pointer-events-none absolute inset-x-0 top-0 h-px bg-gradient-to-r from-transparent via-indigo-400/60 to-transparent dark:via-violet-400/50" />
                       <div className="pointer-events-none absolute -right-8 -top-8 h-24 w-24 rounded-full bg-indigo-400/15 blur-2xl dark:bg-violet-500/20" />
                       <div className="pointer-events-none absolute -bottom-10 -left-8 h-20 w-20 rounded-full bg-cyan-400/10 blur-2xl dark:bg-indigo-500/10" />

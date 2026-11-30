@@ -404,7 +404,7 @@ const HungerBossGame: React.FC<MiniGameProps> = ({
               : ""
           }`}
         >
-          <div className="pointer-events-none absolute inset-0 opacity-40 [background-image:radial-gradient(circle_at_center,_#818cf8_1px,_transparent_1px)] [background-size:22px_22px] dark:opacity-20" />
+          <div className="pointer-events-none absolute inset-0 opacity-40 [background-image:radial-gradient(circle_at_center,_rgb(var(--c-indigo-400))_1px,_transparent_1px)] [background-size:22px_22px] dark:opacity-20" />
           <p className="sr-only" aria-live="assertive">
             {target
               ? target.type === "food"
