@@ -1,0 +1,81 @@
+/*
+ * Noel teması: yalnızca <html data-theme="christmas"> iken geçerli kurallar.
+ * Renkler Tailwind paletindeki değişkenlerden gelir (theme/palette.js). Burada yalnızca palet sınıflarıyla
+ * ulaşılamayan yerler ayarlanır: ışık dizisi, toast, kaydırma çubuğu ve CSS animasyonları.
+ */
+
+/* ---- Işık dizisi: ampuller yumuşakça yanıp söner ---- */
+:root[data-theme="christmas"] .xmas-bulb {
+  filter: drop-shadow(0 0 4px var(--bulb));
+  animation: xmas-twinkle 2.4s ease-in-out infinite;
+}
+
+@keyframes xmas-twinkle {
+  0%, 100% { opacity: 0.55; }
+  50% { opacity: 1; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  :root[data-theme="christmas"] .xmas-bulb {
+    animation: none;
+    opacity: 1;
+  }
+}
+
+/* ---- Bildirimler (react-toastify) ---- */
+:root[data-theme="christmas"] {
+  --toastify-color-light: rgb(var(--c-slate-50));
+  --toastify-color-dark: rgb(var(--c-zinc-800));
+  --toastify-text-color-light: rgb(var(--c-slate-700));
+  --toastify-color-success: rgb(var(--c-emerald-600));
+  --toastify-color-error: rgb(var(--c-rose-600));
+  --toastify-color-info: rgb(var(--c-sky-600));
+  --toastify-color-warning: rgb(var(--c-amber-500));
+  --toastify-color-progress-light: linear-gradient(
+    to right,
+    rgb(var(--c-indigo-600)),
+    rgb(var(--c-amber-400)),
+    rgb(var(--c-emerald-600))
+  );
+  --toastify-color-progress-dark: linear-gradient(
+    to right,
+    rgb(var(--c-indigo-400)),
+    rgb(var(--c-amber-300)),
+    rgb(var(--c-emerald-400))
+  );
+}
+
+/* ---- Kaydırma çubuğu: yeşilimsi gri, üzerine gelince altın ---- */
+:root[data-theme="christmas"] * {
+  scrollbar-color: rgb(var(--c-slate-300)) transparent;
+}
+
+:root[data-theme="christmas"].dark * {
+  scrollbar-color: rgb(var(--c-zinc-600)) transparent;
+}
+
+:root[data-theme="christmas"] ::-webkit-scrollbar-thumb {
+  background-color: rgb(var(--c-slate-300));
+}
+
+:root[data-theme="christmas"].dark ::-webkit-scrollbar-thumb {
+  background-color: rgb(var(--c-zinc-600));
+}
+
+:root[data-theme="christmas"] ::-webkit-scrollbar-thumb:hover {
+  background-color: rgb(var(--c-amber-500)) !important;
+}
+
+/* ---- "Meydan okuma" düğmesi: kırmızı ve altın parıltı ---- */
+:root[data-theme="christmas"] .challenge-cta {
+  animation-name: xmas-cta-breathe;
+}
+
+:root[data-theme="christmas"] .challenge-cta-orbit {
+  border-color: rgb(var(--c-amber-400) / 0.7);
+}
+
+@keyframes xmas-cta-breathe {
+  0%, 100% { box-shadow: 0 12px 36px rgb(var(--c-indigo-600) / 0.38); }
+  50% { box-shadow: 0 14px 42px rgb(var(--c-amber-500) / 0.58); }
+}
