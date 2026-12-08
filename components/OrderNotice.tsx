@@ -2,11 +2,12 @@ import React from "react";
 import { Clock3, Megaphone } from "lucide-react";
 
 interface OrderNoticeProps {
-  /** info: sipariş açıkken bilgi mesajı (altın). closed: sipariş kapalıyken nedeni (kırmızı). */
+  /** info: sipariş açıkken bilgi mesajları (altın). closed: sipariş kapalıyken nedeni (kırmızı). */
   tone: "info" | "closed";
-  /** Mesaj değişince geçiş animasyonunu yeniden başlatır. */
-  messageKey?: string | number;
-  children: React.ReactNode;
+  /** Dönüşümlü gösterilen mesajlar. Tamamı aynı hücrede durur; yükseklik en uzun mesaja göre sabit kalır. */
+  messages: readonly string[];
+  /** Şu an görünen mesajın sırası. */
+  activeIndex: number;
 }
 
 const TONES = {
@@ -27,23 +28,34 @@ const TONES = {
 } as const;
 
 /**
- * Sipariş sayfasının başlığının hemen altındaki bilgi şeridi: kenarları silinen yumuşak bir bant, simge ve ortalanmış mesaj.
- * Üst kenarı başlığın alt çizgisidir. Uzun mesaj bantta rahatça sarar; başlığı kalabalıklaştırmaz ve yüksekliğini değiştirmez.
+ * Sipariş sayfasının başlığının hemen altındaki bilgi şeridi: kenarları silinen yumuşak bir bant, simge ve mesaj.
+ * Üst kenarı başlığın alt çizgisidir. Mesajlar birbirinin üzerinde durup yumuşakça değişir, bu yüzden mesaj uzunluğu
+ * farklı olsa da şerit zıplamaz; uzun mesaj dar ekranda sarar. Başlığı kalabalıklaştırmaz ve yüksekliğini değiştirmez.
  */
-const OrderNotice: React.FC<OrderNoticeProps> = ({ tone, messageKey, children }) => {
+const OrderNotice: React.FC<OrderNoticeProps> = ({ tone, messages, activeIndex }) => {
   const { text, glow, line, icon, Icon } = TONES[tone];
 
   return (
     <div
       role="status"
-      className={`relative isolate flex items-center justify-center gap-2.5 px-6 py-2.5 text-center text-sm font-semibold leading-snug ${text}`}
+      className={`relative isolate flex items-center justify-center gap-2.5 px-4 py-2.5 text-[13px] font-semibold leading-snug sm:px-6 sm:text-sm ${text}`}
     >
       <span aria-hidden="true" className={`absolute inset-0 -z-10 bg-gradient-to-r from-transparent ${glow} to-transparent`} />
       <span aria-hidden="true" className={`absolute inset-x-0 bottom-0 -z-10 h-px bg-gradient-to-r from-transparent ${line} to-transparent`} />
       <Icon className={`h-4 w-4 shrink-0 ${icon}`} aria-hidden="true" />
-      <span key={messageKey} className="animate-fade-in-up max-w-3xl text-balance">
-        {children}
-      </span>
+      <div className="grid min-w-0 max-w-3xl">
+        {messages.map((message, index) => (
+          <span
+            key={index}
+            aria-hidden={index !== activeIndex}
+            className={`col-start-1 row-start-1 flex items-center justify-start text-balance text-left transition-opacity duration-500 motion-reduce:transition-none ${
+              index === activeIndex ? "opacity-100" : "pointer-events-none select-none opacity-0"
+            }`}
+          >
+            {message}
+          </span>
+        ))}
+      </div>
     </div>
   );
 };

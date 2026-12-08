@@ -668,6 +668,13 @@ const OrderPage: React.FC = () => {
     state.settings?.bossBattleEnabled,
   );
 
+  // Bilgi şeridinin mesajları: sipariş açıkken ORDER_INFO_MESSAGES, kapalıyken nedeni (varsa).
+  const noticeMessages: readonly string[] = orderingAllowed
+    ? ORDER_INFO_MESSAGES
+    : orderingMessage
+      ? [orderingMessage]
+      : [];
+
   const logoImage = (
     <img
       src={
@@ -1306,14 +1313,13 @@ const OrderPage: React.FC = () => {
       </header>
 
       {/* Bilgi şeridi: sipariş açıkken bilgi mesajı, kapalıyken nedeni. Mesaj yoksa eski boşluk korunur. */}
-      {orderingAllowed || orderingMessage ? (
+      {noticeMessages.length > 0 ? (
         <div className="mb-6">
           <OrderNotice
             tone={orderingAllowed ? "info" : "closed"}
-            messageKey={orderingAllowed ? activeInfoIndex : orderingMessage}
-          >
-            {orderingAllowed ? ORDER_INFO_MESSAGES[activeInfoIndex] : orderingMessage}
-          </OrderNotice>
+            messages={noticeMessages}
+            activeIndex={orderingAllowed ? activeInfoIndex : 0}
+          />
         </div>
       ) : (
         <div className="h-10" aria-hidden="true" />
