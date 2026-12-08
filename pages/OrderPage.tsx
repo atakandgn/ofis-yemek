@@ -161,14 +161,14 @@ const OrderPage: React.FC = () => {
 
   const ORDER_INFO_MESSAGES = [
     // "Lütfen herkes sadece kendi seçimini yapsın.",
-    // "Ödemelerimizi yemek yedikten sonra yapalım. Fiyatlar güncellenebilir.",
-    // "Mesai varsa Foody var! 🍽️",
-    // "Deadline bekler, yemek beklemez 😄",
-    // "Gece mesaisinin yakıtı yolda! 🚀",
-    // "İşler uzun, siparişler bol olsun 🌯",
-    // "Önce yemek, sonra son bir görev daha 😅",
-    // "Yemek siparişi, motivasyonun gizli silahıdır! 💪",
-    "ÖDEMELER ATAKAN'A YAPILMAYACAK! 🔔",
+    "Ödemelerimizi yemek yedikten sonra yapalım. Fiyatlar güncellenebilir.",
+    "Mesai varsa Foody var! 🍽️",
+    "Deadline bekler, yemek beklemez 😄",
+    "Gece mesaisinin yakıtı yolda! 🚀",
+    "İşler uzun, siparişler bol olsun 🌯",
+    "Önce yemek, sonra son bir task daha! 🥗",
+    "Yemek siparişi, motivasyonun gizli silahıdır! 💪",
+    // "ÖDEMELER ATAKAN'A YAPILMAYACAK! 🔔",
   ];
 
   const [activeInfoIndex, setActiveInfoIndex] = useState(0);
@@ -725,7 +725,7 @@ const OrderPage: React.FC = () => {
               {isChristmas ? (
                 <div className="relative min-w-[3.5rem]">
                   {logoImage}
-                  <SantaHat className="pointer-events-none absolute -left-1 -top-3 h-9 w-9 -rotate-12" />
+                  <SantaHat className="pointer-events-none absolute left-3 -top-2 h-9 w-9 -rotate-12" />
                 </div>
               ) : (
                 logoImage
@@ -1529,13 +1529,13 @@ const OrderPage: React.FC = () => {
       )}
 
       {/* Float Payment Button */}
-      {/* <FloatPayment
+      <FloatPayment
         orders={state.orders}
         menu={state.menu}
         currentUser={user?.username}
         currentUserId={user?.id}
         onUpdatePayment={handleUpdatePayment}
-      /> */}
+      />
       {/* Live Chat */}
       <LiveChat sseMessages={chatMessages} />
       <ChallengeCenter refreshKey={challengeRefreshKey} />
