@@ -160,14 +160,14 @@ const OrderPage: React.FC = () => {
 
   const ORDER_INFO_MESSAGES = [
     // "Lütfen herkes sadece kendi seçimini yapsın.",
-    // "Ödemelerimizi yemek yedikten sonra yapalım. Fiyatlar güncellenebilir.",
-    // "Mesai varsa Foody var! 🍽️",
-    // "Deadline bekler, yemek beklemez 😄",
-    // "Gece mesaisinin yakıtı yolda! 🚀",
-    // "İşler uzun, siparişler bol olsun 🌯",
-    // "Önce yemek, sonra son bir görev daha 😅",
-    // "Yemek siparişi, motivasyonun gizli silahıdır! 💪",
-    "ÖDEMELER ATAKAN'A YAPILMAYACAK! 🔔",
+    "Ödemelerimizi yemek yedikten sonra yapalım. Fiyatlar güncellenebilir.",
+    "Mesai varsa Foody var! 🍽️",
+    "Deadline bekler, yemek beklemez 😄",
+    "Gece mesaisinin yakıtı yolda! 🚀",
+    "İşler uzun, siparişler bol olsun 🌯",
+    "Önce yemek, sonra son bir task daha! 🥗",
+    "Yemek siparişi, motivasyonun gizli silahıdır! 💪",
+    // "ÖDEMELER ATAKAN'A YAPILMAYACAK! 🔔",
   ];
 
   const [activeInfoIndex, setActiveInfoIndex] = useState(0);
@@ -725,7 +725,7 @@ const OrderPage: React.FC = () => {
               {isChristmas ? (
                 <div className="relative">
                   {logoImage}
-                  <SantaHat className="pointer-events-none absolute -left-1 -top-3 h-9 w-9 -rotate-12" />
+                  <SantaHat className="pointer-events-none absolute left-3 -top-2 h-9 w-9 -rotate-12" />
                 </div>
               ) : (
                 logoImage
@@ -750,7 +750,7 @@ const OrderPage: React.FC = () => {
             )}
 
             {orderingAllowed && (
-              <div className="flex items-center gap-2 text-sm font-medium text-amber-700 dark:text-amber-400 bg-amber-50 dark:bg-amber-900/20 border border-amber-100 dark:border-amber-900/30 px-4 py-1.5 rounded-full max-[300px] overflow-hidden">
+              <div className="flex items-center gap-2 text-sm font-medium text-amber-700 dark:text-amber-400 bg-amber-50 dark:bg-amber-900/20 border border-amber-100 dark:border-amber-900/30 px-4 py-1.5 rounded-full max-w-[300px] overflow-hidden">
                 <span className="relative flex h-2 w-2 shrink-0">
                   <span className="animate-ping absolute inline-flex h-full w-full rounded-full bg-amber-400 opacity-75"></span>
                   <span className="relative inline-flex rounded-full h-2 w-2 bg-amber-500"></span>
@@ -1540,13 +1540,13 @@ const OrderPage: React.FC = () => {
       )}
 
       {/* Float Payment Button */}
-      {/* <FloatPayment
+      <FloatPayment
         orders={state.orders}
         menu={state.menu}
         currentUser={user?.username}
         currentUserId={user?.id}
         onUpdatePayment={handleUpdatePayment}
-      /> */}
+      />
       {/* Live Chat */}
       <LiveChat sseMessages={chatMessages} />
       <ChallengeCenter refreshKey={challengeRefreshKey} />
