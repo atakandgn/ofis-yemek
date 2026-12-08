@@ -10,6 +10,7 @@ import OrderForm from "../components/OrderForm";
 import Summary from "../components/Summary";
 import OrderList from "../components/OrderList";
 import CountdownTimer from "../components/CountdownTimer";
+import OrderNotice from "../components/OrderNotice";
 import Leaderboard from "../components/Leaderboard";
 import ColorPicker from "../components/ColorPicker";
 import { API_BASE_URL } from "../constants";
@@ -675,7 +676,7 @@ const OrderPage: React.FC = () => {
           : "/bg-remove-removebg-preview.png"
       }
       alt="Logo"
-      className="rounded-md object-contain h-20 w-28"
+      className="rounded-md object-contain h-20 w-28 min-w-[3.5rem]"
     />
   );
 
@@ -705,7 +706,6 @@ const OrderPage: React.FC = () => {
         sticky
         top-0
         z-50
-        mb-10
         border-b
         border-slate-200/50
         bg-white/70
@@ -719,11 +719,11 @@ const OrderPage: React.FC = () => {
         dark:bg-zinc-900/70
         dark:shadow-[0_8px_40px_rgb(var(--c-indigo-600)/0.04)]"
       >
-        <div className="max-w-7xl mx-auto flex items-center justify-between">
+        <div className="max-w-7xl mx-auto flex items-center justify-between gap-4">
           <div className="flex flex-col md:flex-row md:items-center gap-2">
-            <div className="flex items-end justify-end gap-2">
+            <div className="flex items-end justify-start gap-2">
               {isChristmas ? (
-                <div className="relative">
+                <div className="relative min-w-[3.5rem]">
                   {logoImage}
                   <SantaHat className="pointer-events-none absolute -left-1 -top-3 h-9 w-9 -rotate-12" />
                 </div>
@@ -739,31 +739,6 @@ const OrderPage: React.FC = () => {
                 </p>
               </div>
             </div>
-
-            <div className="hidden md:block h-10 w-[1px] bg-slate-200 dark:bg-zinc-700/30 mx-2"></div>
-
-            {!orderingAllowed && orderingMessage && (
-              <div className="flex items-center gap-2 text-sm font-medium text-rose-700 dark:text-rose-400 bg-rose-50 dark:bg-rose-900/20 border border-rose-100 dark:border-rose-900/30 px-4 py-1.5 rounded-full">
-                <span className="text-lg">⏰</span>
-                {orderingMessage}
-              </div>
-            )}
-
-            {orderingAllowed && (
-              <div className="flex items-center gap-2 text-sm font-medium text-amber-700 dark:text-amber-400 bg-amber-50 dark:bg-amber-900/20 border border-amber-100 dark:border-amber-900/30 px-4 py-1.5 rounded-full max-[300px] overflow-hidden">
-                <span className="relative flex h-2 w-2 shrink-0">
-                  <span className="animate-ping absolute inline-flex h-full w-full rounded-full bg-amber-400 opacity-75"></span>
-                  <span className="relative inline-flex rounded-full h-2 w-2 bg-amber-500"></span>
-                </span>
-
-                <span
-                  key={activeInfoIndex}
-                  className="animate-fade-in-up text-center"
-                >
-                  {ORDER_INFO_MESSAGES[activeInfoIndex]}
-                </span>
-              </div>
-            )}
           </div>
 
           <div className="flex items-center gap-3">
@@ -1329,6 +1304,20 @@ const OrderPage: React.FC = () => {
           </div>
         </div>
       </header>
+
+      {/* Bilgi şeridi: sipariş açıkken bilgi mesajı, kapalıyken nedeni. Mesaj yoksa eski boşluk korunur. */}
+      {orderingAllowed || orderingMessage ? (
+        <div className="mb-6">
+          <OrderNotice
+            tone={orderingAllowed ? "info" : "closed"}
+            messageKey={orderingAllowed ? activeInfoIndex : orderingMessage}
+          >
+            {orderingAllowed ? ORDER_INFO_MESSAGES[activeInfoIndex] : orderingMessage}
+          </OrderNotice>
+        </div>
+      ) : (
+        <div className="h-10" aria-hidden="true" />
+      )}
 
       <main className="max-w-7xl mx-auto px-6">
         {/* Countdown Timer */}
