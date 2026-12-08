@@ -46,6 +46,58 @@ import { themedConfettiColors } from "../utils/themedConfetti";
 
 const API_URL = API_BASE_URL;
 
+/** Sipariş açıkken bilgi şeridinde dönüşümlü gösterilen mesajlar. Her kullanıcıya rastgele sırayla gösterilir. */
+const ORDER_INFO_MESSAGES: readonly string[] = [
+  // "Lütfen herkes sadece kendi seçimini yapsın.",
+  "Ödemelerimizi yemek yedikten sonra yapalım. Fiyatlar güncellenebilir.",
+  "Mesai varsa Foody var! 🍽️",
+  "Deadline bekler, yemek beklemez 😄",
+  "Gece mesaisinin yakıtı yolda! 🚀",
+  "İşler uzun, siparişler bol olsun 🌯",
+  "Önce yemek, sonra son bir task daha! 🥗",
+  "Yemek siparişi, motivasyonun gizli silahıdır! 💪",
+
+  // Ofis & yazılım esprileri
+  "Bug'lar bekleyebilir, açlık bekleyemez 🐛",
+  "Aç karnına kod yazılmaz, yazılsa da derlenmez 💻",
+  "Önce commit, sonra yemek. Ya da tam tersi 😋",
+  "Toplantı uzadıysa sipariş kısa sürsün ⏱️",
+  "Bu sprint'in en sevilen story'si: akşam yemeği 📋",
+  "Production'a çıkmadan önce karnını doyur 🚢",
+  "Kahve yetmediyse sırada yemek var ☕➡️🍕",
+  "Merge conflict çözülür, açlık çözülmez 🔀",
+  "En iyi refactor, tok karnına yapılır 🛠️",
+  "Ekran başında değil, masa başında buluşalım 🍲",
+
+  // Motivasyon & ekip
+  "Birlikte çalışan ekip, birlikte yemek yer 🤝",
+  "Bugünün kahramanı: sipariş veren herkes 🦸",
+  "Tok ekip, mutlu ekip 😊",
+  "Yemek gelince sessizlik çöker, herkes bilir 🤫",
+  "Siparişini ver, gerisini Foody halletsin ✨",
+  "Kararsız mısın? Oylamaya bir göz at 🗳️",
+  "Geçen haftaki siparişini tek tıkla tekrarlayabilirsin 🔁",
+
+  // Kış & yılbaşı
+  "Kış geldi, sıcak bir çorba iyi gider 🥣",
+  "Soğuk havada en sıcak haber: yemek yolda! ❄️",
+  "Yılbaşına az kaldı, menüyü şenlendirelim 🎄",
+  // "ÖDEMELER ATAKAN'A YAPILMAYACAK! 🔔",
+];
+
+/** 0..length-1 sıralarını karıştırır. avoidFirst verilirse o sıra başa gelmez (art arda tekrarı önler). */
+const shuffleIndices = (length: number, avoidFirst?: number): number[] => {
+  const order = Array.from({ length }, (_, i) => i);
+  for (let i = order.length - 1; i > 0; i--) {
+    const j = Math.floor(Math.random() * (i + 1));
+    [order[i], order[j]] = [order[j], order[i]];
+  }
+  if (avoidFirst !== undefined && order.length > 1 && order[0] === avoidFirst) {
+    [order[0], order[1]] = [order[1], order[0]];
+  }
+  return order;
+};
+
 const OrderPage: React.FC = () => {
   const navigate = useNavigate();
 
@@ -159,19 +211,13 @@ const OrderPage: React.FC = () => {
     "idle" | "loading" | "played" | "not-played" | "unavailable"
   >("idle");
 
-  const ORDER_INFO_MESSAGES = [
-    // "Lütfen herkes sadece kendi seçimini yapsın.",
-    "Ödemelerimizi yemek yedikten sonra yapalım. Fiyatlar güncellenebilir.",
-    "Mesai varsa Foody var! 🍽️",
-    "Deadline bekler, yemek beklemez 😄",
-    "Gece mesaisinin yakıtı yolda! 🚀",
-    "İşler uzun, siparişler bol olsun 🌯",
-    "Önce yemek, sonra son bir task daha! 🥗",
-    "Yemek siparişi, motivasyonun gizli silahıdır! 💪",
-    // "ÖDEMELER ATAKAN'A YAPILMAYACAK! 🔔",
-  ];
-
-  const [activeInfoIndex, setActiveInfoIndex] = useState(0);
+  // Bilgi mesajlarının bu kullanıcıya özel karışık sırası ve sıradaki konum.
+  const infoOrderRef = useRef<number[]>([]);
+  const infoPositionRef = useRef(0);
+  if (infoOrderRef.current.length === 0) {
+    infoOrderRef.current = shuffleIndices(ORDER_INFO_MESSAGES.length);
+  }
+  const [activeInfoIndex, setActiveInfoIndex] = useState(() => infoOrderRef.current[0]);
 
   useEffect(() => {
     if (!showLeaderboard) return;
@@ -196,7 +242,16 @@ const OrderPage: React.FC = () => {
     }
 
     const interval = setInterval(() => {
-      setActiveInfoIndex((prev) => (prev + 1) % ORDER_INFO_MESSAGES.length);
+      infoPositionRef.current += 1;
+
+      // Tur bittiyse yeniden karıştır; az önce gösterilen mesaj yeni turun başına gelmesin.
+      if (infoPositionRef.current >= infoOrderRef.current.length) {
+        const lastShown = infoOrderRef.current[infoOrderRef.current.length - 1];
+        infoOrderRef.current = shuffleIndices(ORDER_INFO_MESSAGES.length, lastShown);
+        infoPositionRef.current = 0;
+      }
+
+      setActiveInfoIndex(infoOrderRef.current[infoPositionRef.current]);
     }, 5000);
 
     return () => clearInterval(interval);
@@ -1488,7 +1543,7 @@ const OrderPage: React.FC = () => {
             onClick={() => setShowLeaderboard(false)}
             className="absolute inset-0 h-full w-full cursor-default bg-slate-950/45 backdrop-blur-sm animate-backdrop-fade"
           />
-          <div className="leaderboard-drawer absolute inset-x-0 bottom-0 h-[92dvh] overflow-hidden rounded-t-[2rem] border border-white/10 bg-slate-50 shadow-2xl dark:bg-zinc-950 sm:left-auto sm:right-0 sm:top-0 sm:h-full sm:w-[600 px] sm:max-w-[92vw] sm:rounded-none sm:rounded-l-[2rem]">
+          <div className="leaderboard-drawer absolute inset-x-0 bottom-0 h-[92dvh] overflow-hidden rounded-t-[2rem] border border-white/10 bg-slate-50 shadow-2xl dark:bg-zinc-950 sm:left-auto sm:right-0 sm:top-0 sm:h-full sm:w-[600px] sm:max-w-[92vw] sm:rounded-none sm:rounded-l-[2rem]">
             <Leaderboard
               onClose={() => setShowLeaderboard(false)}
               gameRefreshKey={gameLeaderboardRefreshKey}

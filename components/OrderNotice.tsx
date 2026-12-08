@@ -38,7 +38,7 @@ const OrderNotice: React.FC<OrderNoticeProps> = ({ tone, messages, activeIndex }
   return (
     <div
       role="status"
-      className={`relative isolate flex items-center justify-center gap-2.5 px-4 py-2.5 text-[13px] font-semibold leading-snug sm:px-6 sm:text-sm ${text}`}
+      className={`relative ml-60 isolate flex items-center justify-center gap-2.5 px-4 py-2.5 text-[13px] font-semibold leading-snug sm:px-6 sm:text-sm ${text}`}
     >
       <span aria-hidden="true" className={`absolute inset-0 -z-10 bg-gradient-to-r from-transparent ${glow} to-transparent`} />
       <span aria-hidden="true" className={`absolute inset-x-0 bottom-0 -z-10 h-px bg-gradient-to-r from-transparent ${line} to-transparent`} />
