@@ -19,6 +19,7 @@
     "test:profile": "node --import tsx src/utils/personName.test.ts && node --import tsx src/services/auth-identity.test.ts",
     "test:orders": "node --import tsx utils/orderSync.test.ts",
     "test:orders:integration": "node --import tsx tests/orders-regression.test.ts",
+    "test:vote-ban": "node --import tsx src/services/restaurant-vote-ban.test.ts",
     "test:theme": "node --import tsx theme/palette.test.ts && node --import tsx tests/theme/tailwind-palette.test.ts && node --import tsx utils/themePreset.test.ts && node --import tsx components/christmas/snowfall.test.ts && node --import tsx components/christmas/lightStringGeometry.test.ts && node --import tsx utils/themedConfetti.test.ts",
     "preview": "vite preview",
     "start": "npm run dev"

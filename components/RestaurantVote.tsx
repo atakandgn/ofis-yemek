@@ -2,8 +2,9 @@ import React, { useState, useEffect, useCallback, useRef } from "react";
 import { toast } from "react-toastify";
 import { API_BASE_URL } from "../constants";
 import { useAuth } from "../context/AuthContext";
-import { ThumbsUp, Store, PenLine, Plus, X, Send, Trash2 } from "lucide-react";
+import { ThumbsUp, Store, PenLine, Plus, X, Send, Trash2, Ban } from "lucide-react";
 import PopConfirm from "./PopConfirm";
+import { ANTEPLIOGLU_BAN_REASON, isAntepliogluName } from "../src/utils/restaurantVoteBan";
 
 interface VoteCount {
   restaurantId: number;
@@ -21,6 +22,8 @@ interface Restaurant {
   id: number;
   name: string;
   isActive: boolean;
+  isVoteBanned?: boolean;
+  voteBanReason?: string | null;
 }
 
 interface RestaurantVoteProps {
@@ -84,6 +87,11 @@ const RestaurantVote: React.FC<RestaurantVoteProps> = ({ sseVotes, sseSuggestion
   // Vote for a regular restaurant
   const handleVote = async (restaurantId: number) => {
     if (!token) { toast.error("Oy kullanmak için giriş yapmalısınız."); return; }
+    const restaurant = restaurants.find((r) => r.id === restaurantId);
+    if (restaurant?.isVoteBanned) {
+      toast.error(restaurant.voteBanReason ?? ANTEPLIOGLU_BAN_REASON);
+      return;
+    }
     setLoading(true);
     try {
       if (userVote === restaurantId && userSuggestion === null) {
@@ -108,6 +116,10 @@ const RestaurantVote: React.FC<RestaurantVoteProps> = ({ sseVotes, sseSuggestion
   // Vote for an existing suggestion card
   const handleSuggestionVote = async (name: string) => {
     if (!token) { toast.error("Oy kullanmak için giriş yapmalısınız."); return; }
+    if (isAntepliogluName(name)) {
+      toast.error(ANTEPLIOGLU_BAN_REASON);
+      return;
+    }
     setLoading(true);
     try {
       if (userSuggestion?.toLowerCase() === name.toLowerCase() && userVote === null) {
@@ -133,6 +145,11 @@ const RestaurantVote: React.FC<RestaurantVoteProps> = ({ sseVotes, sseSuggestion
     if (!token) { toast.error("Giriş yapmalısınız."); return; }
     const name = customInput.trim();
     if (!name) { inputRef.current?.focus(); return; }
+    if (isAntepliogluName(name)) {
+      toast.error(ANTEPLIOGLU_BAN_REASON);
+      inputRef.current?.focus();
+      return;
+    }
     setLoading(true);
     try {
       const res = await fetch(`${API_BASE_URL}/votes`, {
@@ -201,7 +218,9 @@ const RestaurantVote: React.FC<RestaurantVoteProps> = ({ sseVotes, sseSuggestion
     ...restaurants
       .filter((r) => (getVoterNames(r.id) ?? []).length > 0)
       .map((r) => ({ label: r.name, chips: getVoterNames(r.id) ?? [], isAmber: false })),
-    ...suggestions.map((s) => ({
+    ...suggestions
+      .filter((s) => !isAntepliogluName(s.restaurantName))
+      .map((s) => ({
       label: s.restaurantName,
       chips: s.usernames ?? [],
       isAmber: true,
@@ -289,15 +308,17 @@ const RestaurantVote: React.FC<RestaurantVoteProps> = ({ sseVotes, sseSuggestion
               pct={pct}
               isMyVote={isMyVote}
               isLeading={isLeading}
-              disabled={loading}
-              onClick={() => handleVote(r.id)}
+              disabled={loading || r.isVoteBanned === true}
+              isBanned={r.isVoteBanned === true}
+              banReason={r.voteBanReason ?? ANTEPLIOGLU_BAN_REASON}
+              onClick={() => r.isVoteBanned ? toast.error(r.voteBanReason ?? ANTEPLIOGLU_BAN_REASON) : handleVote(r.id)}
               accent="indigo"
             />
           );
         })}
 
         {/* Suggestion cards — each unique entry is its own voteable card */}
-        {suggestions.map((s) => {
+        {suggestions.filter((s) => !isAntepliogluName(s.restaurantName)).map((s) => {
           const isMyVote = userSuggestion?.toLowerCase() === s.restaurantName.toLowerCase() && userVote === null;
           const isLeading = leaderSuggestionName?.toLowerCase() === s.restaurantName.toLowerCase() && leaderCount > 0;
           const suggCount = Number(s.count) || 0;
@@ -377,12 +398,14 @@ interface VoteCardProps {
   isMyVote: boolean;
   isLeading: boolean;
   disabled: boolean;
+  isBanned?: boolean;
+  banReason?: string;
   onClick: () => void;
   accent: "indigo" | "amber";
   isSuggestion?: boolean;
 }
 
-const VoteCard: React.FC<VoteCardProps> = ({ label, count, pct, isMyVote, isLeading, disabled, onClick, accent, isSuggestion }) => {
+const VoteCard: React.FC<VoteCardProps> = ({ label, count, pct, isMyVote, isLeading, disabled, isBanned, banReason, onClick, accent, isSuggestion }) => {
   const colors = {
     indigo: {
       active: "border-indigo-400 dark:border-indigo-500 bg-indigo-50 dark:bg-indigo-900/20",
@@ -410,16 +433,23 @@ const VoteCard: React.FC<VoteCardProps> = ({ label, count, pct, isMyVote, isLead
     },
   }[accent];
 
-  const Icon = isSuggestion ? PenLine : ThumbsUp;
+  const Icon = isBanned ? Ban : isSuggestion ? PenLine : ThumbsUp;
 
   return (
     <button
       onClick={onClick}
       disabled={disabled}
-      className={`w-full text-left rounded-xl border transition-all duration-200 overflow-hidden focus:outline-none focus-visible:ring-2 focus-visible:ring-indigo-500 ${isMyVote ? colors.active : colors.idle}`}
+      title={isBanned ? banReason : undefined}
+      className={`w-full text-left rounded-xl border transition-all duration-200 overflow-hidden focus:outline-none focus-visible:ring-2 focus-visible:ring-indigo-500 ${
+        isBanned
+          ? "cursor-not-allowed border-rose-300 bg-rose-50 opacity-75 dark:border-rose-900/70 dark:bg-rose-950/30"
+          : isMyVote
+            ? colors.active
+            : colors.idle
+      }`}
     >
       <div className="relative px-4 py-3">
-        {pct > 0 && (
+        {!isBanned && pct > 0 && (
           <div
             className={`absolute inset-0 origin-left transition-all duration-500 ${isMyVote ? colors.bar : colors.barIdle}`}
             style={{ width: `${pct}%` }}
@@ -427,10 +457,13 @@ const VoteCard: React.FC<VoteCardProps> = ({ label, count, pct, isMyVote, isLead
         )}
         <div className="relative flex items-center justify-between gap-3">
           <div className="flex items-center gap-2.5 min-w-0">
-            <Icon size={15} className={`shrink-0 transition-colors ${isMyVote ? colors.icon : colors.iconIdle}`} />
-            <span className={`font-semibold text-sm truncate transition-colors ${isMyVote ? colors.label : colors.labelIdle}`}>
+            <Icon size={15} className={`shrink-0 transition-colors ${isBanned ? "text-rose-500 dark:text-rose-400" : isMyVote ? colors.icon : colors.iconIdle}`} />
+            <span className={`font-semibold text-sm truncate transition-colors ${isBanned ? "text-rose-700 dark:text-rose-300 line-through" : isMyVote ? colors.label : colors.labelIdle}`}>
               {label}
             </span>
+            {isBanned && (
+              <span className="shrink-0 rounded-full bg-rose-100 px-2 py-0.5 text-[10px] font-black tracking-wider text-rose-700 dark:bg-rose-950/50 dark:text-rose-300">BANLI</span>
+            )}
             {isLeading && (
               <span className="shrink-0 text-xs bg-amber-100 dark:bg-amber-900/30 text-amber-700 dark:text-amber-400 font-bold px-2 py-0.5 rounded-full">👑 Önde</span>
             )}
@@ -439,10 +472,21 @@ const VoteCard: React.FC<VoteCardProps> = ({ label, count, pct, isMyVote, isLead
             )}
           </div>
           <div className="flex items-center gap-2 shrink-0">
-            <span className="text-xs font-bold text-slate-500 dark:text-zinc-400">{count || 0} oy</span>
-            <span className={`text-xs font-bold w-10 text-right ${isMyVote ? colors.pct : "text-slate-400 dark:text-zinc-500"}`}>{isNaN(pct) ? 0 : pct}%</span>
+            {isBanned ? (
+              <span className="text-xs font-black text-rose-500 dark:text-rose-400">OY YOK</span>
+            ) : (
+              <>
+                <span className="text-xs font-bold text-slate-500 dark:text-zinc-400">{count || 0} oy</span>
+                <span className={`text-xs font-bold w-10 text-right ${isMyVote ? colors.pct : "text-slate-400 dark:text-zinc-500"}`}>{isNaN(pct) ? 0 : pct}%</span>
+              </>
+            )}
           </div>
         </div>
+        {isBanned && banReason && (
+          <p className="relative mt-2 pr-2 text-[11px] font-semibold leading-snug text-rose-600/90 dark:text-rose-300/90">
+            {banReason}
+          </p>
+        )}
       </div>
     </button>
   );

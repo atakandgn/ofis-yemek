@@ -330,6 +330,8 @@ function createTables(): void {
       id INTEGER PRIMARY KEY AUTOINCREMENT,
       name TEXT NOT NULL,
       is_active INTEGER DEFAULT 0,
+      is_vote_banned INTEGER DEFAULT 0,
+      vote_ban_reason TEXT DEFAULT NULL,
       created_at TEXT DEFAULT CURRENT_TIMESTAMP
     );
   `);
@@ -1181,6 +1183,64 @@ function runMigrations(): void {
     console.log("✅ users ad-soyad alanları hazır");
   } catch (error) {
     console.error("users ad-soyad migration hatası:", error);
+  }
+
+  // restaurants vote ban fields
+  try {
+    const restaurantColumns = db
+      .prepare("PRAGMA table_info(restaurants)")
+      .all() as Array<{ name: string }>;
+    if (!restaurantColumns.some((column) => column.name === "is_vote_banned")) {
+      db.exec("ALTER TABLE restaurants ADD COLUMN is_vote_banned INTEGER DEFAULT 0");
+    }
+    if (!restaurantColumns.some((column) => column.name === "vote_ban_reason")) {
+      db.exec("ALTER TABLE restaurants ADD COLUMN vote_ban_reason TEXT DEFAULT NULL");
+    }
+
+    const banReason =
+      "BANLI: AntepliOğlu affedilmedi. Unutulmadı.⚰️ Sipariş verilmeyecek. Mr. SummerBuy için adalet! ⚖️";
+    const restaurantRows = db
+      .prepare("SELECT id, name FROM restaurants")
+      .all() as Array<{ id: number; name: string }>;
+
+    const normalizedName = (name: string) =>
+      name
+        .toLocaleLowerCase("tr-TR")
+        .normalize("NFKC")
+        .replace(/[ıiİ]/g, "i")
+        .replace(/[ğĞ]/g, "g")
+        .replace(/[üÜ]/g, "u")
+        .replace(/[şŞ]/g, "s")
+        .replace(/[öÖ]/g, "o")
+        .replace(/[çÇ]/g, "c")
+        .replace(/[^a-z0-9]/g, "");
+
+    db.transaction(() => {
+      for (const restaurant of restaurantRows) {
+        if (normalizedName(restaurant.name) !== "anteplioglu") continue;
+
+        db.prepare(
+          "UPDATE restaurants SET is_vote_banned = 1, vote_ban_reason = ? WHERE id = ?",
+        ).run(banReason, restaurant.id);
+        db.prepare(
+          "DELETE FROM restaurant_votes WHERE restaurant_id = ?",
+        ).run(restaurant.id);
+      }
+
+      const suggestions = db
+        .prepare(
+          "SELECT rowid, custom_name FROM restaurant_votes WHERE restaurant_id IS NULL AND custom_name IS NOT NULL",
+        )
+        .all() as Array<{ rowid: number; custom_name: string }>;
+      const deleteSuggestion = db.prepare("DELETE FROM restaurant_votes WHERE rowid = ?");
+      for (const suggestion of suggestions) {
+        if (normalizedName(suggestion.custom_name) === "anteplioglu") {
+          deleteSuggestion.run(suggestion.rowid);
+        }
+      }
+    })();
+  } catch (error) {
+    console.error("Restoran kara liste migrasyonu başarısız:", error);
   }
 }
 

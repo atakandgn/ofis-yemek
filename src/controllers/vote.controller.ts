@@ -3,6 +3,7 @@ import { voteRepo } from "../repositories/vote.repo.js";
 import { restaurantRepo } from "../repositories/restaurant.repo.js";
 import { publish } from "../realtime/sseHub.js";
 import { gameBadgeService } from "../services/game-badge.service.js";
+import { ANTEPLIOGLU_BAN_REASON, isAntepliogluName } from "../utils/restaurantVoteBan.js";
 
 function buildPayload() {
   const votes = voteRepo.getVoteCounts();
@@ -42,6 +43,10 @@ export const voteController = {
           res.status(400).json({ error: "Dükkan adı boş olamaz" });
           return;
         }
+        if (isAntepliogluName(customName)) {
+          res.status(403).json({ error: ANTEPLIOGLU_BAN_REASON });
+          return;
+        }
         voteRepo.vote(userId, null, customName.trim());
         voteRepo.recordSuggestion(userId);
       } else {
@@ -52,6 +57,12 @@ export const voteController = {
         const restaurant = restaurantRepo.findById(restaurantId);
         if (!restaurant) {
           res.status(404).json({ error: "Restoran bulunamadı" });
+          return;
+        }
+        if (restaurant.is_vote_banned === 1) {
+          res.status(403).json({
+            error: restaurant.vote_ban_reason ?? ANTEPLIOGLU_BAN_REASON,
+          });
           return;
         }
         voteRepo.vote(userId, restaurantId);
