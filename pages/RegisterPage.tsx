@@ -7,6 +7,8 @@ import MoltenMetal from '@/components/backgrounds/MoltenMetal';
 import LightRays from '@/components/backgrounds/LightRays';
 import LightTunnel from '@/components/LightTunnel';
 import PrismaticBurst from '@/components/backgrounds/PrismaticBurst';
+import ChristmasBackdrop from '@/components/christmas/ChristmasBackdrop';
+import { useThemeColor } from '@/context/ThemeColorContext';
 
 const RegisterPage: React.FC = () => {
   const [username, setUsername] = useState('');
@@ -16,6 +18,7 @@ const RegisterPage: React.FC = () => {
 
   const { register } = useAuth();
   const navigate = useNavigate();
+  const { isChristmas } = useThemeColor();
 
   const backgrounds = [LightTunnel, LightRays, MoltenMetal];
 
@@ -70,7 +73,7 @@ const RegisterPage: React.FC = () => {
     <div className="relative min-h-screen overflow-hidden bg-black">
       {/* Background */}
       <div className="absolute inset-0 z-0">
-        <Background />
+        {isChristmas ? <ChristmasBackdrop /> : <Background />}
       </div>
 
       {/* Overlay */}
@@ -121,7 +124,7 @@ const RegisterPage: React.FC = () => {
                   w-1.5
                   rounded-full
                   bg-violet-400
-                  shadow-[0_0_12px_rgba(167,139,250,0.8)]
+                  shadow-[0_0_12px_rgb(var(--c-violet-400)/0.8)]
                 "
               />
 
@@ -270,7 +273,7 @@ const RegisterPage: React.FC = () => {
     transition-all
     duration-500
     hover:-translate-y-0.5
-    hover:shadow-[0_18px_55px_rgba(139,92,246,0.35)]
+    hover:shadow-[0_18px_55px_rgb(var(--c-violet-500)/0.35)]
     active:translate-y-0
     disabled:cursor-not-allowed
     disabled:opacity-50
@@ -283,7 +286,7 @@ const RegisterPage: React.FC = () => {
       absolute
       inset-[-150%]
       animate-[spin_5s_linear_infinite]
-      bg-[conic-gradient(from_90deg_at_50%_50%,transparent_0deg,transparent_100deg,#8b5cf6_150deg,#ffffff_180deg,#6366f1_210deg,transparent_260deg)]
+      bg-[conic-gradient(from_90deg_at_50%_50%,transparent_0deg,transparent_100deg,rgb(var(--c-violet-500))_150deg,#ffffff_180deg,rgb(var(--c-indigo-500))_210deg,transparent_260deg)]
       opacity-70
       transition-opacity
       duration-500
@@ -421,12 +424,12 @@ const RegisterPage: React.FC = () => {
               w-1.5
               rounded-full
               bg-violet-500
-              shadow-[0_0_8px_rgba(139,92,246,0.8)]
+              shadow-[0_0_8px_rgb(var(--c-violet-500)/0.8)]
               transition-all
               duration-500
               group-hover:scale-125
               group-hover:bg-violet-600
-              group-hover:shadow-[0_0_14px_rgba(139,92,246,1)]
+              group-hover:shadow-[0_0_14px_rgb(var(--c-violet-500)/1)]
             "
                         />
                       </span>

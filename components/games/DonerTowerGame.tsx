@@ -1,5 +1,6 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import confetti from "canvas-confetti";
+import { themedConfettiColors } from "../../utils/themedConfetti";
 import { Clock3, Heart, Layers3, SkipForward, Trophy } from "lucide-react";
 import GameImpactOverlay from "./GameImpactOverlay";
 import GameSoundButton from "./GameSoundButton";
@@ -145,7 +146,7 @@ const DonerTowerGame: React.FC<MiniGameProps> = ({
           spread: 90,
           startVelocity: 34,
           origin: { x: 0.5, y: 0.58 },
-          colors: ["#f97316", "#f59e0b", "#6366f1", "#10b981"],
+          colors: themedConfettiColors(["#f97316", "#f59e0b", "#6366f1", "#10b981"]),
           zIndex: 1400,
           disableForReducedMotion: true,
         });

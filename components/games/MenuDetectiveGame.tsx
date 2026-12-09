@@ -1,5 +1,6 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import confetti from "canvas-confetti";
+import { themedConfettiColors } from "../../utils/themedConfetti";
 import { Clock3, Search, ShieldCheck, SkipForward, Trophy } from "lucide-react";
 import GameImpactOverlay from "./GameImpactOverlay";
 import GameSoundButton from "./GameSoundButton";
@@ -108,7 +109,7 @@ const MenuDetectiveGame: React.FC<MiniGameProps> = ({
           particleCount: 100,
           spread: 90,
           origin: { x: 0.5, y: 0.58 },
-          colors: ["#d946ef", "#8b5cf6", "#6366f1", "#f59e0b"],
+          colors: themedConfettiColors(["#d946ef", "#8b5cf6", "#6366f1", "#f59e0b"]),
           zIndex: 1400,
           disableForReducedMotion: true,
         });

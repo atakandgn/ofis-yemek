@@ -1,5 +1,6 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import confetti from "canvas-confetti";
+import { themedConfettiColors } from "../utils/themedConfetti";
 import { Clock3, ShieldCheck, SkipForward, Trophy } from "lucide-react";
 import GameImpactOverlay from "./games/GameImpactOverlay";
 import GameSoundButton from "./games/GameSoundButton";
@@ -138,7 +139,7 @@ const HungerBossGame: React.FC<MiniGameProps> = ({
           spread: 85,
           startVelocity: 32,
           origin: { x: 0.5, y: 0.58 },
-          colors: ["#6366f1", "#8b5cf6", "#f59e0b", "#10b981"],
+          colors: themedConfettiColors(["#6366f1", "#8b5cf6", "#f59e0b", "#10b981"]),
           zIndex: 1400,
           disableForReducedMotion: true,
         });
@@ -403,7 +404,7 @@ const HungerBossGame: React.FC<MiniGameProps> = ({
               : ""
           }`}
         >
-          <div className="pointer-events-none absolute inset-0 opacity-40 [background-image:radial-gradient(circle_at_center,_#818cf8_1px,_transparent_1px)] [background-size:22px_22px] dark:opacity-20" />
+          <div className="pointer-events-none absolute inset-0 opacity-40 [background-image:radial-gradient(circle_at_center,_rgb(var(--c-indigo-400))_1px,_transparent_1px)] [background-size:22px_22px] dark:opacity-20" />
           <p className="sr-only" aria-live="assertive">
             {target
               ? target.type === "food"

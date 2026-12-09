@@ -1,5 +1,6 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import confetti from "canvas-confetti";
+import { themedConfettiColors } from "../../utils/themedConfetti";
 import { Brain, Clock3, ShieldCheck, SkipForward, Trophy } from "lucide-react";
 import GameImpactOverlay from "./GameImpactOverlay";
 import GameSoundButton from "./GameSoundButton";
@@ -132,7 +133,7 @@ const MemoryTrayGame: React.FC<MiniGameProps> = ({
           particleCount: 80,
           spread: 80,
           origin: { x: 0.5, y: 0.6 },
-          colors: ["#6366f1", "#8b5cf6", "#10b981", "#f59e0b"],
+          colors: themedConfettiColors(["#6366f1", "#8b5cf6", "#10b981", "#f59e0b"]),
           zIndex: 1400,
           disableForReducedMotion: true,
         });

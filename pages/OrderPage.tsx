@@ -10,6 +10,7 @@ import OrderForm from "../components/OrderForm";
 import Summary from "../components/Summary";
 import OrderList from "../components/OrderList";
 import CountdownTimer from "../components/CountdownTimer";
+import OrderNotice from "../components/OrderNotice";
 import Leaderboard from "../components/Leaderboard";
 import ColorPicker from "../components/ColorPicker";
 import { API_BASE_URL } from "../constants";
@@ -38,19 +39,79 @@ import {
   UsersRound,
 } from "lucide-react";
 import { useCursorAnimation } from "@/context/CursorAnimationContext";
+import { useThemeColor } from "@/context/ThemeColorContext";
+import SantaHat from "../components/christmas/SantaHat";
 import { normalizeOrdersSnapshot } from "../utils/orderSync";
+import { themedConfettiColors } from "../utils/themedConfetti";
 
 const API_URL = API_BASE_URL;
+
+/** Sipariş açıkken bilgi şeridinde dönüşümlü gösterilen mesajlar. Her kullanıcıya rastgele sırayla gösterilir. */
+const ORDER_INFO_MESSAGES: readonly string[] = [
+  // "Lütfen herkes sadece kendi seçimini yapsın.",
+  "Ödemelerimizi yemek yedikten sonra yapalım. Fiyatlar güncellenebilir.",
+  "Mesai varsa Foody var! 🍽️",
+  "Deadline bekler, yemek beklemez 😄",
+  "Gece mesaisinin yakıtı yolda! 🚀",
+  "İşler uzun, siparişler bol olsun 🌯",
+  "Önce yemek, sonra son bir task daha! 🥗",
+  "Yemek siparişi, motivasyonun gizli silahıdır! 💪",
+
+  // Ofis & yazılım esprileri
+  "Bug'lar bekleyebilir, açlık bekleyemez 🐛",
+  "Aç karnına kod yazılmaz, yazılsa da derlenmez 💻",
+  "Önce commit, sonra yemek. Ya da tam tersi 😋",
+  "Toplantı uzadıysa sipariş kısa sürsün ⏱️",
+  "Bu sprint'in en sevilen story'si: akşam yemeği 📋",
+  "Production'a çıkmadan önce karnını doyur 🚢",
+  "Kahve yetmediyse sırada yemek var ☕➡️🍕",
+  "Merge conflict çözülür, açlık çözülmez 🔀",
+  "En iyi refactor, tok karnına yapılır 🛠️",
+  "Ekran başında değil, masa başında buluşalım 🍲",
+
+  // Motivasyon & ekip
+  "Birlikte çalışan ekip, birlikte yemek yer 🤝",
+  "Bugünün kahramanı: sipariş veren herkes 🦸",
+  "Tok ekip, mutlu ekip 😊",
+  "Yemek gelince sessizlik çöker, herkes bilir 🤫",
+  "Siparişini ver, gerisini Foody halletsin ✨",
+  "Kararsız mısın? Oylamaya bir göz at 🗳️",
+  "Geçen haftaki siparişini tek tıkla tekrarlayabilirsin 🔁",
+
+  // Kış & yılbaşı
+  "Kış geldi, sıcak bir çorba iyi gider 🥣",
+  "Soğuk havada en sıcak haber: yemek yolda! ❄️",
+  "Yılbaşına az kaldı, menüyü şenlendirelim 🎄",
+  // "ÖDEMELER ATAKAN'A YAPILMAYACAK! 🔔",
+];
+
+/** 0..length-1 sıralarını karıştırır. avoidFirst verilirse o sıra başa gelmez (art arda tekrarı önler). */
+const shuffleIndices = (length: number, avoidFirst?: number): number[] => {
+  const order = Array.from({ length }, (_, i) => i);
+  for (let i = order.length - 1; i > 0; i--) {
+    const j = Math.floor(Math.random() * (i + 1));
+    [order[i], order[j]] = [order[j], order[i]];
+  }
+  if (avoidFirst !== undefined && order.length > 1 && order[0] === avoidFirst) {
+    [order[0], order[1]] = [order[1], order[0]];
+  }
+  return order;
+};
 
 const OrderPage: React.FC = () => {
   const navigate = useNavigate();
 
   const {
-    cursorAnimationEnabled,
-    rainbowMode,
+    cursorAnimationEnabled: cursorAnimationSaved,
+    rainbowMode: rainbowModeSaved,
     toggleCursorAnimation,
     toggleRainbowMode,
   } = useCursorAnimation();
+  const { isChristmas } = useThemeColor();
+  // Noel temasında imleç efekti ve gökkuşağı modu kapalıdır. Kayıtlı tercih değişmez, başka renk
+  // seçilince geri gelir; aşağıdaki düğmeler bu "etkin" değerleri gösterir.
+  const cursorAnimationEnabled = cursorAnimationSaved && !isChristmas;
+  const rainbowMode = rainbowModeSaved && !isChristmas;
 
   const { user, token, logout } = useAuth();
   const [chatMessages, setChatMessages] = useState<any[]>([]);
@@ -150,19 +211,13 @@ const OrderPage: React.FC = () => {
     "idle" | "loading" | "played" | "not-played" | "unavailable"
   >("idle");
 
-  const ORDER_INFO_MESSAGES = [
-    // "Lütfen herkes sadece kendi seçimini yapsın.",
-    // "Ödemelerimizi yemek yedikten sonra yapalım. Fiyatlar güncellenebilir.",
-    // "Mesai varsa Foody var! 🍽️",
-    // "Deadline bekler, yemek beklemez 😄",
-    // "Gece mesaisinin yakıtı yolda! 🚀",
-    // "İşler uzun, siparişler bol olsun 🌯",
-    // "Önce yemek, sonra son bir görev daha 😅",
-    // "Yemek siparişi, motivasyonun gizli silahıdır! 💪",
-    "ÖDEMELER ATAKAN'A YAPILMAYACAK! 🔔",
-  ];
-
-  const [activeInfoIndex, setActiveInfoIndex] = useState(0);
+  // Bilgi mesajlarının bu kullanıcıya özel karışık sırası ve sıradaki konum.
+  const infoOrderRef = useRef<number[]>([]);
+  const infoPositionRef = useRef(0);
+  if (infoOrderRef.current.length === 0) {
+    infoOrderRef.current = shuffleIndices(ORDER_INFO_MESSAGES.length);
+  }
+  const [activeInfoIndex, setActiveInfoIndex] = useState(() => infoOrderRef.current[0]);
 
   useEffect(() => {
     if (!showLeaderboard) return;
@@ -187,7 +242,16 @@ const OrderPage: React.FC = () => {
     }
 
     const interval = setInterval(() => {
-      setActiveInfoIndex((prev) => (prev + 1) % ORDER_INFO_MESSAGES.length);
+      infoPositionRef.current += 1;
+
+      // Tur bittiyse yeniden karıştır; az önce gösterilen mesaj yeni turun başına gelmesin.
+      if (infoPositionRef.current >= infoOrderRef.current.length) {
+        const lastShown = infoOrderRef.current[infoOrderRef.current.length - 1];
+        infoOrderRef.current = shuffleIndices(ORDER_INFO_MESSAGES.length, lastShown);
+        infoPositionRef.current = 0;
+      }
+
+      setActiveInfoIndex(infoOrderRef.current[infoPositionRef.current]);
     }, 5000);
 
     return () => clearInterval(interval);
@@ -475,7 +539,7 @@ const OrderPage: React.FC = () => {
       // Trigger confetti
       const duration = 3000;
       const animationEnd = Date.now() + duration;
-      const defaults = { startVelocity: 30, spread: 360, ticks: 60, zIndex: 0 };
+      const defaults = { startVelocity: 30, spread: 360, ticks: 60, zIndex: 0, colors: themedConfettiColors() };
 
       const randomInRange = (min: number, max: number) =>
         Math.random() * (max - min) + min;
@@ -659,23 +723,44 @@ const OrderPage: React.FC = () => {
     state.settings?.bossBattleEnabled,
   );
 
+  // Bilgi şeridinin mesajları: sipariş açıkken ORDER_INFO_MESSAGES, kapalıyken nedeni (varsa).
+  const noticeMessages: readonly string[] = orderingAllowed
+    ? ORDER_INFO_MESSAGES
+    : orderingMessage
+      ? [orderingMessage]
+      : [];
+
+  const logoImage = (
+    <img
+      src={
+        !isDark
+          ? "/ico-removebg-preview-new.png"
+          : "/bg-remove-removebg-preview.png"
+      }
+      alt="Logo"
+      className="rounded-md object-contain h-20 w-28 min-w-[3.5rem]"
+    />
+  );
+
   return (
     <div className="min-h-screen transition-colors duration-300 bg-slate-50 dark:bg-zinc-900 relative overflow-hidden">
 
-      {/* DotGrid Background */}
-      <div className="absolute inset-0 z-0 pointer-events-none opacity-40">
-        <DotGrid
-          dotSize={2}
-          gap={20}
-          baseColor={isDark ? "#525263" : "#aab7c7"}
-          activeColor={isDark ? "#6f7cee" : "#5052d3"}
-          proximity={120}
-          shockRadius={250}
-          shockStrength={5}
-          resistance={750}
-          returnDuration={1.5}
-        />
-      </div>
+      {/* DotGrid Background (Noel temasında kapalı) */}
+      {!isChristmas && (
+        <div className="absolute inset-0 z-0 pointer-events-none opacity-40">
+          <DotGrid
+            dotSize={2}
+            gap={20}
+            baseColor={isDark ? "#525263" : "#aab7c7"}
+            activeColor={isDark ? "#6f7cee" : "#5052d3"}
+            proximity={120}
+            shockRadius={250}
+            shockStrength={5}
+            resistance={750}
+            returnDuration={1.5}
+          />
+        </div>
+      )}
 
       {/* Header */}
       <header
@@ -683,7 +768,6 @@ const OrderPage: React.FC = () => {
         sticky
         top-0
         z-50
-        mb-10
         border-b
         border-slate-200/50
         bg-white/70
@@ -695,20 +779,19 @@ const OrderPage: React.FC = () => {
 
         dark:border-indigo-500/[0.08]
         dark:bg-zinc-900/70
-        dark:shadow-[0_8px_40px_rgba(79,70,229,0.04)]"
+        dark:shadow-[0_8px_40px_rgb(var(--c-indigo-600)/0.04)]"
       >
-        <div className="max-w-7xl mx-auto flex items-center justify-between">
+        <div className="max-w-7xl mx-auto flex items-center justify-between gap-4">
           <div className="flex flex-col md:flex-row md:items-center gap-2">
-            <div className="flex items-end justify-end gap-2">
-              <img
-                src={
-                  !isDark
-                    ? "/ico-removebg-preview-new.png"
-                    : "/bg-remove-removebg-preview.png"
-                }
-                alt="Logo"
-                className="rounded-md object-contain h-20 w-28"
-              />
+            <div className="flex items-end justify-start gap-2">
+              {isChristmas ? (
+                <div className="relative min-w-[3.5rem]">
+                  {logoImage}
+                  <SantaHat className="pointer-events-none absolute left-3 -top-2 h-9 w-9 -rotate-12" />
+                </div>
+              ) : (
+                logoImage
+              )}
               <div className="flex flex-col">
                 <h1 className="text-xl font-extrabold text-slate-900 dark:text-white tracking-tight leading-none">
                   <span className="text-indigo-600">Foody </span>Office
@@ -718,31 +801,6 @@ const OrderPage: React.FC = () => {
                 </p>
               </div>
             </div>
-
-            <div className="hidden md:block h-10 w-[1px] bg-slate-200 dark:bg-zinc-700/30 mx-2"></div>
-
-            {!orderingAllowed && orderingMessage && (
-              <div className="flex items-center gap-2 text-sm font-medium text-rose-700 dark:text-rose-400 bg-rose-50 dark:bg-rose-900/20 border border-rose-100 dark:border-rose-900/30 px-4 py-1.5 rounded-full">
-                <span className="text-lg">⏰</span>
-                {orderingMessage}
-              </div>
-            )}
-
-            {orderingAllowed && (
-              <div className="flex items-center gap-2 text-sm font-medium text-amber-700 dark:text-amber-400 bg-amber-50 dark:bg-amber-900/20 border border-amber-100 dark:border-amber-900/30 px-4 py-1.5 rounded-full max-[300px] overflow-hidden">
-                <span className="relative flex h-2 w-2 shrink-0">
-                  <span className="animate-ping absolute inline-flex h-full w-full rounded-full bg-amber-400 opacity-75"></span>
-                  <span className="relative inline-flex rounded-full h-2 w-2 bg-amber-500"></span>
-                </span>
-
-                <span
-                  key={activeInfoIndex}
-                  className="animate-fade-in-up text-center"
-                >
-                  {ORDER_INFO_MESSAGES[activeInfoIndex]}
-                </span>
-              </div>
-            )}
           </div>
 
           <div className="flex items-center gap-3">
@@ -799,7 +857,7 @@ const OrderPage: React.FC = () => {
                   className={`relative flex h-11 w-11 items-center justify-center rounded-2xl border text-xl shadow-lg transition hover:-translate-y-1 hover:scale-105 focus:outline-none focus:ring-4 active:scale-95 ${rewardStatus.state === "ready"
                       ? "animate-pulse border-amber-100/70 bg-gradient-to-br from-amber-300 via-orange-400 to-fuchsia-500 shadow-orange-500/40 focus:ring-amber-300 motion-reduce:animate-none"
                       : rewardStatus.state === "spun"
-                        ? "border-cyan-200/50 bg-gradient-to-br from-cyan-500 to-indigo-600 shadow-cyan-500/25 focus:ring-cyan-300"
+                        ? "border-cyan-200/50 bg-gradient-to-br from-cyan-500 to-indigo-600 xmas:from-emerald-500 xmas:to-teal-700 shadow-cyan-500/25 focus:ring-cyan-300"
                         : "border-violet-200/40 bg-gradient-to-br from-violet-600 to-indigo-700 shadow-violet-500/25 focus:ring-violet-300"
                     }`}
                   title={
@@ -1011,10 +1069,13 @@ const OrderPage: React.FC = () => {
               <button
                 type="button"
                 onClick={toggleCursorAnimation}
+                disabled={isChristmas}
                 title={
-                  cursorAnimationEnabled
-                    ? "Animasyonlu İmleç Aktif"
-                    : "Animasyonsuz İmleç Aktif"
+                  isChristmas
+                    ? "Noel temasında imleç efekti kapalı"
+                    : cursorAnimationEnabled
+                      ? "Animasyonlu İmleç Aktif"
+                      : "Animasyonsuz İmleç Aktif"
                 }
                 className="
       flex items-center
@@ -1029,6 +1090,10 @@ const OrderPage: React.FC = () => {
       dark:hover:bg-zinc-600
 
       transition-all
+
+      disabled:opacity-40
+      disabled:cursor-not-allowed
+      disabled:hover:bg-transparent
     "
               >
                 {/* Cursor Icon */}
@@ -1119,11 +1184,13 @@ const OrderPage: React.FC = () => {
                 onClick={toggleRainbowMode}
                 disabled={!cursorAnimationEnabled}
                 title={
-                  !cursorAnimationEnabled
-                    ? "Rainbow için animasyonlu imleci açın"
-                    : rainbowMode
-                      ? "Rainbow Mode Aktif"
-                      : "Rainbow Mode Kapalı"
+                  isChristmas
+                    ? "Noel temasında gökkuşağı modu kapalı"
+                    : !cursorAnimationEnabled
+                      ? "Rainbow için animasyonlu imleci açın"
+                      : rainbowMode
+                        ? "Rainbow Mode Aktif"
+                        : "Rainbow Mode Kapalı"
                 }
                 className="
       flex items-center
@@ -1241,8 +1308,8 @@ const OrderPage: React.FC = () => {
                   </button>
 
                   <div className="pointer-events-none absolute right-0 top-full z-[1200] w-64 origin-top-right translate-y-1 scale-95 pt-2 opacity-0 blur-[2px] transition duration-200 ease-out group-hover:translate-y-0 group-hover:scale-100 group-hover:opacity-100 group-hover:blur-0 group-focus-within:translate-y-0 group-focus-within:scale-100 group-focus-within:opacity-100 group-focus-within:blur-0">
-                    <div className="absolute right-3 top-0 h-3 w-3 -translate-y-0.5 rotate-45 border-l border-t border-slate-200 bg-white dark:border-zinc-700 dark:bg-[#151722]" />
-                    <div className="relative overflow-hidden rounded-2xl border border-slate-200/90 bg-white/95 p-4 text-left shadow-2xl shadow-slate-900/20 backdrop-blur-xl dark:border-zinc-700/90 dark:bg-[#151722]/95 dark:shadow-black/60">
+                    <div className="absolute right-3 top-0 h-3 w-3 -translate-y-0.5 rotate-45 border-l border-t border-slate-200 bg-white dark:border-zinc-700 dark:bg-[#151722] dark:xmas:bg-[#0d1a15]" />
+                    <div className="relative overflow-hidden rounded-2xl border border-slate-200/90 bg-white/95 p-4 text-left shadow-2xl shadow-slate-900/20 backdrop-blur-xl dark:border-zinc-700/90 dark:bg-[#151722]/95 dark:xmas:bg-[#0d1a15]/95 dark:shadow-black/60">
                       <div className="pointer-events-none absolute inset-x-0 top-0 h-px bg-gradient-to-r from-transparent via-indigo-400/60 to-transparent dark:via-violet-400/50" />
                       <div className="pointer-events-none absolute -right-8 -top-8 h-24 w-24 rounded-full bg-indigo-400/15 blur-2xl dark:bg-violet-500/20" />
                       <div className="pointer-events-none absolute -bottom-10 -left-8 h-20 w-20 rounded-full bg-cyan-400/10 blur-2xl dark:bg-indigo-500/10" />
@@ -1299,6 +1366,19 @@ const OrderPage: React.FC = () => {
           </div>
         </div>
       </header>
+
+      {/* Bilgi şeridi: sipariş açıkken bilgi mesajı, kapalıyken nedeni. Mesaj yoksa eski boşluk korunur. */}
+      {noticeMessages.length > 0 ? (
+        <div className="mb-6">
+          <OrderNotice
+            tone={orderingAllowed ? "info" : "closed"}
+            messages={noticeMessages}
+            activeIndex={orderingAllowed ? activeInfoIndex : 0}
+          />
+        </div>
+      ) : (
+        <div className="h-10" aria-hidden="true" />
+      )}
 
       <main className="max-w-7xl mx-auto px-6">
         {/* Countdown Timer */}
@@ -1463,7 +1543,7 @@ const OrderPage: React.FC = () => {
             onClick={() => setShowLeaderboard(false)}
             className="absolute inset-0 h-full w-full cursor-default bg-slate-950/45 backdrop-blur-sm animate-backdrop-fade"
           />
-          <div className="leaderboard-drawer absolute inset-x-0 bottom-0 h-[92dvh] overflow-hidden rounded-t-[2rem] border border-white/10 bg-slate-50 shadow-2xl dark:bg-zinc-950 sm:left-auto sm:right-0 sm:top-0 sm:h-full sm:w-[600 px] sm:max-w-[92vw] sm:rounded-none sm:rounded-l-[2rem]">
+          <div className="leaderboard-drawer absolute inset-x-0 bottom-0 h-[92dvh] overflow-hidden rounded-t-[2rem] border border-white/10 bg-slate-50 shadow-2xl dark:bg-zinc-950 sm:left-auto sm:right-0 sm:top-0 sm:h-full sm:w-[600px] sm:max-w-[92vw] sm:rounded-none sm:rounded-l-[2rem]">
             <Leaderboard
               onClose={() => setShowLeaderboard(false)}
               gameRefreshKey={gameLeaderboardRefreshKey}
@@ -1510,13 +1590,13 @@ const OrderPage: React.FC = () => {
       )}
 
       {/* Float Payment Button */}
-      {/* <FloatPayment
+      <FloatPayment
         orders={state.orders}
         menu={state.menu}
         currentUser={user?.username}
         currentUserId={user?.id}
         onUpdatePayment={handleUpdatePayment}
-      /> */}
+      />
       {/* Live Chat */}
       <LiveChat sseMessages={chatMessages} />
       <ChallengeCenter refreshKey={challengeRefreshKey} />
