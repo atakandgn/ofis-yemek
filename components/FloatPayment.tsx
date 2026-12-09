@@ -14,9 +14,9 @@ interface FloatPaymentProps {
 
 // Ödeme bilgileri — buraya gerçek bilgileri yazın
 const PAYMENT_INFO = {
-  iban: "TR02 0004 6008 2788 8000 0755 42",
-  accountHolder: "Atakan DOĞAN ",
-  bankName: "Akbank",
+  iban: "TR89 0011 1000 0000 0120 5299 42", // "TR02 0004 6008 2788 8000 0755 42",
+  accountHolder: "Muhammed Burak Yazal", // "Atakan DOĞAN ",
+  bankName: "QNB", // "Akbank",
   qrImage: "/qr-code.jpeg", // public klasörüne QR PNG dosyasını koyun
 };
 
@@ -307,7 +307,7 @@ const FloatPayment: React.FC<FloatPaymentProps> = ({
                     aria-label="QR kodunu büyük göster"
                   >
                     <img
-                      src={PAYMENT_INFO.qrImage}
+                      src={"PAYMENT_INFO.qrImage"}
                       alt="Ödeme QR Kodu"
                       className="w-32 h-32 object-contain rounded-lg"
                       onError={() => setIsQrImageError(true)}
