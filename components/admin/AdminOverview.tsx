@@ -3,6 +3,7 @@ import { AlertCircle, Banknote, Clock3, RefreshCw, ShoppingBag, Store, Users } f
 import type { AdminDashboardData } from "../../types";
 import { adminDashboardService } from "../../services/adminDashboardService";
 import { ChangeBadge, DailyTrendChart, RankingBars, money } from "./AdminAnalytics";
+import UnpaidList from "./UnpaidList";
 
 const AdminOverview: React.FC<{ refreshKey?: number }> = ({ refreshKey = 0 }) => {
   const [data, setData] = useState<AdminDashboardData | null>(null);
@@ -55,6 +56,8 @@ const AdminOverview: React.FC<{ refreshKey?: number }> = ({ refreshKey = 0 }) =>
       </div>
 
       {data.live.unpaidOrders > 0 && <div className="flex items-center gap-3 rounded-2xl border border-cyan-100 bg-cyan-50/70 px-4 py-3 text-cyan-800 dark:border-cyan-900/50 dark:bg-cyan-950/25 dark:text-cyan-200"><Clock3 className="h-5 w-5 shrink-0" /><p className="text-xs font-bold"><span className="font-black">{data.live.unpaidOrders} ödeme bekliyor.</span> Toplam bekleyen tutar {money(data.live.unpaidAmount)}.</p></div>}
+
+      {data.live.unpaidOrders > 0 && <UnpaidList refreshKey={refreshKey} />}
 
       <section data-tour="overview-performance" className="rounded-3xl border border-slate-200 bg-white p-5 shadow-sm dark:border-zinc-800 dark:bg-zinc-900 sm:p-6">
         <div className="flex flex-wrap items-end justify-between gap-3"><div><p className="text-[10px] font-black uppercase tracking-wider text-slate-400">{data.range.from} — {data.range.to}</p><h3 className="mt-1 text-lg font-black">Dönem performansı</h3></div><p className="text-[10px] font-bold text-slate-400">Önceki {data.range.days} gün ile karşılaştırma</p></div>
