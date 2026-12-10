@@ -6,9 +6,9 @@
   "scripts": {
     "dev": "concurrently \"npm run server\" \"npm run client\"",
     "server": "tsx watch --tsconfig tsconfig.server.json src/server.ts",
-    "server:old": "node server.js",
     "client": "vite",
     "build": "vite build",
+    "test:backup": "node --import tsx src/utils/backupRules.test.ts",
     "test:notifications": "node --import tsx src/services/notification-scheduler.test.ts",
     "test:seasons": "node --import tsx src/services/game-season.test.ts && node --import tsx src/utils/gameBadgeRules.test.ts",
     "test:rewards": "node --import tsx src/utils/gameRewardRules.test.ts && node --import tsx components/games/useRewardWheelAudio.test.ts",

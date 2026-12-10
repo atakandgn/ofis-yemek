@@ -110,8 +110,8 @@ SSE (`/api/events`) ile anlık event yayını:
 ### Veri Katmanı
 
 - SQLite (`data/database.db`)
-- Sunucu açılışında otomatik backup: `data/backup/database_YYYY-MM-DD_HH-mm-ss.db`
-- Maksimum **3** backup tutulur; eskiler otomatik silinir
+- Sunucu açılışında son yedek 7 günden eskiyse otomatik backup alınır: `data/backup/database_YYYY-MM-DD.db`
+- 45 günden eski yedekler silinir; en yeni yedek her zaman korunur (kurallar: `src/utils/backupRules.ts`)
 
 ---
 
@@ -168,7 +168,6 @@ Bu komut aynı anda çalıştırır:
 ```bash
 npm run server      # sadece backend (TypeScript, tsx ile)
 npm run client      # sadece frontend (Vite)
-npm run server:old  # eski legacy backend (server.js, node ile)
 ```
 
 ### Build
@@ -202,7 +201,6 @@ export const JWT_SECRET =
 export const DATA_DIR = path.join(ROOT_DIR, "data");
 export const DB_PATH = path.join(DATA_DIR, "database.db");
 export const BACKUP_DIR = path.join(DATA_DIR, "backup");
-export const MAX_BACKUPS = 3;
 ```
 
 ### Backend TypeScript Konfigürasyonu
@@ -212,7 +210,7 @@ Backend, kök dizindeki `tsconfig.server.json` ile ayrı bir TypeScript konfigü
 ### Veri Dizini
 
 - Ana DB: `data/database.db`
-- Backup dizini: `data/backup/` — en son 3 backup tutulur
+- Backup dizini: `data/backup/` — haftalık yedek, 45 gün saklanır
 
 ---
 
@@ -241,13 +239,12 @@ Sunucu ilk açılışta admin kullanıcı yoksa otomatik oluşturur.
 ├── vite.config.ts
 ├── tsconfig.json             ← Frontend TypeScript konfigürasyonu
 ├── tsconfig.server.json      ← Backend TypeScript konfigürasyonu
-├── server.js                 ← Eski legacy backend (server:old scripti ile çalışır)
 │
 ├── src/                      ← TypeScript backend kaynak kodu
 │   ├── server.ts             ← Giriş noktası (port dinleme)
 │   ├── app.ts                ← Express uygulama kurulumu, route bağlantıları
 │   ├── config/
-│   │   └── env.ts            ← PORT, JWT_SECRET, yol sabitleri, MAX_BACKUPS
+│   │   └── env.ts            ← PORT, JWT_SECRET, yol sabitleri
 │   ├── db/
 │   │   └── index.ts          ← SQLite bağlantısı, createTables, runMigrations, seedData
 │   ├── middlewares/
@@ -1133,7 +1130,7 @@ Leaderboard sıralaması:
 ### 13.1 Gün Başlangıcı
 
 1. `npm run dev` ile sistemi başlat.
-2. Sunucu startup sırasında DB otomatik yedeklenir (son 3 backup saklanır).
+2. Sunucu startup sırasında DB otomatik yedeklenir (haftada bir; 45 günden eskiler silinir).
 3. Admin panelinden menü, restoran ve saat ayarlarını kontrol et.
 
 ### 13.2 Sipariş Günü Akışı
@@ -1170,7 +1167,7 @@ Leaderboard sıralaması:
 - **Varsayılan admin şifresi** (`titan321`): production ortamında mutlaka değiştirilmeli.
 - **CORS**: `src/app.ts` içinde yapılandırılır; production'da `origin` kısıtlanmalı.
 - **HTTPS**: Production'da nginx veya Caddy gibi bir reverse proxy ile TLS sonlandırma önerilir.
-- **DB Backup**: `MAX_BACKUPS = 3` — son 3 backup tutulur. Daha fazlası için `src/config/env.ts` içindeki değeri artır.
+- **DB Backup**: Haftalık alınır, 45 gün saklanır. Süreler `src/utils/backupRules.ts` içindeki `BACKUP_INTERVAL_DAYS` / `BACKUP_RETENTION_DAYS` ile değiştirilebilir.
 - **Rate Limiting**: Henüz eklenmemiş; `express-rate-limit` paketi ile eklenebilir.
 
 ---

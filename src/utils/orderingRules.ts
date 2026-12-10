@@ -14,8 +14,7 @@ export function getLastWeekdayOfMonth(year: number, month: number): Date {
 }
 
 /** Returns the next monthly order date (last weekday of the current or next month). */
-export function getNextOrderDate(): Date {
-  const now = new Date();
+export function getNextOrderDate(now: Date = new Date()): Date {
   let year = now.getFullYear();
   let month = now.getMonth();
 
@@ -24,7 +23,10 @@ export function getNextOrderDate(): Date {
   const isToday = now.toDateString() === lastWeekday.toDateString();
   const pastNoon = now.getHours() >= 12;
 
-  if (now > lastWeekday || (isToday && pastNoon)) {
+  // Yalnızca tarih karşılaştır: sipariş günü sabahı "geçti" sayılmasın.
+  const todayMidnight = new Date(now.getFullYear(), now.getMonth(), now.getDate());
+
+  if (todayMidnight > lastWeekday || (isToday && pastNoon)) {
     month++;
     if (month > 11) {
       month = 0;

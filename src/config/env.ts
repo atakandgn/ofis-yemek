@@ -16,6 +16,4 @@ export const DATA_DIR = process.env.FOODY_DATA_DIR ? path.resolve(process.env.FO
 export const DB_PATH = path.join(DATA_DIR, "database.db");
 export const BACKUP_DIR = path.join(DATA_DIR, "backup");
 
-export const MAX_BACKUPS = 3;
-
 export const APP_TIMEZONE = process.env.APP_TIMEZONE ?? "Europe/Istanbul";

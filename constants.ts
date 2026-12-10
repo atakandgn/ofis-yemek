@@ -1,4 +1,10 @@
-export const API_BASE_URL = "http://10.3.0.208:3001/api"; // "http://192.168.1.62:3001/api";
+// API, sayfanın açıldığı makinenin 3001 portunda çalışır. Böylece sunucunun IP
+// adresi değişse de (DHCP) kod değiştirmek gerekmez. Farklı bir adres gerekirse
+// .env.local içinde VITE_API_URL tanımlanabilir.
+export const API_BASE_URL: string =
+  (import.meta as unknown as { env?: Record<string, string | undefined> }).env
+    ?.VITE_API_URL ??
+  `${window.location.protocol}//${window.location.hostname}:3001/api`;
 
 export const MENU_OPTIONS = [
   "1 tavuk döner",

@@ -1,43 +1,28 @@
 import Database from "better-sqlite3";
 import fs from "fs";
 import bcrypt from "bcryptjs";
-import { DB_PATH, DATA_DIR, BACKUP_DIR, MAX_BACKUPS } from "../config/env.js";
+import path from "path";
+import { DB_PATH, DATA_DIR, BACKUP_DIR } from "../config/env.js";
+import { planBackups } from "../utils/backupRules.js";
 
 // ─── Ensure directories exist ───────────────────────────────────────────────
 if (!fs.existsSync(DATA_DIR)) fs.mkdirSync(DATA_DIR, { recursive: true });
 
 // ─── Backup ─────────────────────────────────────────────────────────────────
+// Haftada bir yedek alınır, 45 günden eski yedekler silinir, en yeni yedek her
+// zaman kalır. Kurallar: src/utils/backupRules.ts
 if (fs.existsSync(DB_PATH)) {
-  if (!fs.existsSync(BACKUP_DIR)) fs.mkdirSync(BACKUP_DIR, { recursive: true });
-
-  const now = new Date();
-  const timestamp = now
-    .toISOString()
-    .replace(/T/, "_")
-    .replace(/:/g, "-")
-    .split(".")[0];
-  const backupFileName = `database_${timestamp}.db`;
-  const backupFilePath = BACKUP_DIR + "/" + backupFileName;
-
   try {
-    fs.copyFileSync(DB_PATH, backupFilePath);
-    console.log(`💾 Veritabanı yedeklendi: ${backupFileName}`);
+    if (!fs.existsSync(BACKUP_DIR)) fs.mkdirSync(BACKUP_DIR, { recursive: true });
+    const plan = planBackups(fs.readdirSync(BACKUP_DIR), new Date());
 
-    // Clean up old backups
-    const backupFiles = fs
-      .readdirSync(BACKUP_DIR)
-      .filter((f) => f.startsWith("database_") && f.endsWith(".db"))
-      .sort();
-
-    if (backupFiles.length > MAX_BACKUPS) {
-      const filesToDelete = backupFiles.slice(
-        0,
-        backupFiles.length - MAX_BACKUPS,
-      );
-      filesToDelete.forEach((file) => {
-        fs.unlinkSync(BACKUP_DIR + "/" + file);
-        console.log(`🗑️ Eski yedek silindi: ${file}`);
-      });
+    if (plan.create) {
+      fs.copyFileSync(DB_PATH, path.join(BACKUP_DIR, plan.create));
+      console.log(`💾 Veritabanı yedeklendi: ${plan.create}`);
+    }
+    for (const file of plan.remove) {
+      fs.unlinkSync(path.join(BACKUP_DIR, file));
+      console.log(`🗑️ Eski yedek silindi: ${file}`);
     }
   } catch (error) {
     console.error("❌ Veritabanı yedeği sırasında hata:", error);
