@@ -2,7 +2,7 @@ import React, { lazy, Suspense, useState, useEffect, useCallback, useMemo, useRe
 import { useNavigate } from "react-router-dom";
 import confetti from "canvas-confetti";
 import { toast } from "react-toastify";
-import { GameRewardStatus, Order, OrderState, OrderItem } from "../types";
+import { GameRewardStatus, Order, OrderState, OrderItem, PersonalOrderHistoryEntry } from "../types";
 import { orderService } from "../services/orderService";
 import { gameScoreService } from "../services/gameScoreService";
 import { useAuth } from "../context/AuthContext";
@@ -136,6 +136,25 @@ const OrderPage: React.FC = () => {
   const [manualNotificationOrder, setManualNotificationOrder] =
     useState<Order | null>(null);
   const [historyRefreshKey, setHistoryRefreshKey] = useState(0);
+  const [personalHistory, setPersonalHistory] = useState<PersonalOrderHistoryEntry[]>([]);
+
+  // Kişisel sipariş geçmişi: "Geçen seferkinin aynısı" kısayolu ve Foody Wrapped için.
+  useEffect(() => {
+    if (!token) return;
+    let cancelled = false;
+    orderService
+      .getPersonalHistory()
+      .then((data) => {
+        if (!cancelled) setPersonalHistory(data.history);
+      })
+      .catch(() => undefined);
+    return () => {
+      cancelled = true;
+    };
+  }, [token, historyRefreshKey]);
+
+  // Arşiv kayıtları en yeniden eskiye gelir.
+  const lastOrder = personalHistory[0] ?? null;
   const [challengeRefreshKey, setChallengeRefreshKey] = useState(0);
   const [prefillOrder, setPrefillOrder] = useState<{
     requestId: number;
@@ -1338,6 +1357,7 @@ const OrderPage: React.FC = () => {
               prefillOrder={prefillOrder}
               coupons={rewardStatus?.coupons ?? []}
               currentOrder={state.orders.find((order) => order.userId === user?.id) ?? null}
+              lastOrder={lastOrder}
             />
             <Summary orders={state.orders} menu={state.menu} />
           </div>

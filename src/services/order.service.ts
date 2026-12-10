@@ -248,9 +248,10 @@ export const orderService = {
 
   getPersonalHistory(userId: number) {
     return {
-      history: historyRepo.getForUser(userId).map(({ historyId, date, order }) => ({
+      history: historyRepo.getForUser(userId).map(({ historyId, date, restaurantName, order }) => ({
         id: historyId,
         date,
+        restaurantName,
         choices: order.choices,
         totalPrice: order.totalPrice,
         note: order.note ?? null,

@@ -1,4 +1,4 @@
-import React, { useState, useEffect, useMemo } from "react";
+import React, { useState, useEffect, useMemo, useRef } from "react";
 import { MENU_OPTIONS } from "../constants";
 import { GameCoupon, Order, OrderItem, MenuItem, Settings } from "../types";
 import { Select, QuantityStepper, SelectOption } from "./ui/FormElements";
@@ -19,6 +19,8 @@ interface OrderFormProps {
   } | null;
   coupons?: GameCoupon[];
   currentOrder?: Order | null;
+  /** Kullanıcının arşivdeki en son siparişi; "Geçen seferkinin aynısı" kısayolu için. */
+  lastOrder?: { choices: OrderItem[]; note?: string | null; date: string } | null;
 }
 
 const OrderForm: React.FC<OrderFormProps> = ({
@@ -32,6 +34,7 @@ const OrderForm: React.FC<OrderFormProps> = ({
   prefillOrder,
   coupons = [],
   currentOrder,
+  lastOrder,
 }) => {
   const { user } = useAuth();
   const [choices, setChoices] = useState<OrderItem[]>([
@@ -44,16 +47,6 @@ const OrderForm: React.FC<OrderFormProps> = ({
     setSelectedCouponId(currentOrder?.coupon?.id ?? null);
   }, [currentOrder?.coupon?.id]);
 
-  useEffect(() => {
-    if (!prefillOrder) return;
-    setChoices(
-      prefillOrder.choices.map((choice) => ({
-        item: choice.item,
-        quantity: choice.quantity,
-      })),
-    );
-    setNote(prefillOrder.note ?? "");
-  }, [prefillOrder]);
 
   // Geri sayım state
   const [countdown, setCountdown] = useState<{
@@ -126,6 +119,65 @@ const OrderForm: React.FC<OrderFormProps> = ({
     }));
   }, [menu]);
 
+  const [prefillNotice, setPrefillNotice] = useState<string | null>(null);
+
+  /** Menüde artık olmayan ürünleri atlayarak formu doldurur. */
+  const applyChoices = (items: OrderItem[], nextNote?: string | null) => {
+    const available = new Set(menuItems.map((m) => m.name));
+    const kept = items.filter((c) => available.has(c.item));
+    const skipped = items.filter((c) => !available.has(c.item)).map((c) => c.item);
+    setChoices(
+      kept.length > 0
+        ? kept.map((c) => ({ item: c.item, quantity: c.quantity }))
+        : [{ item: "", quantity: 1 }],
+    );
+    setNote(nextNote ?? "");
+    setPrefillNotice(
+      skipped.length > 0
+        ? `Bugünkü menüde olmadığı için eklenmedi: ${skipped.join(", ")}`
+        : null,
+    );
+  };
+
+  useEffect(() => {
+    if (!prefillOrder) return;
+    applyChoices(prefillOrder.choices, prefillOrder.note);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [prefillOrder]);
+
+  // ── Şansıma ne çıkarsa ────────────────────────────────────────────────────
+  const [rollingName, setRollingName] = useState<string | null>(null);
+  const rollTimer = useRef<ReturnType<typeof setInterval> | null>(null);
+  useEffect(() => () => {
+    if (rollTimer.current) clearInterval(rollTimer.current);
+  }, []);
+
+  const handleLuckyPick = () => {
+    if (menuItems.length === 0 || rollTimer.current) return;
+    const pick = () => menuItems[Math.floor(Math.random() * menuItems.length)];
+    const finish = () => {
+      const chosen = pick();
+      setRollingName(null);
+      applyChoices([{ item: chosen.name, quantity: 1 }], note);
+      setPrefillNotice(`🎲 Şansına ${chosen.name} çıktı! Beğenmezsen değiştirebilirsin.`);
+    };
+    const reduceMotion = window.matchMedia?.("(prefers-reduced-motion: reduce)").matches;
+    if (reduceMotion) return finish();
+
+    const startedAt = Date.now();
+    rollTimer.current = setInterval(() => {
+      if (Date.now() - startedAt >= 1400) {
+        clearInterval(rollTimer.current!);
+        rollTimer.current = null;
+        finish();
+        return;
+      }
+      setRollingName(pick().name);
+    }, 90);
+  };
+
+  const showRepeatLast = Boolean(lastOrder && !currentOrder && lastOrder.choices.length > 0);
+
   // Select options for menu
   const menuSelectOptions: SelectOption[] = useMemo(() => {
     return menuItems.map((item) => ({
@@ -185,6 +237,7 @@ const OrderForm: React.FC<OrderFormProps> = ({
     onSave(user.username, validChoices, note.trim() || null, selectedCouponId);
     setChoices([{ item: "", quantity: 1 }]);
     setNote("");
+    setPrefillNotice(null);
   };
 
   const getItemPrice = (itemName: string): number => {
@@ -586,6 +639,41 @@ const OrderForm: React.FC<OrderFormProps> = ({
               Adet & Ürün
             </span>
           </div>
+
+          {orderingAllowed && (
+            <div className="flex flex-wrap gap-2">
+              {showRepeatLast && lastOrder && (
+                <button
+                  type="button"
+                  onClick={() => applyChoices(lastOrder.choices, lastOrder.note)}
+                  disabled={rollingName !== null}
+                  title={lastOrder.choices.map((c) => `${c.quantity}x ${c.item}`).join(", ")}
+                  className="inline-flex items-center gap-1.5 rounded-xl border border-indigo-200 bg-indigo-50 px-3 py-2 text-xs font-bold text-indigo-700 transition hover:bg-indigo-100 disabled:opacity-50 dark:border-indigo-900/60 dark:bg-indigo-950/30 dark:text-indigo-300 dark:hover:bg-indigo-950/60"
+                >
+                  <span aria-hidden="true">↻</span> Geçen seferkinin aynısı
+                </button>
+              )}
+              <button
+                type="button"
+                onClick={handleLuckyPick}
+                disabled={rollingName !== null || menuItems.length === 0}
+                className="inline-flex items-center gap-1.5 rounded-xl border border-amber-200 bg-amber-50 px-3 py-2 text-xs font-bold text-amber-700 transition hover:bg-amber-100 disabled:opacity-60 dark:border-amber-900/60 dark:bg-amber-950/30 dark:text-amber-300 dark:hover:bg-amber-950/60"
+              >
+                <span aria-hidden="true" className={rollingName ? "inline-block animate-spin" : ""}>🎲</span>
+                {rollingName ? (
+                  <span className="min-w-[7rem] text-left" aria-live="polite">{rollingName}</span>
+                ) : (
+                  "Şansıma ne çıkarsa"
+                )}
+              </button>
+            </div>
+          )}
+
+          {prefillNotice && (
+            <p role="status" className="rounded-xl bg-slate-100 px-3 py-2 text-xs font-medium text-slate-600 dark:bg-zinc-800 dark:text-zinc-300">
+              {prefillNotice}
+            </p>
+          )}
 
           <div className="space-y-3">
             {choices.map((choice, index) => (

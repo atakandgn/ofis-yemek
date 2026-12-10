@@ -299,6 +299,7 @@ export interface GameRewardSpinResponse {
 export interface PersonalOrderHistoryEntry {
   id: number;
   date: string;
+  restaurantName?: string | null;
   choices: OrderItem[];
   totalPrice: number;
   note: string | null;
