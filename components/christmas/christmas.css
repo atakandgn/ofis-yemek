@@ -91,3 +91,143 @@
   0%, 100% { box-shadow: 0 12px 36px rgb(var(--c-indigo-600) / 0.38); }
   50% { box-shadow: 0 14px 42px rgb(var(--c-amber-500) / 0.58); }
 }
+
+/* ---- Noel Baba kızağı ve geyik sürüsü (SantaSleigh) ---- */
+.xmas-flight {
+  position: absolute;
+  left: 0;
+  width: max-content;
+  animation-timing-function: linear;
+  animation-fill-mode: both;
+  will-change: transform;
+  filter: drop-shadow(0 6px 10px rgb(0 0 0 / 0.25));
+}
+
+.xmas-flight-ltr { animation-name: xmas-fly-ltr; }
+.xmas-flight-rtl { animation-name: xmas-fly-rtl; }
+.xmas-herd { opacity: 0.85; }
+
+@keyframes xmas-fly-ltr {
+  from { transform: translate(calc(-100% - 2rem), 4vh); }
+  to { transform: translate(calc(100vw + 2rem), -5vh); }
+}
+
+@keyframes xmas-fly-rtl {
+  from { transform: translate(calc(100vw + 2rem), 4vh); }
+  to { transform: translate(calc(-100% - 2rem), -5vh); }
+}
+
+.xmas-bob { animation: xmas-bob 1.7s ease-in-out infinite; }
+
+@keyframes xmas-bob {
+  0%, 100% { transform: translateY(0) rotate(-1.5deg); }
+  50% { transform: translateY(-16px) rotate(1.5deg); }
+}
+
+/* Bacaklar dörtnala: ön ve arka çift ters zamanlı sallanır. */
+.xmas-leg {
+  transform-box: fill-box;
+  transform-origin: top center;
+  animation: xmas-gallop 0.42s ease-in-out infinite alternate;
+}
+
+.xmas-leg-b { animation-delay: -0.21s; }
+
+@keyframes xmas-gallop {
+  from { transform: rotate(-28deg); }
+  to { transform: rotate(24deg); }
+}
+
+.xmas-rudolph-nose {
+  filter: drop-shadow(0 0 4px #ff2d4a) drop-shadow(0 0 9px #ff2d4a);
+  animation: xmas-twinkle 0.9s ease-in-out infinite;
+}
+
+.xmas-wave {
+  transform-box: fill-box;
+  transform-origin: bottom left;
+  animation: xmas-wave 0.6s ease-in-out infinite alternate;
+}
+
+@keyframes xmas-wave {
+  from { transform: rotate(-14deg); }
+  to { transform: rotate(16deg); }
+}
+
+.xmas-reins {
+  display: block;
+  height: 2px;
+  background: #f2b632;
+  box-shadow: 0 0 6px #f2b632;
+}
+
+/* Kızağın arkasında parıldayan iz */
+.xmas-sparkles {
+  position: absolute;
+  right: 100%;
+  bottom: 30%;
+  display: flex;
+  gap: 0.35rem;
+  font-size: 0.9rem;
+}
+
+.xmas-sparkles > span { animation: xmas-sparkle 0.8s ease-in-out infinite alternate; }
+.xmas-sparkles > span:nth-child(2) { animation-delay: -0.3s; font-size: 0.7rem; }
+.xmas-sparkles > span:nth-child(3) { animation-delay: -0.55s; font-size: 0.55rem; }
+
+@keyframes xmas-sparkle {
+  from { opacity: 0.2; transform: scale(0.6) translateY(4px); }
+  to { opacity: 1; transform: scale(1.15) translateY(-3px); }
+}
+
+/* "Ho ho ho!" balonları: kızaktan fırlayıp yukarı süzülür */
+.xmas-ho {
+  position: absolute;
+  bottom: 100%;
+  white-space: nowrap;
+  padding: 0.3rem 0.75rem;
+  border-radius: 999px;
+  background: #fffdf7;
+  color: #c0213a;
+  font-weight: 900;
+  font-size: clamp(0.8rem, 1.6vw, 1.05rem);
+  box-shadow: 0 6px 18px rgb(192 33 58 / 0.35), 0 0 0 2px #f2b632;
+  opacity: 0;
+  animation: xmas-ho 1.9s ease-out both;
+}
+
+@keyframes xmas-ho {
+  0% { opacity: 0; transform: translateY(10px) scale(0.3) rotate(-8deg); }
+  18% { opacity: 1; transform: translateY(-6px) scale(1.15) rotate(4deg); }
+  30% { transform: translateY(-10px) scale(1) rotate(-2deg); }
+  75% { opacity: 1; }
+  100% { opacity: 0; transform: translateY(-56px) scale(0.95) rotate(0deg); }
+}
+
+/* Kızağa tıklayınca ekranın ortasında kocaman HO HO HO! */
+.xmas-big-ho {
+  position: absolute;
+  left: 50%;
+  top: 38%;
+  white-space: nowrap;
+  font-size: clamp(2.6rem, 11vw, 8rem);
+  font-weight: 900;
+  letter-spacing: -0.02em;
+  color: #fffdf7;
+  -webkit-text-stroke: 3px #c0213a;
+  text-shadow: 0 0 24px rgb(242 182 50 / 0.9), 6px 6px 0 #2f9e6a;
+  animation: xmas-big-ho 2.2s cubic-bezier(0.2, 1.4, 0.4, 1) both;
+}
+
+@keyframes xmas-big-ho {
+  0% { opacity: 0; transform: translate(-50%, -50%) scale(0.2) rotate(-20deg); }
+  25% { opacity: 1; transform: translate(-50%, -50%) scale(1.1) rotate(4deg); }
+  40% { transform: translate(-50%, -50%) scale(1) rotate(-3deg); }
+  80% { opacity: 1; transform: translate(-50%, -50%) scale(1.02) rotate(2deg); }
+  100% { opacity: 0; transform: translate(-50%, -70%) scale(1.3) rotate(0deg); }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .xmas-flight,
+  .xmas-big-ho { display: none; }
+}
