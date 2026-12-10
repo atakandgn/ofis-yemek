@@ -190,8 +190,13 @@ export function useAdminData() {
       }
     };
 
-    eventSource.onerror = () => {
-      eventSource.close();
+    // Bağlantı koparsa (ör. sunucu yeniden başladı) EventSource kendisi yeniden
+    // bağlanır; burada kapatmak canlı güncellemeyi sayfa yenilenene kadar
+    // öldürüyordu. Yeniden bağlanınca, kopukken kaçan değişiklikler için veriyi tazele.
+    let hasConnected = false;
+    eventSource.onopen = () => {
+      if (hasConnected) loadData();
+      hasConnected = true;
     };
 
     return () => {

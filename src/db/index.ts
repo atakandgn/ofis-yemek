@@ -4,6 +4,7 @@ import bcrypt from "bcryptjs";
 import path from "path";
 import { DB_PATH, DATA_DIR, BACKUP_DIR } from "../config/env.js";
 import { planBackups } from "../utils/backupRules.js";
+import { calculateOrderScore } from "../utils/orderScore.js";
 
 // ─── Ensure directories exist ───────────────────────────────────────────────
 if (!fs.existsSync(DATA_DIR)) fs.mkdirSync(DATA_DIR, { recursive: true });
@@ -1251,7 +1252,7 @@ function seedData(): void {
     .all() as Array<{ id: number; total_orders: number; total_spent: number }>;
 
   for (const user of users) {
-    const score = user.total_orders * 10 + user.total_spent / 10;
+    const score = calculateOrderScore(user);
     db.prepare("UPDATE users SET score = ? WHERE id = ?").run(score, user.id);
   }
   if (users.length > 0) {

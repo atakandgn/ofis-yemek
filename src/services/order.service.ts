@@ -19,6 +19,7 @@ import { db } from "../db/index.js";
 import { gameRewardRepo } from "../repositories/game-reward.repo.js";
 import { APP_TIMEZONE } from "../config/env.js";
 import { zonedDateKey } from "../utils/notificationSchedule.js";
+import { calculateOrderScore } from "../utils/orderScore.js";
 
 function normalizeActiveOrderChoices(
   choices: OrderItem[],
@@ -186,7 +187,7 @@ export const orderService = {
       }
 
       const stats = userRepo.getStats(userId)!;
-      const newScore = stats.total_orders * 10 + stats.total_spent / 10;
+      const newScore = calculateOrderScore(stats);
       userRepo.updateScore(userId, newScore);
     })();
     syncOrderLeaguePodiumBadges();
@@ -225,7 +226,7 @@ export const orderService = {
 
       const stats = userRepo.getStats(targetUserId);
       if (stats) {
-        const newScore = stats.total_orders * 10 + stats.total_spent / 10;
+        const newScore = calculateOrderScore(stats);
         userRepo.updateScore(targetUserId, newScore);
       }
     }
@@ -344,7 +345,7 @@ export const orderService = {
       );
       for (const order of orders) {
         const stats = userRepo.getStats(order.userId);
-        if (stats) userRepo.updateScore(order.userId, stats.total_orders * 15 + stats.total_spent / 10);
+        if (stats) userRepo.updateScore(order.userId, calculateOrderScore(stats));
       }
       const restaurant = restaurantRepo.getActive();
       historyRepo.create(
