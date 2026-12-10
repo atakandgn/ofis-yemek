@@ -4,6 +4,8 @@ export interface RestaurantRow {
   id: number;
   name: string;
   is_active: number;
+  is_vote_banned: number;
+  vote_ban_reason: string | null;
   created_at: string;
 }
 
@@ -11,6 +13,8 @@ export interface Restaurant {
   id: number;
   name: string;
   isActive: boolean;
+  isVoteBanned: boolean;
+  voteBanReason: string | null;
   createdAt: string;
 }
 
@@ -19,6 +23,8 @@ function formatRestaurant(r: RestaurantRow): Restaurant {
     id: r.id,
     name: r.name,
     isActive: r.is_active === 1,
+    isVoteBanned: r.is_vote_banned === 1,
+    voteBanReason: r.vote_ban_reason,
     createdAt: r.created_at,
   };
 }

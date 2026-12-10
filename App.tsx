@@ -12,7 +12,9 @@ const AdminPage = lazy(() => import('./pages/AdminPage'));
 const UserSettingsPage = lazy(() => import('./pages/UserSettingsPage'));
 //@ts-ignore
 import './index.css';
+import './components/christmas/christmas.css';
 const SplashCursor = lazy(() => import('./components/backgrounds/SplashCursor'));
+const ChristmasEffects = lazy(() => import('./components/christmas/ChristmasEffects'));
 import { CursorAnimationProvider, useCursorAnimation } from './context/CursorAnimationContext';
 import ProfileCompletionModal from './components/ProfileCompletionModal';
 import PageLoader from './components/ui/PageLoader';
@@ -102,7 +104,7 @@ const PublicRoute: React.FC<{ children: React.ReactNode }> = ({ children }) => {
 const AppRoutes: React.FC = () => {
   const isDark = document.documentElement.classList.contains('dark');
 
-  const { hue } = useThemeColor();
+  const { hue, isChristmas } = useThemeColor();
   const themeColor = hslToHex(hue, 70, 50);
   const {
     cursorAnimationEnabled,
@@ -126,8 +128,15 @@ const AppRoutes: React.FC = () => {
       />
 
 
-      {/* Animated Cursor */}
-      {cursorAnimationEnabled && (
+      {/* Noel efektleri: kar yağışı ve ışık dizisi (yalnızca Noel temasında) */}
+      {isChristmas && (
+        <Suspense fallback={null}>
+          <ChristmasEffects />
+        </Suspense>
+      )}
+
+      {/* Animated Cursor: Noel temasında kapalı, kayıtlı tercih korunur */}
+      {cursorAnimationEnabled && !isChristmas && (
         <Suspense fallback={null}><SplashCursor
 
           /*

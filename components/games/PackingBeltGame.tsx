@@ -1,5 +1,6 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import confetti from "canvas-confetti";
+import { themedConfettiColors } from "../../utils/themedConfetti";
 import { CheckCircle2, Clock3, PackageCheck, ShieldCheck, SkipForward, Trophy } from "lucide-react";
 import GameImpactOverlay from "./GameImpactOverlay";
 import GameSoundButton from "./GameSoundButton";
@@ -120,7 +121,7 @@ const PackingBeltGame: React.FC<MiniGameProps> = ({
           particleCount: 100,
           spread: 95,
           origin: { x: 0.5, y: 0.58 },
-          colors: ["#0ea5e9", "#6366f1", "#10b981", "#f59e0b"],
+          colors: themedConfettiColors(["#0ea5e9", "#6366f1", "#10b981", "#f59e0b"]),
           zIndex: 1400,
           disableForReducedMotion: true,
         });

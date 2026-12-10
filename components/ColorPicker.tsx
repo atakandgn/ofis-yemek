@@ -1,4 +1,5 @@
 import React, { useState, useRef, useEffect } from 'react';
+import { Check, TreePine } from 'lucide-react';
 import { useThemeColor } from '../context/ThemeColorContext';
 
 const PRESET_COLORS: { name: string; hue: number; hex?: string }[] = [
@@ -22,8 +23,11 @@ const PRESET_COLORS: { name: string; hue: number; hex?: string }[] = [
   { name: 'Violet', hue: 258 },
 ];
 
+// Noel temasının renk şeridi: kızılcık, altın, çam yeşili
+const CHRISTMAS_STRIP = 'linear-gradient(90deg, #c0213a, #e3a82b, #2f9e6a)';
+
 const ColorPicker: React.FC = () => {
-  const { hue, setHue } = useThemeColor();
+  const { hue, setHue, isChristmas, christmasAvailable, selectChristmas } = useThemeColor();
   const [open, setOpen] = useState(false);
   const ref = useRef<HTMLDivElement>(null);
 
@@ -46,7 +50,8 @@ const ColorPicker: React.FC = () => {
   }, [open]);
 
   const currentColor = `hsl(${hue}, 67%, 44%)`;
-  const currentName = PRESET_COLORS.find(c => c.hue === hue)?.name || 'Özel';
+  const currentName = isChristmas ? 'Noel' : PRESET_COLORS.find(c => c.hue === hue)?.name || 'Özel';
+  const swatchStyle = isChristmas ? { background: CHRISTMAS_STRIP } : { backgroundColor: currentColor };
 
   return (
     <div className="relative" ref={ref}>
@@ -57,7 +62,7 @@ const ColorPicker: React.FC = () => {
       >
         <div
           className="w-5 h-5 rounded-full ring-2 ring-white dark:ring-zinc-600 transition-colors shadow-inner"
-          style={{ backgroundColor: currentColor }}
+          style={swatchStyle}
         />
       </button>
 
@@ -72,17 +77,45 @@ const ColorPicker: React.FC = () => {
               </div>
               <div
                 className="w-8 h-8 rounded-xl shadow-md transition-colors"
-                style={{ backgroundColor: currentColor }}
+                style={swatchStyle}
               />
             </div>
           </div>
+
+          {/* Noel teması */}
+          {christmasAvailable && (
+            <div className="px-3 pt-3">
+              <button
+                type="button"
+                onClick={selectChristmas}
+                aria-pressed={isChristmas}
+                className={`flex w-full items-center gap-3 rounded-xl border px-3 py-2.5 text-left transition-all hover:scale-[1.01] ${
+                  isChristmas
+                    ? 'border-indigo-500 bg-indigo-50 ring-2 ring-indigo-200 dark:bg-indigo-950/30 dark:ring-indigo-900'
+                    : 'border-slate-200 hover:border-indigo-300 dark:border-zinc-600'
+                }`}
+              >
+                <span
+                  className="flex h-9 w-9 shrink-0 items-center justify-center rounded-lg text-white shadow-inner"
+                  style={{ background: CHRISTMAS_STRIP }}
+                >
+                  <TreePine className="h-5 w-5 drop-shadow" aria-hidden="true" />
+                </span>
+                <span className="min-w-0 flex-1">
+                  <span className="block text-sm font-bold text-slate-800 dark:text-white">Noel</span>
+                  <span className="block text-xs text-slate-400 dark:text-zinc-500">Kar yağışı ve ışık dizisiyle</span>
+                </span>
+                {isChristmas && <Check className="h-4 w-4 shrink-0 text-indigo-600 dark:text-indigo-400" aria-hidden="true" />}
+              </button>
+            </div>
+          )}
 
           {/* Preset Colors Grid */}
           <div className="p-3">
             <p className="text-[10px] font-bold text-slate-400 dark:text-zinc-500 uppercase tracking-wider mb-2 px-1">Hazır Renkler</p>
             <div className="grid grid-cols-6 gap-2">
               {PRESET_COLORS.map((color) => {
-                const isSelected = color.hue === hue;
+                const isSelected = !isChristmas && color.hue === hue;
                 const bgColor = color.hex ?? `hsl(${color.hue}, 67%, 44%)`;
 
                 return (

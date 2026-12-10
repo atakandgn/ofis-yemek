@@ -310,7 +310,7 @@ const ChallengeCenter: React.FC<ChallengeCenterProps> = ({ refreshKey }) => {
         }}
         aria-label={currentChallenge ? "Aktif meydan okumayı aç" : "Arkadaşına meydan oku"}
         title={currentChallenge ? "Meydan okumaya dön" : "Arkadaşına meydan oku"}
-        className="challenge-cta group fixed bottom-24 right-5 z-[900] flex h-14 items-center gap-3 rounded-2xl border border-white/70 bg-gradient-to-r from-rose-600 via-red-600 to-orange-500 px-4 text-white shadow-[0_12px_36px_rgba(225,29,72,0.42)] outline-none transition duration-300 hover:-translate-y-1 hover:scale-[1.035] hover:shadow-[0_16px_44px_rgba(225,29,72,0.55)] focus-visible:ring-4 focus-visible:ring-rose-300 active:translate-y-0 active:scale-[0.98] motion-reduce:transform-none sm:right-6 sm:px-5"
+        className="challenge-cta group fixed bottom-24 right-5 z-[900] flex h-14 items-center gap-3 rounded-2xl border border-white/70 bg-gradient-to-r from-rose-600 via-red-600 to-orange-500 px-4 text-white shadow-[0_12px_36px_rgb(var(--c-rose-600)/0.42)] outline-none transition duration-300 hover:-translate-y-1 hover:scale-[1.035] hover:shadow-[0_16px_44px_rgba(225,29,72,0.55)] focus-visible:ring-4 focus-visible:ring-rose-300 active:translate-y-0 active:scale-[0.98] motion-reduce:transform-none sm:right-6 sm:px-5"
       >
         <span aria-hidden="true" className="challenge-cta-orbit challenge-cta-orbit-one" />
         <span aria-hidden="true" className="challenge-cta-orbit challenge-cta-orbit-two" />
@@ -325,7 +325,7 @@ const ChallengeCenter: React.FC<ChallengeCenterProps> = ({ refreshKey }) => {
         <span aria-hidden="true" className="challenge-cta-spark challenge-cta-spark-one" />
         <span aria-hidden="true" className="challenge-cta-spark challenge-cta-spark-two" />
         {data.challenges.some((challenge) => challenge.status === "pending" && challenge.opponent.id === user.id) && (
-          <span className="absolute -right-1 -top-1 z-[2] h-3.5 w-3.5 rounded-full border-2 border-white bg-amber-300 shadow-[0_0_14px_rgba(252,211,77,0.95)]" />
+          <span className="absolute -right-1 -top-1 z-[2] h-3.5 w-3.5 rounded-full border-2 border-white bg-amber-300 shadow-[0_0_14px_rgb(var(--c-amber-300)/0.95)]" />
         )}
       </button>
 

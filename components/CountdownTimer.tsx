@@ -1,6 +1,7 @@
 import { CalendarClock } from "lucide-react";
 import React, { useState, useEffect } from "react";
 import confetti from "canvas-confetti";
+import { themedConfettiColors } from "../utils/themedConfetti";
 
 // Ayın son iş gününü hesapla
 const getLastWeekdayOfMonth = (year: number, month: number): Date => {
@@ -143,7 +144,7 @@ const CountdownTimer: React.FC = () => {
     // Çözünürlüğü yüksek tutmak için buradaki scalar'ı 3 yapıyoruz
     const moneyBill = confetti.shapeFromText({ text: "💸", scalar: 3 });
     const coin = confetti.shapeFromText({ text: "💰", scalar: 3 });
-    const colors = ["#10b981", "#0ea5e9", "#fbbf24", "#f43f5e"];
+    const colors = themedConfettiColors(["#10b981", "#0ea5e9", "#fbbf24", "#f43f5e"]);
 
     const frame = () => {
       // --- SOL TARAFTAN FIRLATILANLAR ---

@@ -5,15 +5,37 @@ import React, {
   useEffect,
   useCallback,
 } from "react";
+import { CHRISTMAS_THEME_ENABLED } from "../constants";
+import {
+  DEFAULT_THEME_HUE,
+  THEME_HUE_STORAGE_KEY,
+  THEME_PRESET_STORAGE_KEY,
+  ThemePreset,
+  applyThemeAttribute,
+  parseStoredHue,
+  readStored,
+  resolveThemePreset,
+  writeStored,
+} from "../utils/themePreset";
 
 interface ThemeColorContextType {
   hue: number;
+  /** Kendi rengini seçer ve Noel'den çıkar. */
   setHue: (hue: number) => void;
+  preset: ThemePreset;
+  isChristmas: boolean;
+  /** Noel bayrağı açık mı: seçicide Noel seçeneği gösterilir. */
+  christmasAvailable: boolean;
+  selectChristmas: () => void;
 }
 
 const ThemeColorContext = createContext<ThemeColorContextType>({
-  hue: 234,
+  hue: DEFAULT_THEME_HUE,
   setHue: () => {},
+  preset: "custom",
+  isChristmas: false,
+  christmasAvailable: false,
+  selectChristmas: () => {},
 });
 
 export const useThemeColor = () => useContext(ThemeColorContext);
@@ -180,17 +202,34 @@ const generateCSS = (hue: number): string => {
 export const ThemeColorProvider: React.FC<{ children: React.ReactNode }> = ({
   children,
 }) => {
-  const [hue, setHueState] = useState<number>(() => {
-    const saved = localStorage.getItem("themeHue");
-    return saved ? parseInt(saved, 10) : 234; // indigo default
-  });
+  const [hue, setHueState] = useState<number>(() =>
+    parseStoredHue(readStored(THEME_HUE_STORAGE_KEY)),
+  );
+  const [preset, setPreset] = useState<ThemePreset>(() =>
+    resolveThemePreset({
+      enabled: CHRISTMAS_THEME_ENABLED,
+      stored: readStored(THEME_PRESET_STORAGE_KEY),
+    }),
+  );
 
+  // Kendi rengini seçen kullanıcı Noel'den çıkar; Noel bir daha zorlanmaz.
   const setHue = useCallback((h: number) => {
     setHueState(h);
-    localStorage.setItem("themeHue", h.toString());
+    setPreset("custom");
+    writeStored(THEME_HUE_STORAGE_KEY, h.toString());
+    writeStored(THEME_PRESET_STORAGE_KEY, "custom");
+  }, []);
+
+  const selectChristmas = useCallback(() => {
+    if (!CHRISTMAS_THEME_ENABLED) return;
+    setPreset("christmas");
+    writeStored(THEME_PRESET_STORAGE_KEY, "christmas");
   }, []);
 
   useEffect(() => {
+    // Noel'de renkleri <html data-theme="christmas"> altındaki değişkenler taşır; ton CSS'i boşaltılır.
+    applyThemeAttribute(document.documentElement, preset);
+
     const STYLE_ID = "dynamic-theme-colors";
     let styleEl = document.getElementById(STYLE_ID) as HTMLStyleElement | null;
     if (!styleEl) {
@@ -198,15 +237,24 @@ export const ThemeColorProvider: React.FC<{ children: React.ReactNode }> = ({
       styleEl.id = STYLE_ID;
       document.head.appendChild(styleEl);
     }
-    styleEl.textContent = generateCSS(hue);
+    styleEl.textContent = preset === "christmas" ? "" : generateCSS(hue);
 
     return () => {
       // Don't remove on unmount to avoid flash
     };
-  }, [hue]);
+  }, [preset, hue]);
 
   return (
-    <ThemeColorContext.Provider value={{ hue, setHue }}>
+    <ThemeColorContext.Provider
+      value={{
+        hue,
+        setHue,
+        preset,
+        isChristmas: preset === "christmas",
+        christmasAvailable: CHRISTMAS_THEME_ENABLED,
+        selectChristmas,
+      }}
+    >
       {children}
     </ThemeColorContext.Provider>
   );

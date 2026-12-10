@@ -1,6 +1,7 @@
 import React, { useCallback, useEffect, useRef, useState, lazy, Suspense } from "react";
 import ReactDOM from "react-dom";
 import confetti from "canvas-confetti";
+import { themedConfettiColors } from "../utils/themedConfetti";
 import {
   ArrowLeft,
   ArrowRight,
@@ -127,7 +128,7 @@ const BossBattleModal: React.FC<BossBattleModalProps> = ({
       spread: 65,
       startVelocity: 24,
       origin: { x: 0.42, y: 0.55 },
-      colors: ["#6366f1", "#8b5cf6", "#f59e0b", "#f43f5e"],
+      colors: themedConfettiColors(["#6366f1", "#8b5cf6", "#f59e0b", "#f43f5e"]),
       zIndex: 1400,
       disableForReducedMotion: true,
     });
@@ -136,7 +137,7 @@ const BossBattleModal: React.FC<BossBattleModalProps> = ({
       spread: 65,
       startVelocity: 24,
       origin: { x: 0.58, y: 0.55 },
-      colors: ["#6366f1", "#8b5cf6", "#06b6d4", "#f59e0b"],
+      colors: themedConfettiColors(["#6366f1", "#8b5cf6", "#06b6d4", "#f59e0b"]),
       zIndex: 1400,
       disableForReducedMotion: true,
     });

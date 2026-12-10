@@ -219,7 +219,7 @@ const RewardWheelModal: React.FC<RewardWheelModalProps> = ({ status, gamesEnable
 
   return ReactDOM.createPortal(
     <div
-      className="fixed inset-0 z-[1500] flex items-center justify-center overflow-y-auto bg-[#070817]/90 p-3 backdrop-blur-xl sm:p-6"
+      className="fixed inset-0 z-[1500] flex items-center justify-center overflow-y-auto bg-[#070817]/90 xmas:bg-[#08120e]/90 p-3 backdrop-blur-xl sm:p-6"
       onMouseDown={(event) => {
         if (event.target === event.currentTarget && !spinning) onClose();
       }}
@@ -232,7 +232,7 @@ const RewardWheelModal: React.FC<RewardWheelModalProps> = ({ status, gamesEnable
           if (status.state === "ready" && stage === "idle") audio.startReadyMusic();
           if (inactiveView) audio.startInactiveMusic();
         }}
-        className={`relative my-auto w-full max-w-4xl overflow-hidden rounded-[2rem] border border-white/10 bg-[#0b0d22] text-white shadow-[0_30px_120px_rgba(0,0,0,.65)] ${stage === "loss" && !reducedMotion ? "animate-wheel-loss-shake" : ""} ${stage === "win" ? "animate-wheel-win-glow" : ""}`}
+        className={`relative my-auto w-full max-w-4xl overflow-hidden rounded-[2rem] border border-white/10 bg-[#0b0d22] xmas:bg-[#0d1a15] text-white shadow-[0_30px_120px_rgba(0,0,0,.65)] ${stage === "loss" && !reducedMotion ? "animate-wheel-loss-shake" : ""} ${stage === "win" ? "animate-wheel-win-glow" : ""}`}
       >
         <div className="pointer-events-none absolute inset-0 bg-[radial-gradient(circle_at_20%_10%,rgba(124,58,237,.28),transparent_34%),radial-gradient(circle_at_85%_75%,rgba(14,165,233,.18),transparent_32%)]" />
         <div className="pointer-events-none absolute inset-0 opacity-[0.06] [background-image:linear-gradient(rgba(255,255,255,.8)_1px,transparent_1px),linear-gradient(90deg,rgba(255,255,255,.8)_1px,transparent_1px)] [background-size:30px_30px]" />
@@ -325,7 +325,7 @@ const RewardWheelModal: React.FC<RewardWheelModalProps> = ({ status, gamesEnable
                 <p className="mt-1 text-lg font-black">{countedCompletedGames}/{status.requiredGames} görev hazır</p>
               </div>
               <div className="relative h-14 w-14 rounded-full bg-[conic-gradient(#34d399_var(--progress),rgba(255,255,255,.08)_0)] p-1" style={{ "--progress": `${completionPercent}%` } as React.CSSProperties}>
-                <div className="flex h-full w-full items-center justify-center rounded-full bg-[#11142b] text-xs font-black">{completionPercent}%</div>
+                <div className="flex h-full w-full items-center justify-center rounded-full bg-[#11142b] xmas:bg-[#12241d] text-xs font-black">{completionPercent}%</div>
               </div>
             </div>
 
@@ -375,14 +375,14 @@ const RewardWheelModal: React.FC<RewardWheelModalProps> = ({ status, gamesEnable
                 </>
               )}
               <div className={`absolute left-1/2 top-[-18px] z-20 -translate-x-1/2 text-5xl text-white drop-shadow-[0_5px_12px_rgba(0,0,0,.8)] ${spinning && !reducedMotion ? "animate-wheel-pointer-rattle" : ""}`}>▼</div>
-              <div className="absolute inset-[-10px] rounded-full border border-violet-300/25 bg-[#171a38] shadow-[inset_0_0_20px_rgba(255,255,255,.08)]">
+              <div className="absolute inset-[-10px] rounded-full border border-violet-300/25 bg-[#171a38] xmas:bg-[#183128] shadow-[inset_0_0_20px_rgba(255,255,255,.08)]">
                 {Array.from({ length: 16 }, (_, index) => {
                   const angle = index * 22.5;
                   return <span key={index} className={`absolute left-1/2 top-1/2 h-2.5 w-2.5 rounded-full transition duration-75 ${activeLight === index || (status.state === "ready" && !spinning) ? "bg-amber-200 shadow-[0_0_12px_#fbbf24]" : "bg-white/20"}`} style={{ transform: `translate(-50%, -50%) rotate(${angle}deg) translateY(-168px)` }} />;
                 })}
               </div>
               <div
-                className={`relative h-full w-full rounded-full border-[8px] border-[#f7d66b] shadow-[0_0_45px_rgba(139,92,246,.35),inset_0_0_35px_rgba(0,0,0,.35)] transition-[transform] ease-[cubic-bezier(.08,.7,.08,1)] ${status.state === "locked" ? "saturate-[.55] brightness-75" : ""}`}
+                className={`relative h-full w-full rounded-full border-[8px] border-[#f7d66b] shadow-[0_0_45px_rgb(var(--c-violet-500)/.35),inset_0_0_35px_rgba(0,0,0,.35)] transition-[transform] ease-[cubic-bezier(.08,.7,.08,1)] ${status.state === "locked" ? "saturate-[.55] brightness-75" : ""}`}
                 style={{
                   transform: `rotate(${rotation}deg)`,
                   transitionDuration: `${reducedMotion ? 450 : 4400}ms`,
@@ -393,7 +393,7 @@ const RewardWheelModal: React.FC<RewardWheelModalProps> = ({ status, gamesEnable
                   <span key={`${label}-${angle}`} className="absolute left-1/2 top-1/2 text-xs font-black tracking-wider text-white drop-shadow-[0_2px_4px_rgba(0,0,0,.8)] sm:text-sm" style={{ transform: `translate(-50%, -50%) rotate(${angle}deg) translateY(-128px) rotate(${-angle}deg)` }}>{label}</span>
                 ))}
               </div>
-              <button type="button" onClick={spin} disabled={spinning || status.state !== "ready"} aria-label={status.state === "ready" ? "Ödül çarkını çevir" : "Ödül çarkı kilitli"} className={`absolute left-1/2 top-1/2 z-20 flex h-24 w-24 -translate-x-1/2 -translate-y-1/2 flex-col items-center justify-center rounded-full border-[6px] border-white text-xs font-black shadow-[0_8px_30px_rgba(0,0,0,.55)] transition ${status.state === "ready" ? "bg-gradient-to-br from-amber-300 via-orange-400 to-rose-500 text-slate-950 hover:scale-105 active:scale-95" : "bg-[#15182f] text-slate-400"} ${stage === "spinning" ? "animate-wheel-center-charge" : ""}`}>
+              <button type="button" onClick={spin} disabled={spinning || status.state !== "ready"} aria-label={status.state === "ready" ? "Ödül çarkını çevir" : "Ödül çarkı kilitli"} className={`absolute left-1/2 top-1/2 z-20 flex h-24 w-24 -translate-x-1/2 -translate-y-1/2 flex-col items-center justify-center rounded-full border-[6px] border-white text-xs font-black shadow-[0_8px_30px_rgba(0,0,0,.55)] transition ${status.state === "ready" ? "bg-gradient-to-br from-amber-300 via-orange-400 to-rose-500 text-slate-950 hover:scale-105 active:scale-95" : "bg-[#15182f] xmas:bg-[#13271f] text-slate-400"} ${stage === "spinning" ? "animate-wheel-center-charge" : ""}`}>
                 {spinning ? <Loader2 className="h-7 w-7 animate-spin" /> : status.state === "locked" ? <LockKeyhole className="h-7 w-7" /> : status.state === "spun" ? <Check className="h-7 w-7" /> : <Gift className="h-7 w-7" />}
                 <span className="mt-1">{spinning ? "DÖNÜYOR" : status.state === "ready" ? "ÇEVİR" : status.state === "spun" ? "TAMAM" : "KİLİTLİ"}</span>
               </button>

@@ -9,6 +9,8 @@ import {
 } from "lucide-react";
 import { useAuth } from "../context/AuthContext";
 import LightRays from "./backgrounds/LightRays";
+import ChristmasBackdrop from "./christmas/ChristmasBackdrop";
+import { useThemeColor } from "../context/ThemeColorContext";
 import {
   PERSON_NAME_MAX_LENGTH,
   validatePersonName,
@@ -16,6 +18,7 @@ import {
 
 const ProfileCompletionModal: React.FC = () => {
   const { completeProfile, logout } = useAuth();
+  const { isChristmas } = useThemeColor();
   const [name, setName] = useState("");
   const [surname, setSurname] = useState("");
   const [touched, setTouched] = useState({ name: false, surname: false });
@@ -63,18 +66,22 @@ const ProfileCompletionModal: React.FC = () => {
   return (
     <main className="fixed inset-0 z-[1000] min-h-[100dvh] overflow-y-auto bg-black">
       <div className="pointer-events-none fixed inset-0" aria-hidden="true">
-        <LightRays
-          raysOrigin="top-center"
-          raysSpeed={0.45}
-          lightSpread={0.8}
-          rayLength={1.6}
-          pulsating
-          fadeDistance={0.9}
-          followMouse
-          mouseInfluence={0.05}
-          noiseAmount={0.02}
-          className="h-full w-full opacity-70"
-        />
+        {isChristmas ? (
+          <ChristmasBackdrop />
+        ) : (
+          <LightRays
+            raysOrigin="top-center"
+            raysSpeed={0.45}
+            lightSpread={0.8}
+            rayLength={1.6}
+            pulsating
+            fadeDistance={0.9}
+            followMouse
+            mouseInfluence={0.05}
+            noiseAmount={0.02}
+            className="h-full w-full opacity-70"
+          />
+        )}
         <div className="absolute inset-0 bg-black/40" />
         <div className="absolute left-1/2 top-1/2 h-[420px] w-[420px] -translate-x-1/2 -translate-y-1/2 rounded-full bg-violet-500/15 blur-[120px]" />
       </div>
@@ -89,7 +96,7 @@ const ProfileCompletionModal: React.FC = () => {
         >
           <header className="mb-7 px-1">
             <div className="mb-5 inline-flex items-center gap-2 rounded-full border border-white/10 bg-white/5 px-3 py-1.5 backdrop-blur-md">
-              <span className="h-1.5 w-1.5 rounded-full bg-violet-400 shadow-[0_0_12px_rgba(167,139,250,0.9)]" />
+              <span className="h-1.5 w-1.5 rounded-full bg-violet-400 shadow-[0_0_12px_rgb(var(--c-violet-400)/0.9)]" />
               <span className="text-[10px] font-bold uppercase tracking-[0.22em] text-white/60">
                 ETE • Foody Office
               </span>
@@ -205,7 +212,7 @@ const ProfileCompletionModal: React.FC = () => {
               <button
                 type="submit"
                 disabled={submitting || !formValid}
-                className="group mt-1 flex w-full items-center justify-center gap-2 rounded-2xl bg-white px-5 py-4 text-sm font-extrabold text-black shadow-[0_15px_40px_rgba(0,0,0,0.25)] transition-all duration-300 hover:-translate-y-0.5 hover:shadow-[0_18px_55px_rgba(139,92,246,0.30)] active:translate-y-0 disabled:cursor-not-allowed disabled:opacity-35 disabled:hover:translate-y-0"
+                className="group mt-1 flex w-full items-center justify-center gap-2 rounded-2xl bg-white px-5 py-4 text-sm font-extrabold text-black shadow-[0_15px_40px_rgba(0,0,0,0.25)] transition-all duration-300 hover:-translate-y-0.5 hover:shadow-[0_18px_55px_rgb(var(--c-violet-500)/0.30)] active:translate-y-0 disabled:cursor-not-allowed disabled:opacity-35 disabled:hover:translate-y-0"
               >
                 {submitting ? (
                   <>
