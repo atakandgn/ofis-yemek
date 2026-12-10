@@ -495,7 +495,7 @@ const EMOJI_CATEGORIES = [
             {isOpen && (
                 <div
                     ref={panelRef}
-                    className="fixed bottom-[88px] right-6 z-[997] w-[420px] h-[600px] bg-white dark:bg-zinc-800 rounded-3xl shadow-2xl shadow-slate-300/50 dark:shadow-none border border-slate-100 dark:border-zinc-700 animate-payment-slide-up transition-colors duration-300 flex flex-col overflow-hidden"
+                    className="fixed bottom-[88px] left-4 right-4 sm:left-auto sm:right-6 z-[997] sm:w-[420px] h-[min(600px,calc(100dvh-7rem))] bg-white dark:bg-zinc-800 rounded-3xl shadow-2xl shadow-slate-300/50 dark:shadow-none border border-slate-100 dark:border-zinc-700 animate-payment-slide-up transition-colors duration-300 flex flex-col overflow-hidden"
                 >
                     {/* Chat Header */}
                     <div className="px-5 py-4 bg-gradient-to-br from-emerald-500 to-teal-600 relative overflow-hidden flex-shrink-0">

@@ -1,4 +1,4 @@
-import React, { useCallback, useEffect, useMemo, useState } from "react";
+import React, { lazy, Suspense, useCallback, useEffect, useMemo, useState } from "react";
 import {
   AlertTriangle,
   CalendarDays,
@@ -8,12 +8,17 @@ import {
   LoaderCircle,
   RefreshCw,
   RotateCcw,
+  Sparkles,
   Star,
   Utensils,
   WalletCards,
 } from "lucide-react";
 import { toast } from "react-toastify";
 import { orderService } from "../services/orderService";
+import { buildWrapped, periodKey, periodLabel, previousMonth, type WrappedPeriod } from "../utils/foodyWrapped";
+
+const FoodyWrapped = lazy(() => import("./FoodyWrapped"));
+const WRAPPED_SEEN_KEY = "foodyWrappedSeen";
 import {
   FavoriteOrder,
   MenuItem,
@@ -94,6 +99,35 @@ const PersonalOrderHistory: React.FC<PersonalOrderHistoryProps> = ({
   useEffect(() => {
     loadHistory();
   }, [loadHistory, refreshKey]);
+
+  // Foody Wrapped: buton ile açılır. Geçen ay siparişi olan kullanıcıya, o ayın
+  // özetini açana kadar butonda "Yeni" rozeti gösterilir (otomatik açılan bir
+  // modal, günlük oyun modalı gibi diğer pencerelerle çakışırdı).
+  const [wrappedPeriod, setWrappedPeriod] = useState<WrappedPeriod | null | undefined>(undefined);
+  const lastMonth = useMemo(() => previousMonth(new Date()), []);
+  const [wrappedSeen, setWrappedSeen] = useState(() => {
+    try {
+      return localStorage.getItem(WRAPPED_SEEN_KEY) === periodKey(lastMonth);
+    } catch {
+      return true;
+    }
+  });
+  const hasNewWrapped =
+    !wrappedSeen && buildWrapped(history, lastMonth).orderCount > 0;
+
+  const openWrapped = () => {
+    if (hasNewWrapped) {
+      setWrappedPeriod(lastMonth);
+      setWrappedSeen(true);
+      try {
+        localStorage.setItem(WRAPPED_SEEN_KEY, periodKey(lastMonth));
+      } catch {
+        /* yoksay */
+      }
+    } else {
+      setWrappedPeriod(null);
+    }
+  };
 
   const menuByName = useMemo(
     () => new Map(menu.map((item) => [normalizeName(item.name), item])),
@@ -228,6 +262,20 @@ const PersonalOrderHistory: React.FC<PersonalOrderHistoryProps> = ({
               <p className="mt-1 text-sm font-medium text-slate-500 dark:text-zinc-400">
                 Eski seçimlerini incele, favorile veya yeniden sipariş ver.
               </p>
+              {history.length > 0 && (
+                <button
+                  type="button"
+                  onClick={openWrapped}
+                  className="relative mt-3 inline-flex items-center gap-1.5 rounded-xl bg-gradient-to-r from-indigo-600 via-violet-600 to-fuchsia-600 px-3 py-2 text-xs font-black text-white shadow-md shadow-violet-500/20 transition hover:brightness-110"
+                >
+                  <Sparkles className="h-3.5 w-3.5" /> Foody Wrapped
+                  {hasNewWrapped && (
+                    <span className="ml-1 rounded-full bg-white px-1.5 py-0.5 text-[9px] font-black uppercase text-violet-700 animate-pulse">
+                      {periodLabel(lastMonth).split(" ")[0]} hazır
+                    </span>
+                  )}
+                </button>
+              )}
             </div>
           </div>
 
@@ -453,6 +501,15 @@ const PersonalOrderHistory: React.FC<PersonalOrderHistoryProps> = ({
           </>
         )}
       </div>
+      {wrappedPeriod !== undefined && (
+        <Suspense fallback={null}>
+          <FoodyWrapped
+            history={history}
+            initialPeriod={wrappedPeriod ?? undefined}
+            onClose={() => setWrappedPeriod(undefined)}
+          />
+        </Suspense>
+      )}
     </section>
   );
 };

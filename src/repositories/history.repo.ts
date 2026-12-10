@@ -40,6 +40,7 @@ export const historyRepo = {
   getForUser(userId: number): Array<{
     historyId: number;
     date: string;
+    restaurantName: string | null;
     order: Order;
   }> {
     return this.getAll().flatMap((archive) =>
@@ -48,6 +49,7 @@ export const historyRepo = {
         .map((order) => ({
           historyId: archive.id,
           date: archive.date,
+          restaurantName: archive.restaurantName,
           order,
         })),
     );

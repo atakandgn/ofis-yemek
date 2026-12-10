@@ -3,12 +3,7 @@ import { useNavigate, Link } from 'react-router-dom';
 import { useAuth } from '../context/AuthContext';
 import { toast } from 'react-toastify';
 import { Input } from '../components/ui/FormElements';
-import LightRays from '@/components/backgrounds/LightRays';
-import LightTunnel from '@/components/LightTunnel';
-import MoltenMetal from '@/components/backgrounds/MoltenMetal';
-import PrismaticBurst from '@/components/backgrounds/PrismaticBurst';
-import ChristmasBackdrop from '@/components/christmas/ChristmasBackdrop';
-import { useThemeColor } from '@/context/ThemeColorContext';
+import AuthBackground from '../components/backgrounds/AuthBackground';
 
 const LoginPage: React.FC = () => {
   const [username, setUsername] = useState('');
@@ -18,12 +13,6 @@ const LoginPage: React.FC = () => {
   const { login } = useAuth();
   const navigate = useNavigate();
   const { isChristmas } = useThemeColor();
-
-  const backgrounds = [LightTunnel, LightRays, MoltenMetal];
-
-  const [Background] = useState(
-    () => backgrounds[Math.floor(Math.random() * backgrounds.length)],
-  );
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -52,7 +41,7 @@ const LoginPage: React.FC = () => {
     <div className="relative min-h-screen overflow-hidden bg-black">
       {/* Background */}
       <div className="absolute inset-0 z-0">
-        {isChristmas ? <ChristmasBackdrop /> : <Background />}
+        <AuthBackground />
       </div>
 
       {/* Overlay */}

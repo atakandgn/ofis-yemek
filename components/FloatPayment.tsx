@@ -217,7 +217,7 @@ const FloatPayment: React.FC<FloatPaymentProps> = ({
       {isOpen && (
         <div
           ref={panelRef}
-          className="fixed bottom-24 left-6 z-[999] w-[360px] bg-white dark:bg-zinc-800 rounded-3xl shadow-2xl shadow-slate-300/50 dark:shadow-none border border-slate-100 dark:border-zinc-700 animate-payment-slide-up transition-colors duration-300 overflow-hidden"
+          className="fixed bottom-24 left-4 right-4 sm:right-auto sm:left-6 z-[999] sm:w-[360px] max-h-[calc(100dvh-7rem)] overflow-y-auto bg-white dark:bg-zinc-800 rounded-3xl shadow-2xl shadow-slate-300/50 dark:shadow-none border border-slate-100 dark:border-zinc-700 animate-payment-slide-up transition-colors duration-300 overflow-x-hidden"
         >
           {/* Header */}
           <div className="p-6 pb-4 bg-gradient-to-br from-indigo-600 to-violet-600 rounded-t-3xl relative overflow-hidden">

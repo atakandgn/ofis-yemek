@@ -1,8 +1,8 @@
-import React, { useState, useEffect, useCallback, useMemo, useRef } from "react";
+import React, { lazy, Suspense, useState, useEffect, useCallback, useMemo, useRef } from "react";
 import { useNavigate } from "react-router-dom";
 import confetti from "canvas-confetti";
 import { toast } from "react-toastify";
-import { GameRewardStatus, Order, OrderState, OrderItem } from "../types";
+import { GameRewardStatus, Order, OrderState, OrderItem, PersonalOrderHistoryEntry } from "../types";
 import { orderService } from "../services/orderService";
 import { gameScoreService } from "../services/gameScoreService";
 import { useAuth } from "../context/AuthContext";
@@ -19,12 +19,8 @@ import LiveChat from "../components/LiveChat";
 import RestaurantVote from "../components/RestaurantVote";
 import PersonalOrderHistory from "../components/PersonalOrderHistory";
 import MealReviews from "../components/MealReviews";
-import BossBattleModal from "../components/BossBattleModal";
-import RewardWheelModal from "../components/games/RewardWheelModal";
 import NotificationCenter from "../components/NotificationCenter";
-import ManualNotificationModal from "../components/ManualNotificationModal";
 import ChallengeCenter from "../components/challenges/ChallengeCenter";
-import DotGrid from "../components/backgrounds/DotGrids";
 import {
   CircleDollarSign,
   Gamepad2,
@@ -39,8 +35,13 @@ import {
   UsersRound,
 } from "lucide-react";
 import { useCursorAnimation } from "@/context/CursorAnimationContext";
-import { useThemeColor } from "@/context/ThemeColorContext";
-import SantaHat from "../components/christmas/SantaHat";
+
+// Yalnızca açıldığında gereken modaller ve gsap kullanan arka plan ayrı paketlerde
+// tembel yüklenir; sipariş sayfasının ilk yüklemesi küçülür.
+const BossBattleModal = lazy(() => import("../components/BossBattleModal"));
+const RewardWheelModal = lazy(() => import("../components/games/RewardWheelModal"));
+const ManualNotificationModal = lazy(() => import("../components/ManualNotificationModal"));
+const DotGrid = lazy(() => import("../components/backgrounds/DotGrids"));
 import { normalizeOrdersSnapshot } from "../utils/orderSync";
 import { themedConfettiColors } from "../utils/themedConfetti";
 
@@ -194,6 +195,25 @@ const OrderPage: React.FC = () => {
   const [manualNotificationOrder, setManualNotificationOrder] =
     useState<Order | null>(null);
   const [historyRefreshKey, setHistoryRefreshKey] = useState(0);
+  const [personalHistory, setPersonalHistory] = useState<PersonalOrderHistoryEntry[]>([]);
+
+  // Kişisel sipariş geçmişi: "Geçen seferkinin aynısı" kısayolu ve Foody Wrapped için.
+  useEffect(() => {
+    if (!token) return;
+    let cancelled = false;
+    orderService
+      .getPersonalHistory()
+      .then((data) => {
+        if (!cancelled) setPersonalHistory(data.history);
+      })
+      .catch(() => undefined);
+    return () => {
+      cancelled = true;
+    };
+  }, [token, historyRefreshKey]);
+
+  // Arşiv kayıtları en yeniden eskiye gelir.
+  const lastOrder = personalHistory[0] ?? null;
   const [challengeRefreshKey, setChallengeRefreshKey] = useState(0);
   const [prefillOrder, setPrefillOrder] = useState<{
     requestId: number;
@@ -380,10 +400,13 @@ const OrderPage: React.FC = () => {
     loadSettings();
     checkOrderingStatus();
 
-    // Her dakika sipariş durumunu kontrol et
+    // SSE bağlıyken siparişler anlık gelir; dakikalık sipariş yoklaması yalnızca
+    // bağlantı koptuğunda yedek olarak çalışır. Sipariş durumu saat aralığına bağlı
+    // olduğu için her dakika kontrol edilmeye devam eder.
+    let sseConnected = false;
     const statusInterval = setInterval(() => {
       void checkOrderingStatus();
-      void loadOrders({ silent: true });
+      if (!sseConnected) void loadOrders({ silent: true });
     }, 60000);
 
     // SSE bağlantısı kur (token ile)
@@ -492,7 +515,12 @@ const OrderPage: React.FC = () => {
 
     // EventSource bağlantı koptuğunda kendisi tekrar bağlanır. Sunucu her yeni
     // bağlantıda güncel "init" anlık görüntüsünü gönderdiği için liste iyileşir.
-    eventSource.onerror = () => undefined;
+    eventSource.onopen = () => {
+      sseConnected = true;
+    };
+    eventSource.onerror = () => {
+      sseConnected = false;
+    };
 
     const syncWhenVisible = () => {
       if (document.visibilityState === "visible") {
@@ -745,22 +773,22 @@ const OrderPage: React.FC = () => {
   return (
     <div className="min-h-screen transition-colors duration-300 bg-slate-50 dark:bg-zinc-900 relative overflow-hidden">
 
-      {/* DotGrid Background (Noel temasında kapalı) */}
-      {!isChristmas && (
-        <div className="absolute inset-0 z-0 pointer-events-none opacity-40">
-          <DotGrid
-            dotSize={2}
-            gap={20}
-            baseColor={isDark ? "#525263" : "#aab7c7"}
-            activeColor={isDark ? "#6f7cee" : "#5052d3"}
-            proximity={120}
-            shockRadius={250}
-            shockStrength={5}
-            resistance={750}
-            returnDuration={1.5}
-          />
-        </div>
-      )}
+      {/* DotGrid Background */}
+      <div className="absolute inset-0 z-0 pointer-events-none opacity-40">
+        <Suspense fallback={null}>
+        <DotGrid
+          dotSize={2}
+          gap={20}
+          baseColor={isDark ? "#525263" : "#aab7c7"}
+          activeColor={isDark ? "#6f7cee" : "#5052d3"}
+          proximity={120}
+          shockRadius={250}
+          shockStrength={5}
+          resistance={750}
+          returnDuration={1.5}
+        />
+        </Suspense>
+      </div>
 
       {/* Header */}
       <header
@@ -1405,6 +1433,7 @@ const OrderPage: React.FC = () => {
               prefillOrder={prefillOrder}
               coupons={rewardStatus?.coupons ?? []}
               currentOrder={state.orders.find((order) => order.userId === user?.id) ?? null}
+              lastOrder={lastOrder}
             />
             <Summary orders={state.orders} menu={state.menu} />
           </div>
@@ -1553,14 +1582,17 @@ const OrderPage: React.FC = () => {
       )}
 
       {showBossBattle && (
+        <Suspense fallback={null}>
         <BossBattleModal
           onDismiss={dismissBossBattle}
           onStart={startBossBattleMission}
         />
+        </Suspense>
       )}
 
 
       {rewardWheelOpen && rewardStatus && (
+        <Suspense fallback={null}>
         <RewardWheelModal
           status={rewardStatus}
           gamesEnabled={Boolean(state.settings?.bossBattleEnabled)}
@@ -1579,14 +1611,17 @@ const OrderPage: React.FC = () => {
             }
           }}
         />
+        </Suspense>
       )}
 
       {user?.role === "admin" && token && manualNotificationOrder && (
+        <Suspense fallback={null}>
         <ManualNotificationModal
           order={manualNotificationOrder}
           token={token}
           onClose={() => setManualNotificationOrder(null)}
         />
+        </Suspense>
       )}
 
       {/* Float Payment Button */}

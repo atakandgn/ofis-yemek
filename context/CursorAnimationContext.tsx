@@ -37,7 +37,7 @@ export const CursorAnimationProvider: React.FC<{
    * Cursor animasyonu
    *
    * localStorage'da değer yoksa:
-   * default = true
+   * default = true (dokunmatik / azaltılmış hareket: false)
    */
   const [cursorAnimationEnabled, setCursorAnimationState] =
     useState<boolean>(() => {
@@ -46,8 +46,13 @@ export const CursorAnimationProvider: React.FC<{
       }
 
       const saved = localStorage.getItem("cursorAnimation");
+      if (saved !== null) return saved === "true";
 
-      return saved === null ? true : saved === "true";
+      // Tercih yoksa: dokunmatik cihazlarda ve "hareketi azalt" açıkken kapalı başlar.
+      const prefersLessMotion = window.matchMedia?.(
+        "(pointer: coarse), (prefers-reduced-motion: reduce)",
+      ).matches;
+      return !prefersLessMotion;
     });
 
   /*

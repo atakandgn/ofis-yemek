@@ -64,10 +64,10 @@ const ProtectedRoute: React.FC<{ children: React.ReactNode; adminOnly?: boolean 
   children,
   adminOnly = false
 }) => {
-  const { user, loading } = useAuth();
+  const { user, loading, serverUnreachable } = useAuth();
 
   if (loading) {
-    return <PageLoader label="Oturum kontrol ediliyor" />;
+    return <PageLoader label={serverUnreachable ? "Sunucuya bağlanılamıyor, tekrar deneniyor" : "Oturum kontrol ediliyor"} />;
   }
 
   if (!user) {
@@ -87,10 +87,10 @@ const ProtectedRoute: React.FC<{ children: React.ReactNode; adminOnly?: boolean 
 
 // Public Route - redirect to home if already logged in
 const PublicRoute: React.FC<{ children: React.ReactNode }> = ({ children }) => {
-  const { user, loading } = useAuth();
+  const { user, loading, serverUnreachable } = useAuth();
 
   if (loading) {
-    return <PageLoader label="Oturum kontrol ediliyor" />;
+    return <PageLoader label={serverUnreachable ? "Sunucuya bağlanılamıyor, tekrar deneniyor" : "Oturum kontrol ediliyor"} />;
   }
 
   // Login/Register sayfalarına giriş yapmış kullanıcıları ana sayfaya yönlendir

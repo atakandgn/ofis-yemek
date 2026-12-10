@@ -10,6 +10,8 @@ interface AuthContextType extends AuthState {
   logout: () => void;
   completeProfile: (name: string, surname: string) => Promise<void>;
   updateProfile: (token: string, user: User) => void;
+  /** Oturum kontrolü sırasında sunucuya ulaşılamıyorsa true; arka planda tekrar denenir. */
+  serverUnreachable: boolean;
 }
 
 const AuthContext = createContext<AuthContextType | undefined>(undefined);
@@ -30,37 +32,49 @@ export const AuthProvider: React.FC<{ children: ReactNode }> = ({ children }) =>
     loading: true
   });
 
+  const [serverUnreachable, setServerUnreachable] = useState(false);
+
   useEffect(() => {
+    let cancelled = false;
+    let retryTimer: ReturnType<typeof setTimeout> | undefined;
+
     const checkAuth = async () => {
       const token = localStorage.getItem('token');
-      if (token) {
-        try {
-          const response = await fetch(`${API_URL}/auth/me`, {
-            headers: { Authorization: `Bearer ${token}` }
-          });
-
-          if (response.ok) {
-            const user = await response.json();
-            setState({
-              user,
-              token,
-              isAuthenticated: true,
-              loading: false
-            });
-          } else {
-            localStorage.removeItem('token');
-            setState({ user: null, token: null, isAuthenticated: false, loading: false });
-          }
-        } catch {
-          localStorage.removeItem('token');
-          setState({ user: null, token: null, isAuthenticated: false, loading: false });
-        }
-      } else {
+      if (!token) {
         setState(prev => ({ ...prev, loading: false }));
+        return;
+      }
+      try {
+        const response = await fetch(`${API_URL}/auth/me`, {
+          headers: { Authorization: `Bearer ${token}` }
+        });
+        if (cancelled) return;
+
+        if (response.ok) {
+          const user = await response.json();
+          setServerUnreachable(false);
+          setState({ user, token, isAuthenticated: true, loading: false });
+        } else if (response.status === 401 || response.status === 404) {
+          // Token geçersiz/süresi dolmuş ya da kullanıcı silinmiş: oturumu kapat.
+          localStorage.removeItem('token');
+          setServerUnreachable(false);
+          setState({ user: null, token: null, isAuthenticated: false, loading: false });
+        } else {
+          throw new Error(`Beklenmeyen yanıt: ${response.status}`);
+        }
+      } catch {
+        // Sunucu yeniden başlıyor ya da ağ kopuk: token'ı silme, tekrar dene.
+        if (cancelled) return;
+        setServerUnreachable(true);
+        retryTimer = setTimeout(checkAuth, 5000);
       }
     };
 
     checkAuth();
+    return () => {
+      cancelled = true;
+      if (retryTimer) clearTimeout(retryTimer);
+    };
   }, []);
 
   const login = async (username: string, password: string) => {
@@ -141,7 +155,7 @@ export const AuthProvider: React.FC<{ children: ReactNode }> = ({ children }) =>
   };
 
   return (
-    <AuthContext.Provider value={{ ...state, login, register, logout, completeProfile, updateProfile }}>
+    <AuthContext.Provider value={{ ...state, serverUnreachable, login, register, logout, completeProfile, updateProfile }}>
       {children}
     </AuthContext.Provider>
   );
