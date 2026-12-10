@@ -4,6 +4,7 @@ import { useAuth } from '../context/AuthContext';
 import { toast } from 'react-toastify';
 import { Input } from '../components/ui/FormElements';
 import AuthBackground from '../components/backgrounds/AuthBackground';
+import { useThemeColor } from '@/context/ThemeColorContext';
 
 const RegisterPage: React.FC = () => {
   const [username, setUsername] = useState('');

@@ -44,6 +44,8 @@ const ManualNotificationModal = lazy(() => import("../components/ManualNotificat
 const DotGrid = lazy(() => import("../components/backgrounds/DotGrids"));
 import { normalizeOrdersSnapshot } from "../utils/orderSync";
 import { themedConfettiColors } from "../utils/themedConfetti";
+import { useThemeColor } from "@/context/ThemeColorContext";
+import SantaHat from "@/components/christmas/SantaHat";
 
 const API_URL = API_BASE_URL;
 
