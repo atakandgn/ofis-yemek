@@ -3,10 +3,7 @@ import { useNavigate, Link } from 'react-router-dom';
 import { useAuth } from '../context/AuthContext';
 import { toast } from 'react-toastify';
 import { Input } from '../components/ui/FormElements';
-import MoltenMetal from '@/components/backgrounds/MoltenMetal';
-import LightRays from '@/components/backgrounds/LightRays';
-import LightTunnel from '@/components/LightTunnel';
-import PrismaticBurst from '@/components/backgrounds/PrismaticBurst';
+import AuthBackground from '../components/backgrounds/AuthBackground';
 
 const RegisterPage: React.FC = () => {
   const [username, setUsername] = useState('');
@@ -16,12 +13,6 @@ const RegisterPage: React.FC = () => {
 
   const { register } = useAuth();
   const navigate = useNavigate();
-
-  const backgrounds = [LightTunnel, LightRays, MoltenMetal];
-
-  const [Background] = useState(
-    () => backgrounds[Math.floor(Math.random() * backgrounds.length)],
-  );
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -70,7 +61,7 @@ const RegisterPage: React.FC = () => {
     <div className="relative min-h-screen overflow-hidden bg-black">
       {/* Background */}
       <div className="absolute inset-0 z-0">
-        <Background />
+        <AuthBackground />
       </div>
 
       {/* Overlay */}

@@ -316,10 +316,13 @@ const OrderPage: React.FC = () => {
     loadSettings();
     checkOrderingStatus();
 
-    // Her dakika sipariş durumunu kontrol et
+    // SSE bağlıyken siparişler anlık gelir; dakikalık sipariş yoklaması yalnızca
+    // bağlantı koptuğunda yedek olarak çalışır. Sipariş durumu saat aralığına bağlı
+    // olduğu için her dakika kontrol edilmeye devam eder.
+    let sseConnected = false;
     const statusInterval = setInterval(() => {
       void checkOrderingStatus();
-      void loadOrders({ silent: true });
+      if (!sseConnected) void loadOrders({ silent: true });
     }, 60000);
 
     // SSE bağlantısı kur (token ile)
@@ -428,7 +431,12 @@ const OrderPage: React.FC = () => {
 
     // EventSource bağlantı koptuğunda kendisi tekrar bağlanır. Sunucu her yeni
     // bağlantıda güncel "init" anlık görüntüsünü gönderdiği için liste iyileşir.
-    eventSource.onerror = () => undefined;
+    eventSource.onopen = () => {
+      sseConnected = true;
+    };
+    eventSource.onerror = () => {
+      sseConnected = false;
+    };
 
     const syncWhenVisible = () => {
       if (document.visibilityState === "visible") {

@@ -1,5 +1,8 @@
 import express from "express";
 import cors from "cors";
+import fs from "fs";
+import path from "path";
+import { ROOT_DIR } from "./config/env.js";
 
 import authRoutes from "./routes/auth.routes.js";
 import adminRoutes from "./routes/admin.routes.js";
@@ -54,6 +57,29 @@ app.get(
   requireCompleteProfile,
   ordersController.getLeaderboard,
 );
+
+// ── Derlenmiş frontend (npm run serve) ──────────────────────────────────────
+// `--serve-client` ile başlatılınca `vite build` çıktısı (dist/) bu sunucudan
+// sunulur; dev modunda (npm run dev) frontend'i Vite verir, burası devre dışıdır.
+const DIST_DIR = path.join(ROOT_DIR, "dist");
+if (process.argv.includes("--serve-client")) {
+  if (!fs.existsSync(path.join(DIST_DIR, "index.html"))) {
+    console.warn("⚠️ dist/ bulunamadı; önce `npm run build` çalıştırın.");
+  }
+  // Dosya adı hash'li olanlar (assets/) uzun süre önbellekte kalabilir.
+  app.use(
+    "/assets",
+    express.static(path.join(DIST_DIR, "assets"), { immutable: true, maxAge: "1y" }),
+  );
+  app.use(express.static(DIST_DIR, { index: false }));
+  // React Router sayfaları: /api dışındaki her GET isteğine index.html dön.
+  app.use((req, res, next) => {
+    if (req.method !== "GET" || req.path.startsWith("/api")) return next();
+    res.setHeader("Cache-Control", "no-cache");
+    // root verilir ki yol üzerindeki noktalı klasörler (ör. .claude) "dotfile" sayılmasın.
+    res.sendFile("index.html", { root: DIST_DIR });
+  });
+}
 
 // ── Error handler (must be last) ─────────────────────────────────────────────
 app.use(errorHandler);

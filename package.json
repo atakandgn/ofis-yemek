@@ -8,6 +8,7 @@
     "server": "tsx watch --tsconfig tsconfig.server.json src/server.ts",
     "client": "vite",
     "build": "vite build",
+    "serve": "vite build && tsx --tsconfig tsconfig.server.json src/server.ts --serve-client",
     "test:backup": "node --import tsx src/utils/backupRules.test.ts",
     "test:notifications": "node --import tsx src/services/notification-scheduler.test.ts",
     "test:seasons": "node --import tsx src/services/game-season.test.ts && node --import tsx src/utils/gameBadgeRules.test.ts",

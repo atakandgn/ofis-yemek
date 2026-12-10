@@ -170,6 +170,14 @@ npm run server      # sadece backend (TypeScript, tsx ile)
 npm run client      # sadece frontend (Vite)
 ```
 
+### Ofiste Canlı Kullanım (önerilen)
+
+```bash
+npm run serve
+```
+
+Frontend'i derler (`vite build`) ve hem API'yi hem derlenmiş arayüzü tek sunucudan, `http://<sunucu-ip>:3001` adresinden sunar. Dosya izleme (watch) yoktur; kod değişince sunucu kendiliğinden yeniden başlamaz, böylece süren Kafa Topu maçları ve SSE bağlantıları kesilmez. Güncelleme sonrası komutu yeniden çalıştırın.
+
 ### Build
 
 ```bash
@@ -183,11 +191,7 @@ npm run preview
 
 ### API Base URL
 
-Frontend API adresi `constants.ts` dosyasında sabit:
-
-```ts
-export const API_BASE_URL = "http://127.0.0.1:3001/api";
-```
+Frontend API adresi `constants.ts` içinde sayfanın açıldığı makineden türetilir (`http://<sayfanın-host'u>:3001/api`). Sunucunun IP'si değişse de kod değiştirmek gerekmez. Farklı bir adres için `.env.local` dosyasına `VITE_API_URL=http://.../api` yazılabilir.
 
 ### Backend Konfigürasyonu
 
