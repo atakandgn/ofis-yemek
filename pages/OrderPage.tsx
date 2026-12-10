@@ -1,4 +1,4 @@
-import React, { useState, useEffect, useCallback, useMemo, useRef } from "react";
+import React, { lazy, Suspense, useState, useEffect, useCallback, useMemo, useRef } from "react";
 import { useNavigate } from "react-router-dom";
 import confetti from "canvas-confetti";
 import { toast } from "react-toastify";
@@ -18,12 +18,8 @@ import LiveChat from "../components/LiveChat";
 import RestaurantVote from "../components/RestaurantVote";
 import PersonalOrderHistory from "../components/PersonalOrderHistory";
 import MealReviews from "../components/MealReviews";
-import BossBattleModal from "../components/BossBattleModal";
-import RewardWheelModal from "../components/games/RewardWheelModal";
 import NotificationCenter from "../components/NotificationCenter";
-import ManualNotificationModal from "../components/ManualNotificationModal";
 import ChallengeCenter from "../components/challenges/ChallengeCenter";
-import DotGrid from "../components/backgrounds/DotGrids";
 import {
   CircleDollarSign,
   Gamepad2,
@@ -38,6 +34,13 @@ import {
   UsersRound,
 } from "lucide-react";
 import { useCursorAnimation } from "@/context/CursorAnimationContext";
+
+// Yalnızca açıldığında gereken modaller ve gsap kullanan arka plan ayrı paketlerde
+// tembel yüklenir; sipariş sayfasının ilk yüklemesi küçülür.
+const BossBattleModal = lazy(() => import("../components/BossBattleModal"));
+const RewardWheelModal = lazy(() => import("../components/games/RewardWheelModal"));
+const ManualNotificationModal = lazy(() => import("../components/ManualNotificationModal"));
+const DotGrid = lazy(() => import("../components/backgrounds/DotGrids"));
 import { normalizeOrdersSnapshot } from "../utils/orderSync";
 
 const API_URL = API_BASE_URL;
@@ -672,6 +675,7 @@ const OrderPage: React.FC = () => {
 
       {/* DotGrid Background */}
       <div className="absolute inset-0 z-0 pointer-events-none opacity-40">
+        <Suspense fallback={null}>
         <DotGrid
           dotSize={2}
           gap={20}
@@ -683,6 +687,7 @@ const OrderPage: React.FC = () => {
           resistance={750}
           returnDuration={1.5}
         />
+        </Suspense>
       </div>
 
       {/* Header */}
@@ -1481,14 +1486,17 @@ const OrderPage: React.FC = () => {
       )}
 
       {showBossBattle && (
+        <Suspense fallback={null}>
         <BossBattleModal
           onDismiss={dismissBossBattle}
           onStart={startBossBattleMission}
         />
+        </Suspense>
       )}
 
 
       {rewardWheelOpen && rewardStatus && (
+        <Suspense fallback={null}>
         <RewardWheelModal
           status={rewardStatus}
           gamesEnabled={Boolean(state.settings?.bossBattleEnabled)}
@@ -1507,14 +1515,17 @@ const OrderPage: React.FC = () => {
             }
           }}
         />
+        </Suspense>
       )}
 
       {user?.role === "admin" && token && manualNotificationOrder && (
+        <Suspense fallback={null}>
         <ManualNotificationModal
           order={manualNotificationOrder}
           token={token}
           onClose={() => setManualNotificationOrder(null)}
         />
+        </Suspense>
       )}
 
       {/* Float Payment Button */}

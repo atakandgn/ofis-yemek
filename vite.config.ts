@@ -8,6 +8,17 @@ export default defineConfig({
     host: '0.0.0.0',
   },
   plugins: [react()],
+  build: {
+    rollupOptions: {
+      output: {
+        // Az değişen kütüphaneler ayrı pakette: uygulama güncellense de
+        // tarayıcı bunları önbellekten kullanır.
+        manualChunks: {
+          vendor: ["react", "react-dom", "react-router-dom", "react-toastify"],
+        },
+      },
+    },
+  },
   resolve: {
     alias: {
       '@': path.resolve(__dirname, '.'),
