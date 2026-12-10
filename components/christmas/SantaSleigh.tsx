@@ -6,20 +6,29 @@ import { CHRISTMAS_CONFETTI_COLORS } from "../../utils/themedConfetti";
 /* ─── Çizimler (satır içi SVG, dekoratif) ─────────────────────────────────── */
 
 /** Sağa bakan, dörtnala koşan geyik. `rudolph` kırmızı ve parlayan burun verir. */
-const Reindeer: React.FC<{ rudolph?: boolean; className?: string }> = ({ rudolph, className }) => (
-  <svg viewBox="0 0 64 50" aria-hidden="true" className={className}>
+const Reindeer: React.FC<{ rudolph?: boolean; className?: string; coatColor?: string }> = ({
+  rudolph,
+  className,
+  coatColor = "#8b5a2b",
+}) => (
+  <svg
+    viewBox="0 0 64 50"
+    aria-hidden="true"
+    className={className}
+    style={{ "--deer-coat": coatColor } as React.CSSProperties}
+  >
     {/* arka bacaklar */}
     <g className="xmas-leg xmas-leg-b" stroke="#6b4423" strokeWidth="3.2" strokeLinecap="round">
       <line x1="20" y1="30" x2="13" y2="42" />
       <line x1="24" y1="31" x2="20" y2="44" />
     </g>
     {/* gövde */}
-    <ellipse cx="29" cy="26" rx="16" ry="8.5" fill="#8b5a2b" />
+    <ellipse cx="29" cy="26" rx="16" ry="8.5" fill="var(--deer-coat)" />
     <ellipse cx="31" cy="29" rx="10" ry="4.5" fill="#c08a55" />
     <circle cx="13.5" cy="22" r="3" fill="#fffdf7" />
     {/* boyun ve baş */}
-    <path d="M38 23 L46 11 L52 13 L45 27 Z" fill="#8b5a2b" />
-    <ellipse cx="52" cy="12" rx="7" ry="4.6" fill="#8b5a2b" />
+    <path d="M38 23 L46 11 L52 13 L45 27 Z" fill="var(--deer-coat)" />
+    <ellipse cx="52" cy="12" rx="7" ry="4.6" fill="var(--deer-coat)" />
     <ellipse cx="46.5" cy="8.5" rx="2.6" ry="1.4" fill="#6b4423" transform="rotate(-30 46.5 8.5)" />
     <circle cx="52.5" cy="10.5" r="1.1" fill="#1c1917" />
     <circle
@@ -88,6 +97,21 @@ const Sleigh: React.FC<{ className?: string }> = ({ className }) => (
 /* ─── Uçuş ─────────────────────────────────────────────────────────────────── */
 
 const HO_LINES = ["Ho ho ho! 🎅", "Ho ho ho! 🎁", "Mutlu yıllar! 🎄"];
+const HERD_COAT_COLORS = ["#d97706", "#0891b2", "#8b5cf6", "#db2777"];
+
+function getFlightPointStyle(point: Flight["from"], prefix: "from" | "to") {
+  const x = point.edge === "left"
+    ? "calc(-100% - 1rem)"
+    : point.edge === "right"
+      ? "calc(100vw + 1rem)"
+      : `${point.xVw}vw`;
+  const y = point.edge === "top"
+    ? "calc(-100% - 1rem)"
+    : point.edge === "bottom"
+      ? "calc(100vh + 1rem)"
+      : `${point.yVh}vh`;
+  return { [`--${prefix}-x`]: x, [`--${prefix}-y`]: y };
+}
 
 const FlightView: React.FC<{
   flight: Flight;
@@ -102,7 +126,12 @@ const FlightView: React.FC<{
   return (
     <div
       className={`xmas-flight ${rtl ? "xmas-flight-rtl" : "xmas-flight-ltr"} ${sleigh ? "" : "xmas-herd"}`}
-      style={{ top: `${flight.topVh}vh`, animationDuration: `${flight.durationMs}ms` }}
+      style={{
+        top: 0,
+        animationDuration: `${flight.durationMs}ms`,
+        ...getFlightPointStyle(flight.from, "from"),
+        ...getFlightPointStyle(flight.to, "to"),
+      } as React.CSSProperties}
       onAnimationEnd={(event) => {
         if (event.target === event.currentTarget) onDone();
       }}
@@ -118,12 +147,16 @@ const FlightView: React.FC<{
               className="pointer-events-auto relative cursor-pointer border-0 bg-transparent p-0"
               onClick={(event) => onSantaClick(event.clientX, event.clientY)}
             >
-              <span className="xmas-sparkles" aria-hidden="true">
-                <span>✨</span>
-                <span>⭐</span>
-                <span>✨</span>
+              <span className="xmas-grand-trail" aria-hidden="true">
+                <span className="xmas-trail-particle">✨</span>
+                <span className="xmas-trail-particle">🎁</span>
+                <span className="xmas-trail-light" />
+                <span className="xmas-trail-particle">❄️</span>
+                <span className="xmas-trail-particle">🍬</span>
+                <span className="xmas-trail-light" />
+                <span className="xmas-trail-particle">🎄</span>
               </span>
-              <Sleigh className="block w-[96px] sm:w-[140px]" />
+              <Sleigh className="relative z-10 block w-[96px] sm:w-[140px]" />
             </button>
           )}
           {sleigh && <span className="xmas-reins mb-[18px] w-3 sm:mb-[26px] sm:w-4" />}
@@ -131,6 +164,11 @@ const FlightView: React.FC<{
             <Reindeer
               key={i}
               rudolph={i === deerCount - 1}
+              coatColor={
+                sleigh
+                  ? undefined
+                  : HERD_COAT_COLORS[(flight.id + i) % HERD_COAT_COLORS.length]
+              }
               className={`${deerClass} -ml-1 block`}
             />
           ))}
@@ -203,7 +241,7 @@ const SantaSleigh: React.FC = () => {
   }, []);
 
   return (
-    <div aria-hidden="true" className="pointer-events-none fixed inset-0 z-[41] overflow-hidden">
+    <div aria-hidden="true" className="pointer-events-none fixed inset-0 z-[2147483647] overflow-hidden">
       {flight && (
         <FlightView key={flight.id} flight={flight} onDone={handleDone} onSantaClick={handleSantaClick} />
       )}

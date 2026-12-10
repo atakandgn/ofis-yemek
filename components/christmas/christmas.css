@@ -96,6 +96,7 @@
 .xmas-flight {
   position: absolute;
   left: 0;
+  top: 0;
   width: max-content;
   animation-timing-function: linear;
   animation-fill-mode: both;
@@ -103,18 +104,13 @@
   filter: drop-shadow(0 6px 10px rgb(0 0 0 / 0.25));
 }
 
-.xmas-flight-ltr { animation-name: xmas-fly-ltr; }
-.xmas-flight-rtl { animation-name: xmas-fly-rtl; }
+.xmas-flight-ltr,
+.xmas-flight-rtl { animation-name: xmas-fly-route; }
 .xmas-herd { opacity: 0.85; }
 
-@keyframes xmas-fly-ltr {
-  from { transform: translate(calc(-100% - 2rem), 4vh); }
-  to { transform: translate(calc(100vw + 2rem), -5vh); }
-}
-
-@keyframes xmas-fly-rtl {
-  from { transform: translate(calc(100vw + 2rem), 4vh); }
-  to { transform: translate(calc(-100% - 2rem), -5vh); }
+@keyframes xmas-fly-route {
+  from { transform: translate(var(--from-x), var(--from-y)); }
+  to { transform: translate(var(--to-x), var(--to-y)); }
 }
 
 .xmas-bob { animation: xmas-bob 1.7s ease-in-out infinite; }
@@ -161,23 +157,80 @@
   box-shadow: 0 0 6px #f2b632;
 }
 
-/* Kızağın arkasında parıldayan iz */
-.xmas-sparkles {
+/* Kızağın arkasından yayılan renkli duman ve dışarı savrulan yılbaşı süsleri */
+.xmas-grand-trail {
   position: absolute;
-  right: 100%;
-  bottom: 30%;
-  display: flex;
-  gap: 0.35rem;
-  font-size: 0.9rem;
+  z-index: 0;
+  top: 62%;
+  right: 96%;
+  width: clamp(170px, 30vw, 380px);
+  height: 120px;
+  pointer-events: none;
 }
 
-.xmas-sparkles > span { animation: xmas-sparkle 0.8s ease-in-out infinite alternate; }
-.xmas-sparkles > span:nth-child(2) { animation-delay: -0.3s; font-size: 0.7rem; }
-.xmas-sparkles > span:nth-child(3) { animation-delay: -0.55s; font-size: 0.55rem; }
+.xmas-grand-trail::before,
+.xmas-grand-trail::after {
+  position: absolute;
+  top: 50%;
+  right: -4px;
+  content: "";
+  width: 58px;
+  height: 42px;
+  border-radius: 50%;
+  background: radial-gradient(ellipse, rgb(255 253 247 / 0.9), rgb(242 182 50 / 0.72) 24%, rgb(192 33 58 / 0.48) 48%, transparent 74%);
+  filter: blur(8px);
+  transform-origin: right center;
+  animation: xmas-trail-smoke 1.2s ease-out infinite;
+}
 
-@keyframes xmas-sparkle {
-  from { opacity: 0.2; transform: scale(0.6) translateY(4px); }
-  to { opacity: 1; transform: scale(1.15) translateY(-3px); }
+.xmas-grand-trail::after {
+  width: 42px;
+  height: 32px;
+  background: radial-gradient(ellipse, rgb(255 253 247 / 0.8), rgb(47 158 106 / 0.72) 35%, transparent 74%);
+  animation-delay: -0.58s;
+  animation-duration: 1.55s;
+}
+
+.xmas-trail-particle,
+.xmas-trail-light {
+  position: absolute;
+  top: 50%;
+  right: 0;
+  opacity: 0;
+  animation: xmas-trail-burst 1.8s cubic-bezier(0.16, 0.6, 0.32, 1) infinite;
+}
+
+.xmas-trail-particle {
+  font-size: clamp(1.2rem, 2.4vw, 2rem);
+  filter: drop-shadow(0 2px 5px rgb(0 0 0 / 0.3));
+}
+
+.xmas-trail-light {
+  width: 9px;
+  height: 9px;
+  border-radius: 50%;
+  background: #fff6bd;
+  box-shadow: 0 0 7px 3px #f2b632, 0 0 17px 7px rgb(242 182 50 / 0.55);
+}
+
+.xmas-grand-trail > :nth-child(1) { --trail-x: -190px; --trail-y: -42px; --trail-rotate: -28deg; animation-delay: -0.08s; }
+.xmas-grand-trail > :nth-child(2) { --trail-x: -250px; --trail-y: 20px; --trail-rotate: 32deg; animation-delay: -0.62s; }
+.xmas-grand-trail > :nth-child(3) { --trail-x: -125px; --trail-y: -36px; --trail-rotate: 0deg; animation-delay: -0.36s; }
+.xmas-grand-trail > :nth-child(4) { --trail-x: -285px; --trail-y: -4px; --trail-rotate: -24deg; animation-delay: -1.14s; }
+.xmas-grand-trail > :nth-child(5) { --trail-x: -215px; --trail-y: 38px; --trail-rotate: 42deg; animation-delay: -1.48s; }
+.xmas-grand-trail > :nth-child(6) { --trail-x: -160px; --trail-y: 28px; --trail-rotate: 0deg; animation-delay: -0.92s; }
+.xmas-grand-trail > :nth-child(7) { --trail-x: -310px; --trail-y: -28px; --trail-rotate: 25deg; animation-delay: -1.72s; }
+
+@keyframes xmas-trail-smoke {
+  0% { opacity: 0; transform: translate(0, -50%) scale(0.3); }
+  12% { opacity: 0.9; }
+  100% { opacity: 0; transform: translate(-230px, -50%) scale(3.2); }
+}
+
+@keyframes xmas-trail-burst {
+  0% { opacity: 0; transform: translate(0, -50%) scale(0.2) rotate(0); }
+  12% { opacity: 1; }
+  100% { opacity: 0; transform: translate(var(--trail-x), calc(-50% + var(--trail-y))) scale(1.25) rotate(var(--trail-rotate)); }
 }
 
 /* "Ho ho ho!" balonları: kızaktan fırlayıp yukarı süzülür */
@@ -230,4 +283,8 @@
 @media (prefers-reduced-motion: reduce) {
   .xmas-flight,
   .xmas-big-ho { display: none; }
+
+  .xmas-grand-trail::before,
+  .xmas-grand-trail::after,
+  .xmas-grand-trail > span { animation: none; }
 }
