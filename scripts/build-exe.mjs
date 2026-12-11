@@ -12,6 +12,7 @@
  *   ecosystem.config.cjs  pm2 ayarı
  *   OKUBENI.txt           kurulum adımları
  * Veritabanı exe'nin yanındaki data/ klasöründe tutulur (yoksa ilk açılışta oluşturulur).
+ * Yeniden paketlerken release/<hedef>/ silinmez: data/, logs/ ve ecosystem.config.cjs korunur.
  *
  * Başka sistem için üretirken (ör. Linux'tan Windows) nodejs.org'dan aynı sürümün node.exe'si ve
  * GitHub'dan better-sqlite3'ün hazır Windows bileşeni indirilir; SHA256 / sürüm eşleşmesi denetlenir.
@@ -172,20 +173,47 @@ fs.writeFileSync(
 run(process.execPath, ["--experimental-sea-config", seaConfig]);
 
 step("Çalıştırılabilir dosya oluşturuluyor");
-fs.rmSync(releaseDir, { recursive: true, force: true });
+// Exe önce geçici klasörde hazırlanır; release/ ancak her şey hazır olunca güncellenir.
+const builtExe = path.join(workDir, exeName);
+fs.copyFileSync(await nodeBinary(), builtExe);
+if (!isWin) fs.chmodSync(builtExe, 0o755);
+run("npx", ["--yes", POSTJECT, builtExe, "NODE_SEA_BLOB", blob, "--sentinel-fuse", SEA_FUSE, "--overwrite"]);
+const binding = await sqliteBinding();
+
+step(`${path.relative(ROOT, releaseDir)} güncelleniyor (data/ ve logs/ korunur)`);
+// release/<hedef>/ silinmez: data/ canlı veritabanını, logs/ pm2 loglarını, ecosystem.config.cjs
+// kullanıcının ayarlarını tutar. Yalnızca üretilen dosyalar yenilenir.
 fs.mkdirSync(releaseDir, { recursive: true });
 const exe = path.join(releaseDir, exeName);
-fs.copyFileSync(await nodeBinary(), exe);
+// Önce sil, sonra kopyala: üzerine yazmak (truncate) çalışan sürecin bellekteki exe/.node dosyasını
+// bozar ve süreci çökertir. Silinen dosyayı Linux'ta çalışan süreç kullanmaya devam eder; Windows ise
+// çalışan dosyanın silinmesine izin vermez (aşağıdaki hata mesajı).
+const replaceFile = (from, to) => {
+  fs.rmSync(to, { force: true });
+  fs.copyFileSync(from, to);
+};
+try {
+  replaceFile(builtExe, exe);
+  replaceFile(binding, path.join(releaseDir, "better_sqlite3.node"));
+} catch (error) {
+  if (["EBUSY", "EPERM", "ETXTBSY", "EACCES"].includes(error?.code)) {
+    fail(
+      `${exeName} çalışıyor gibi görünüyor (${error.code}). Önce durdurun: pm2 stop foody-office ` +
+        `(ya da açık terminalde Ctrl+C), sonra tekrar deneyin. data/ klasörüne dokunulmadı.`,
+    );
+  }
+  throw error;
+}
 if (!isWin) fs.chmodSync(exe, 0o755);
-run("npx", ["--yes", POSTJECT, exe, "NODE_SEA_BLOB", blob, "--sentinel-fuse", SEA_FUSE, "--overwrite"]);
-
-step("Yanındaki dosyalar kopyalanıyor");
-fs.copyFileSync(await sqliteBinding(), path.join(releaseDir, "better_sqlite3.node"));
+fs.rmSync(path.join(releaseDir, "dist"), { recursive: true, force: true });
 fs.cpSync(path.join(ROOT, "dist"), path.join(releaseDir, "dist"), { recursive: true });
 fs.mkdirSync(path.join(releaseDir, "data"), { recursive: true });
 
-fs.writeFileSync(
-  path.join(releaseDir, "ecosystem.config.cjs"),
+const ecosystemFile = path.join(releaseDir, "ecosystem.config.cjs");
+if (fs.existsSync(ecosystemFile)) {
+  console.log("  ecosystem.config.cjs zaten var; ayarlarınız korunmak için değiştirilmedi.");
+} else fs.writeFileSync(
+  ecosystemFile,
   `/**
  * pm2 ayarı (exe sürümü). Bu klasörde: pm2 start ecosystem.config.cjs && pm2 save
  * Tek örnek şart: SQLite, SSE ve Kafa Topu soketi süreç içi bellekte.
@@ -259,6 +287,8 @@ ${
 
 Güncelleme: pm2 stop foody-office → yeni sürümün ${exeName}, better_sqlite3.node ve dist\\
 dosyalarını üzerine kopyalayın (data\\'ya dokunmayın) → pm2 restart foody-office
+(Aynı bilgisayarda derliyorsanız: pm2 stop foody-office → npm run build:exe → pm2 restart foody-office;
+ data\\, logs\\ ve ecosystem.config.cjs korunur.)
 ${
   isWin
     ? `

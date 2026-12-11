@@ -251,6 +251,9 @@ Notlar:
   gösterebilir: "Ek bilgi" → "Yine de çalıştır".
 - Güncelleme: `pm2 stop foody-office` → yeni `foody-office.exe`, `better_sqlite3.node` ve `dist/`'i üzerine kopyalayın
   (`data/`'ya dokunmayın) → `pm2 restart foody-office`.
+- Aynı bilgisayarda yeniden paketlemek güvenlidir: `npm run build:exe` `release/<hedef>/` klasörünü silmez; yalnızca exe,
+  `better_sqlite3.node`, `dist/` ve `OKUBENI.txt` yenilenir. `data/`, `logs/` ve düzenlediğiniz `ecosystem.config.cjs`
+  korunur. Sonra `pm2 restart foody-office` (Windows'ta exe çalışırken paketleme durur, önce `pm2 stop foody-office`).
 
 ### Build
 
