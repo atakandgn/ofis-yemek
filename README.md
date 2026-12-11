@@ -170,19 +170,61 @@ npm run server      # sadece backend (TypeScript, tsx ile)
 npm run client      # sadece frontend (Vite)
 ```
 
-### Ofiste Canlı Kullanım (önerilen)
+### Production: pm2 ile canlı kullanım (önerilen)
+
+Production'da `tsx`/Vite çalışmaz: arayüz `dist/`'e, sunucu düz JavaScript olarak `dist-server/`'a derlenir ve
+`node` ile tek süreç olarak çalışır. API ve arayüz aynı porttan sunulur: `http://<sunucu-ip>:3001`.
+
+İlk kurulum (sunucu bilgisayarda, proje klasöründe):
 
 ```bash
-npm run serve
+npm install -g pm2   # bir kez
+npm ci               # bağımlılıklar (better-sqlite3 bu makineye göre derlenir)
+npm run build        # dist/ (arayüz) + dist-server/ (sunucu)
+npm run pm2:start    # ecosystem.config.cjs ile başlat
+pm2 save             # süreç listesini kaydet
 ```
 
-Frontend'i derler (`vite build`) ve hem API'yi hem derlenmiş arayüzü tek sunucudan, `http://<sunucu-ip>:3001` adresinden sunar. Dosya izleme (watch) yoktur; kod değişince sunucu kendiliğinden yeniden başlamaz, böylece süren Kafa Topu maçları ve SSE bağlantıları kesilmez. Güncelleme sonrası komutu yeniden çalıştırın.
+Bilgisayar açılınca otomatik başlasın:
+
+- **Linux:** `pm2 startup` komutunun yazdırdığı satırı bir kez çalıştırın, sonra `pm2 save`.
+- **Windows:** `npm install -g pm2-windows-startup` → `pm2-startup install` → `pm2 save`.
+
+Güncelleme (`git pull` sonrası):
+
+```bash
+npm ci               # package.json değiştiyse
+npm run deploy       # build + pm2 reload
+```
+
+Günlük kullanım:
+
+| Komut | Ne yapar |
+| --- | --- |
+| `pm2 status` | Durum, bellek, yeniden başlama sayısı |
+| `npm run pm2:logs` | Canlı log (dosyalar: `logs/out.log`, `logs/error.log`) |
+| `npm run pm2:reload` | Yeniden başlat (veritabanı düzgün kapatılır) |
+| `npm run pm2:stop` | Durdur |
+| `npm run start:prod` | pm2 olmadan, aynı production sunucusunu elle çalıştır |
+
+Notlar:
+
+- **Tek örnek şart.** SQLite, SSE yayını ve Kafa Topu soketi süreç içi bellekte tutulur; `ecosystem.config.cjs`
+  bilerek `fork` modunda tek örnek açar. `pm2 scale` / cluster kullanmayın.
+- Sunucu çökerse pm2 3 sn sonra yeniden başlatır; 700 MB'ı aşarsa da yeniden başlatır.
+- Port: `ecosystem.config.cjs` içindeki `PORT` (varsayılan 3001). Arayüz API'yi sayfanın açıldığı makinenin
+  3001 portunda arar; başka port kullanırsanız `VITE_API_URL` ile build alın.
+- Veritabanını proje dışında tutmak için `ecosystem.config.cjs` içinde `FOODY_DATA_DIR` açın (önerilir:
+  `git pull` repodaki `data/database.db` ile canlı veriyi ezemez). Mevcut `data/database.db`'yi oraya kopyalayın.
+
+`npm run serve` aynı production sunucusunu pm2 olmadan (build + `start:prod`) tek komutla açar.
 
 ### Build
 
 ```bash
-npm run build
-npm run preview
+npm run build          # arayüz + sunucu
+npm run build:client   # yalnızca arayüz (dist/)
+npm run build:server   # yalnızca sunucu (dist-server/)
 ```
 
 ---

@@ -1,0 +1,11 @@
+{
+  "//": "Production sunucu derlemesi: src/ → dist-server/ (düz JS, tsx gerekmez). dist-server/config/env.js proje köküne src/config/env.ts ile aynı derinlikte durur; ROOT_DIR, data/ ve dist/ yolları değişmez.",
+  "extends": "./tsconfig.server.json",
+  "compilerOptions": {
+    "outDir": "dist-server",
+    "declaration": false,
+    "sourceMap": true
+  },
+  "include": ["src/**/*"],
+  "exclude": ["node_modules", "dist", "dist-server", "src/**/*.test.ts"]
+}
