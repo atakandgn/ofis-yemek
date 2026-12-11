@@ -23,7 +23,12 @@ export type SoundId =
   | "hover"
   | "chat"
   | "fanfare"
-  | "menuMusic";
+  | "menuMusic"
+  | "bubble"
+  | "powerUp"
+  | "powerDown"
+  | "freeze"
+  | "pop";
 
 const SAMPLE_RATE = 32_000;
 
@@ -447,6 +452,76 @@ export const RECIPES: Record<SoundId, Recipe> = {
       });
       thump(ctx, out, 0, 90, 55, 0.7, 0.4);
       thump(ctx, out, 0.4, 90, 55, 0.8, 0.6);
+    },
+  },
+  // ── Özel güçler + ifadeler ──
+  bubble: {
+    // Balon belirdi: tatlı, yükselen çan
+    seconds: 0.5,
+    build: (ctx, out) => {
+      [[0, 1046], [0.07, 1318], [0.14, 1568]].forEach(([t, frequency]) => {
+        const tone = osc(ctx, "sine", frequency, t, t + 0.35);
+        const level = gain(ctx, 0);
+        envelope(level.gain, t, 0.004, 0.22, 0.3);
+        chain(tone, level, out);
+      });
+    },
+  },
+  powerUp: {
+    // Güç alındı: hızlı yükselen arpej + parıltı
+    seconds: 0.75,
+    build: (ctx, out) => {
+      [60, 64, 67, 72, 76, 79].forEach((note, index) => {
+        const t = index * 0.055;
+        const tone = osc(ctx, "square", midi(note), t, t + 0.16);
+        const level = gain(ctx, 0);
+        envelope(level.gain, t, 0.003, 0.1, 0.14);
+        chain(tone, filter(ctx, "lowpass", 3200, 0.8), level, out);
+      });
+      const sweep = osc(ctx, "sawtooth", 300, 0, 0.6);
+      sweep.frequency.exponentialRampToValueAtTime(1800, 0.45);
+      const level = gain(ctx, 0);
+      envelope(level.gain, 0, 0.05, 0.07, 0.5);
+      chain(sweep, filter(ctx, "bandpass", 1200, 1.5), level, out);
+      burst(ctx, out, 0.3, "highpass", 6000, 0.7, 0.18, 0.35, 21);
+    },
+  },
+  powerDown: {
+    // Güç bitti: inen "pıt pıt"
+    seconds: 0.4,
+    build: (ctx, out) => {
+      [[0, 72], [0.09, 67], [0.18, 60]].forEach(([t, note]) => {
+        const tone = osc(ctx, "triangle", midi(note), t, t + 0.12);
+        const level = gain(ctx, 0);
+        envelope(level.gain, t, 0.003, 0.18, 0.1);
+        chain(tone, level, out);
+      });
+    },
+  },
+  freeze: {
+    // Buz dalgası: kristal çınlama + soğuk rüzgâr
+    seconds: 1.1,
+    build: (ctx, out) => {
+      burst(ctx, out, 0, "bandpass", 5200, 4, 0.4, 0.9, 31);
+      [2093, 2637, 3136, 3951].forEach((frequency, index) => {
+        const t = index * 0.06;
+        const tone = osc(ctx, "sine", frequency, t, t + 0.7);
+        const level = gain(ctx, 0);
+        envelope(level.gain, t, 0.002, 0.12, 0.6);
+        chain(tone, level, out);
+      });
+      thump(ctx, out, 0, 220, 90, 0.4, 0.25);
+    },
+  },
+  pop: {
+    // İfade baloncuğu: komik "plop"
+    seconds: 0.2,
+    build: (ctx, out) => {
+      const tone = osc(ctx, "sine", 380, 0, 0.18);
+      tone.frequency.exponentialRampToValueAtTime(980, 0.07);
+      const level = gain(ctx, 0);
+      envelope(level.gain, 0, 0.004, 0.45, 0.13);
+      chain(tone, level, out);
     },
   },
   menuMusic: {

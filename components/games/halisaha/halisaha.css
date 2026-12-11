@@ -236,3 +236,9 @@
 html.hs-game-open [data-xmas-overlay] {
   display: none !important;
 }
+
+/* Emojiler: arayüz fontunun (bazı sistemlerde tek renkli) emoji glifleri yerine renkli emoji fontu */
+.hs-emoji {
+  font-family: "Apple Color Emoji", "Segoe UI Emoji", "Noto Color Emoji", "Twemoji Mozilla", sans-serif;
+  font-variant-emoji: emoji;
+}

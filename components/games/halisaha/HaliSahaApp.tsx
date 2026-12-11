@@ -14,6 +14,7 @@ import { getHaliSahaAudio } from "./audio/HaliSahaAudio";
 import { HaliSahaClient, resultError } from "./net/HaliSahaClient";
 import LobbyScreen from "./screens/LobbyScreen";
 import MainMenu from "./screens/MainMenu";
+import Wardrobe from "./screens/Wardrobe";
 import MatchView from "./match/MatchView";
 import EndScreen from "./match/EndScreen";
 import { HsButton, useFullscreen } from "./ui";
@@ -53,6 +54,7 @@ const HaliSahaApp: React.FC<HaliSahaAppProps> = ({ token, user, users, launch, o
   const [fullscreen, toggleFullscreen] = useFullscreen(rootRef);
   const [busy, setBusy] = useState(false);
   const [menuError, setMenuError] = useState<string | null>(null);
+  const [wardrobeOpen, setWardrobeOpen] = useState(false);
   const launchHandled = useRef(false);
 
   // Bağlan, sesleri hazırla; kapanırken lobiden çık
@@ -89,6 +91,9 @@ const HaliSahaApp: React.FC<HaliSahaAppProps> = ({ token, user, users, launch, o
   }, [state.status, launch, client]);
 
   const selfId = state.selfId ?? user.id;
+  const selfMember = state.lobby?.members.find((member) => member.userId === selfId);
+  const selfName = selfMember?.name ?? users.find((candidate) => candidate.id === selfId)?.username ?? user.username ?? "";
+  const selfInitials = selfName.slice(0, 2).toLocaleUpperCase("tr");
   const inMatch = Boolean(state.matchStart && client.match);
   let screen: Screen;
   if (state.exitReason) screen = "exit";
@@ -201,6 +206,7 @@ const HaliSahaApp: React.FC<HaliSahaAppProps> = ({ token, user, users, launch, o
             fullscreen={fullscreen}
             onToggleFullscreen={toggleFullscreen}
             onLeave={leaveLobby}
+            onWardrobe={() => setWardrobeOpen(true)}
           />
         );
       default:
@@ -208,6 +214,9 @@ const HaliSahaApp: React.FC<HaliSahaAppProps> = ({ token, user, users, launch, o
           <MainMenu
             busy={busy}
             error={menuError ?? state.notice}
+            profile={state.profile}
+            initials={selfInitials}
+            onWardrobe={() => setWardrobeOpen(true)}
             onClose={onClose}
             onCreate={() => {
               setMenuError(null);
@@ -244,6 +253,18 @@ const HaliSahaApp: React.FC<HaliSahaAppProps> = ({ token, user, users, launch, o
       <div ref={screenRef} key={screen} className="absolute inset-0">
         {content}
       </div>
+
+      {wardrobeOpen && (screen === "menu" || screen === "lobby") && (
+        <Wardrobe
+          profile={state.profile}
+          team={selfMember?.team ?? "red"}
+          initials={selfInitials}
+          matchRunning={state.lobby?.phase === "match"}
+          powersMode={state.lobby ? state.lobby.settings.gameMode === "powers" : undefined}
+          onChange={(patch) => client.setProfile(patch)}
+          onClose={() => setWardrobeOpen(false)}
+        />
+      )}
 
       {state.status === "reconnecting" && screen !== "error" && (
         <div className="absolute inset-0 z-[60] flex items-center justify-center bg-black/60 backdrop-blur-sm" role="alert">

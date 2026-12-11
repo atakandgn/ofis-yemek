@@ -34,6 +34,8 @@ export const BALL = {
   damping: 0.99, // kaygan: çok az sürtünme
   netDamping: 0.9, // file içinde top hızla yavaşlar ("fileye takılır")
   bCoef: 0.5,
+  /** Tavan hız (tick başına). Yarıçaptan küçük tutulur: top tek tick'te fileyi/direği delip geçemez. */
+  maxSpeed: 9.5,
 } as const;
 
 // ── Şut ──────────────────────────────────────────────────────────────────────
@@ -85,12 +87,19 @@ export const MATCH = {
 } as const;
 
 // ── Lobi ─────────────────────────────────────────────────────────────────────
+export type GameMode = "classic" | "powers";
+
 export const LOBBY = {
-  maxMembers: 8,
-  maxPerTeam: 2,
+  maxMembers: 14, // 5v5 + 4 izleyici
+  maxPerTeam: 5, // 1v1 … 5v5
+  /** Takımlar arasındaki en fazla oyuncu farkı (2v1, 3v2, 5v4 olur; 3v1 olmaz). */
+  maxTeamDiff: 1,
   durationsMin: [3, 5, 10] as const,
   goalLimits: [3, 5, 10, 0] as const, // 0 = sınırsız
   fieldSizes: ["small", "medium", "large"] as const,
+  gameModes: ["classic", "powers"] as const,
+  /** Bu kadar ve fazla oyuncuda küçük saha için "büyük saha önerilir" uyarısı gösterilir. */
+  crowdedPlayers: 7,
   chatMaxLength: 140,
   chatHistory: 60,
   chatMinIntervalMs: 350,
@@ -108,7 +117,51 @@ export const DEFAULT_SETTINGS = {
   durationMin: 3 as (typeof LOBBY.durationsMin)[number],
   goalLimit: 3 as (typeof LOBBY.goalLimits)[number],
   fieldSize: "medium" as FieldSize,
+  gameMode: "classic" as GameMode,
 };
+
+// ── Özel Güçler modu ─────────────────────────────────────────────────────────
+/**
+ * Sahada rastgele "güç balonları" çıkar. Balona dokunan oyuncu, KENDİ KARAKTERİNİN gücünü
+ * belirli bir süre kullanır (karakterler: cosmetics.ts). Süreler tick cinsindendir.
+ */
+export const POWERUPS = {
+  bubbleRadius: 13,
+  firstSpawnTicks: 4 * TICK_RATE, // başlama düdüğünden sonra ilk balon
+  spawnMinTicks: 6 * TICK_RATE, // iki balon arası en az / en çok bekleme
+  spawnMaxTicks: 10 * TICK_RATE,
+  maxBubbles: 2, // sahada aynı anda en fazla
+  bubbleLifetimeTicks: 14 * TICK_RATE, // alınmayan balon söner
+  minDistanceFromPlayers: 70, // balon oyuncuların dibinde doğmasın
+} as const;
+
+export type PowerId = "turbo" | "magnet" | "tank" | "bomb" | "freeze" | "ghost";
+
+export const POWERS = {
+  /** Roket: çok daha hızlı koşar. */
+  turbo: { durationTicks: 5 * TICK_RATE, accelMul: 1.6 },
+  /** Mıknatıs: menzildeki top oyuncuya doğru çekilir. */
+  magnet: { durationTicks: 6 * TICK_RATE, range: 130, pull: 0.12 },
+  /** Tank: kocaman ve ağır olur, itilemez. */
+  tank: { durationTicks: 6 * TICK_RATE, radiusMul: 1.6, invMass: 0.12 },
+  /** Bombacı: şutları neredeyse iki kat sert. */
+  bomb: { durationTicks: 7 * TICK_RATE, kickMul: 1.8 },
+  /** Buzcu: çevresindeki rakipleri dondurur (yavaşlar, şut atamaz). durationTicks = buzcunun kendi buz halesi. */
+  freeze: { durationTicks: 1 * TICK_RATE, range: 260, frozenTicks: 3 * TICK_RATE, frozenAccelMul: 0.2 },
+  /** Hayalet: diğer oyuncuların içinden geçer (topa yine dokunur). */
+  ghost: { durationTicks: 5 * TICK_RATE },
+} as const satisfies Record<PowerId, { readonly durationTicks: number; readonly [key: string]: number }>;
+
+// ── Maç içi ifadeler (emoji) ─────────────────────────────────────────────────
+export const EMOTES_RULES = {
+  /** İki ifade arası en az bekleme. */
+  cooldownMs: 1200,
+  /** Kısa pencere içinde en fazla bu kadar ifade (spam koruması). */
+  burst: 3,
+  burstWindowMs: 8000,
+  /** Oyuncunun üstünde görünme süresi (istemci). */
+  showMs: 1700,
+} as const;
 
 // ── Görsel / ağ eşikleri (istemci) ───────────────────────────────────────────
 export const VISUAL = {

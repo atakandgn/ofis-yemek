@@ -3,16 +3,19 @@
  * Çalıştır: node --import tsx src/realtime/halisaha/halisaha.test.ts
  */
 import assert from "node:assert/strict";
-import { BALL, FIELD_SIZES, KICK, MATCH, PLAYER, TICK_RATE } from "./config.js";
+import { BALL, EMOTES_RULES, FIELD_SIZES, KICK, MATCH, PLAYER, POWERS, POWERUPS, TICK_RATE, type GameMode } from "./config.js";
+import { DEFAULT_PROFILE, mergeProfile, type CharacterId } from "./cosmetics.js";
 import { HaliSahaLobby, normalizeLobbyCode, sanitizeChat } from "./lobby.js";
 import { HaliSahaMatch } from "./match.js";
 import {
   EMPTY_INPUT,
+  applyPlayerModifiers,
   createBall,
   createField,
   createPlayer,
   detectGoal,
   sanitizeInput,
+  spawnPosition,
   stepPlayerSolo,
   stepWorld,
   type PlayerInput,
@@ -26,6 +29,14 @@ const G = FIELD_SIZES.medium.goalHalf;
 
 function world(players = [createPlayer(1, "red", -100, 0)]): WorldState {
   return { field, ball: createBall(), players };
+}
+
+type Settings = ConstructorParameters<typeof HaliSahaMatch>[0];
+function settings(patch: Partial<Settings> = {}): Settings {
+  return { durationMin: 3, goalLimit: 3, fieldSize: "medium", gameMode: "classic" as GameMode, ...patch };
+}
+function entry(id: number, name: string, team: "red" | "blue", character: CharacterId = "roket") {
+  return { id, name, team, ...DEFAULT_PROFILE, character };
 }
 
 // ── Girdi temizleme ─────────────────────────────────────────────────────────
@@ -146,8 +157,8 @@ function world(players = [createPlayer(1, "red", -100, 0)]): WorldState {
 // ── Maç akışı ───────────────────────────────────────────────────────────────
 {
   const match = new HaliSahaMatch(
-    { durationMin: 3, goalLimit: 1 as 3, fieldSize: "medium" },
-    [{ id: 1, name: "Ali", team: "red" }, { id: 2, name: "Ece", team: "blue" }],
+    settings({ goalLimit: 1 as 3 }),
+    [entry(1, "Ali", "red"), entry(2, "Ece", "blue")],
     { firstKickoff: "red" },
   );
   assert.equal(match.phase, "countdown");
@@ -189,8 +200,8 @@ function world(players = [createPlayer(1, "red", -100, 0)]): WorldState {
 // ── Süre biter, eşitlikte altın gol uzatması ────────────────────────────────
 {
   const match = new HaliSahaMatch(
-    { durationMin: 3, goalLimit: 0, fieldSize: "small" },
-    [{ id: 1, name: "Ali", team: "red" }, { id: 2, name: "Ece", team: "blue" }],
+    settings({ goalLimit: 0, fieldSize: "small" }),
+    [entry(1, "Ali", "red"), entry(2, "Ece", "blue")],
   );
   match.phase = "play";
   match.clockTicks = 3 * 60 * TICK_RATE - 1;
@@ -204,8 +215,8 @@ function world(players = [createPlayer(1, "red", -100, 0)]): WorldState {
 // ── Duraklatma ─────────────────────────────────────────────────────────────
 {
   const match = new HaliSahaMatch(
-    { durationMin: 3, goalLimit: 3, fieldSize: "medium" },
-    [{ id: 1, name: "Ali", team: "red" }, { id: 2, name: "Ece", team: "blue" }],
+    settings(),
+    [entry(1, "Ali", "red"), entry(2, "Ece", "blue")],
   );
   match.phase = "play";
   assert.equal(match.setPaused(true, "Ali"), true);
@@ -225,7 +236,7 @@ function world(players = [createPlayer(1, "red", -100, 0)]): WorldState {
   assert.equal(sanitizeChat("   "), null);
 
   const lobby = new HaliSahaLobby("ABCDE", { userId: 1, name: "Ali" });
-  assert.equal(lobby.startBlocker(), "Takımlar 1v1, 2v1 veya 2v2 olmalı");
+  assert.equal(lobby.startBlocker(), "İki takımda da en az 1 oyuncu olmalı");
   assert.ok(lobby.join({ userId: 2, name: "Ece" }).ok);
   assert.equal(lobby.member(2)?.team, "blue", "İkinci oyuncu boş takıma girmeli");
   assert.equal(lobby.mode, "1v1");
@@ -240,8 +251,9 @@ function world(players = [createPlayer(1, "red", -100, 0)]): WorldState {
   lobby.join({ userId: 4, name: "Deniz" });
   assert.equal(lobby.mode, "2v2");
   lobby.join({ userId: 5, name: "Efe" });
-  assert.equal(lobby.member(5)?.team, "spectator", "Takımlar doluysa izleyici olmalı");
-  assert.equal(lobby.setTeam(5, 5, "red").ok, false, "Dolu takıma geçilemez");
+  assert.equal(lobby.member(5)?.team, "red", "Takımlarda yer varsa sıradaki oyuncu az olan takıma girer");
+  assert.equal(lobby.mode, "3v2");
+  assert.equal(lobby.setTeam(5, 5, "spectator").ok, true, "Oyuncu kendini izleyiciye alabilir");
   assert.equal(lobby.setTeam(3, 2, "spectator").ok, false, "Başkasını yalnızca host taşıyabilir");
   assert.equal(lobby.setTeam(1, 2, "spectator").ok, true, "Host herkesi taşıyabilir");
   assert.equal(lobby.mode, "2v1");
@@ -268,6 +280,18 @@ function world(players = [createPlayer(1, "red", -100, 0)]): WorldState {
   // Ayarlar
   assert.equal(lobby.updateSettings(3, { durationMin: 5, goalLimit: 0, fieldSize: "large" }).ok, true);
   assert.equal(lobby.updateSettings(3, { durationMin: 7 }).ok, false, "Geçersiz süre reddedilmeli");
+  assert.equal(lobby.updateSettings(3, { gameMode: "powers" }).ok, true, "Host Özel Güçler modunu seçebilir");
+  assert.equal(lobby.settings.gameMode, "powers");
+  assert.equal(lobby.updateSettings(3, { gameMode: "chaos" }).ok, false, "Bilinmeyen mod reddedilmeli");
+  assert.equal(lobby.settings.durationMin, 5, "Mod değişince diğer ayarlar korunmalı");
+
+  // Karakter / kostüm: geçersiz kimlikler yok sayılır, maç kadrosuna kopyalanır
+  assert.ok(lobby.setProfile(4, { character: "buzcu", hat: "tac", face: "yok-boyle-bir-sey" }).ok);
+  assert.deepEqual(
+    { character: lobby.member(4)?.profile.character, hat: lobby.member(4)?.profile.hat, face: lobby.member(4)?.profile.face },
+    { character: "buzcu", hat: "tac", face: "none" },
+  );
+  assert.equal(lobby.view().members.find((member) => member.userId === 4)?.hat, "tac", "Lobi görünümü kostümü taşımalı");
   assert.equal(lobby.updateSettings(4, { durationMin: 10 }).ok, false, "Ayarları yalnızca host değiştirir");
 
   // Maç → bitiş → herkes lobiye döner
@@ -275,6 +299,8 @@ function world(players = [createPlayer(1, "red", -100, 0)]): WorldState {
   const started = lobby.start(3);
   assert.ok(started.ok, started.ok ? "" : (started as { error: string }).error);
   assert.equal(lobby.phase, "match");
+  assert.equal(lobby.match!.roster.get(4)?.character, "buzcu", "Kadro, oyuncunun karakterini taşımalı");
+  assert.equal(lobby.match!.settings.gameMode, "powers");
   assert.equal(lobby.setTeam(3, 4, "blue").ok, false, "Maç sürerken takım değişmez");
   lobby.match!.forceFinish("forfeit", "red");
   lobby.finishMatch();
@@ -282,4 +308,216 @@ function world(players = [createPlayer(1, "red", -100, 0)]): WorldState {
   assert.ok(lobby.members.every((member) => !member.ready), "Maç sonunda hazır durumları sıfırlanmalı");
 }
 
-console.log("✅ Halı Saha fizik, maç ve lobi testleri geçti");
+// ── 5v5'e kadar takımlar ───────────────────────────────────────────────────
+{
+  const lobby = new HaliSahaLobby("FIVES", { userId: 1, name: "U1" });
+  for (let id = 2; id <= 10; id += 1) assert.ok(lobby.join({ userId: id, name: `U${id}` }).ok);
+  assert.equal(lobby.teamCount("red"), 5);
+  assert.equal(lobby.teamCount("blue"), 5);
+  assert.equal(lobby.mode, "5v5", "10 oyuncu 5v5 olmalı");
+  assert.ok(lobby.join({ userId: 11, name: "U11" }).ok);
+  assert.equal(lobby.member(11)?.team, "spectator", "Takımlar 5'er kişiyken fazlası izleyici olur");
+  assert.equal(lobby.setTeam(11, 11, "red").ok, false, "6. oyuncu takıma giremez");
+  for (let id = 12; id <= 14; id += 1) assert.ok(lobby.join({ userId: id, name: `U${id}` }).ok);
+  assert.equal(lobby.join({ userId: 15, name: "U15" }).ok, false, "Lobi en fazla 14 kişi");
+
+  // Dengesiz takımlar: 5v3 olmaz, 4v3 olur
+  lobby.setTeam(1, 2, "spectator");
+  lobby.setTeam(1, 4, "spectator");
+  assert.equal(lobby.mode, null, "5v3 geçersiz");
+  assert.match(lobby.startBlocker() ?? "", /dengesiz \(5v3\)/);
+  lobby.setTeam(1, 3, "spectator");
+  assert.equal(lobby.mode, "4v3", "4v3 geçerli");
+
+  for (const member of lobby.members) if (member.team !== "spectator") lobby.setReady(member.userId, true);
+  const started = lobby.start(1);
+  assert.ok(started.ok, "4v3 maç başlamalı");
+  if (started.ok) assert.equal(started.match.world.players.length, 7);
+}
+
+// ── Diziliş: 1–5 kişilik takımlar kendi yarı sahasında, orta yuvarlak dışında, üst üste değil ──
+for (const size of ["small", "medium", "large"] as const) {
+  const spec = FIELD_SIZES[size];
+  for (let teamSize = 1; teamSize <= 5; teamSize += 1) {
+    for (const team of ["red", "blue"] as const) {
+      const spots = Array.from({ length: teamSize }, (_, index) => spawnPosition(spec, team, index, teamSize));
+      for (const spot of spots) {
+        assert.ok((team === "red" ? spot.x < 0 : spot.x > 0), `${size} ${teamSize}: kendi yarı sahasında`);
+        assert.ok(Math.hypot(spot.x, spot.y) >= spec.kickoffRadius + PLAYER.radius, `${size} ${teamSize}: orta yuvarlak dışında`);
+        assert.ok(Math.abs(spot.x) < spec.halfWidth - PLAYER.radius && Math.abs(spot.y) < spec.halfHeight - PLAYER.radius, `${size} ${teamSize}: saha içinde`);
+      }
+      for (let i = 0; i < spots.length; i += 1) {
+        for (let j = i + 1; j < spots.length; j += 1) {
+          assert.ok(Math.hypot(spots[i].x - spots[j].x, spots[i].y - spots[j].y) > PLAYER.radius * 2 * POWERS.tank.radiusMul, `${size} ${teamSize}: oyuncular üst üste değil`);
+        }
+      }
+    }
+  }
+}
+
+// ── Topun tavan hızı (file/direk delinmesin) ───────────────────────────────
+{
+  const w = world([]);
+  w.ball.x = 0;
+  w.ball.vx = 40;
+  stepWorld(w, new Map(), null);
+  assert.ok(Math.hypot(w.ball.vx, w.ball.vy) <= BALL.maxSpeed + 1e-9, "Top tavan hızı aşmamalı");
+  assert.ok(BALL.maxSpeed < BALL.radius, "Tavan hız yarıçaptan küçük olmalı");
+}
+
+// ── Güç çarpanları (fizik) ─────────────────────────────────────────────────
+{
+  // Turbo: uç hız artar; istemci tahmini aynı çarpanla birebir örtüşür
+  const turbo = world([createPlayer(1, "red", -400, -100)]);
+  turbo.ball.y = 150;
+  applyPlayerModifiers(turbo.players[0], "turbo", false);
+  const predicted = createPlayer(1, "red", -400, -100);
+  applyPlayerModifiers(predicted, "turbo", false);
+  const run = new Map([[1, { mx: 1, my: 0, kick: false }]]);
+  for (let tick = 0; tick < 150; tick += 1) {
+    stepWorld(turbo, run, null);
+    stepPlayerSolo(predicted, { mx: 1, my: 0, kick: false }, field, null);
+  }
+  const normalTerminal = (PLAYER.acceleration * PLAYER.damping) / (1 - PLAYER.damping);
+  assert.ok(turbo.players[0].vx > normalTerminal * 1.5, "Turbo uç hızı belirgin artırmalı");
+  assert.ok(Math.abs(turbo.players[0].x - predicted.x) < 1e-9, "Turbo tahmini sunucuyla örtüşmeli");
+
+  // Donmuş: yavaş ve şut atamaz
+  const frozen = createPlayer(1, "red", -PLAYER.radius - BALL.radius - 2, 0);
+  applyPlayerModifiers(frozen, null, true);
+  const frozenWorld = world([frozen]);
+  const kickTry = stepWorld(frozenWorld, new Map([[1, { mx: 0, my: 0, kick: true }]]), null);
+  assert.ok(!kickTry.events.some((event) => event.type === "kick"), "Donmuş oyuncu şut atamaz");
+
+  // Bombacı: daha sert şut + "super" işareti
+  const bomber = createPlayer(1, "red", -PLAYER.radius - BALL.radius - 2, 0);
+  applyPlayerModifiers(bomber, "bomb", false);
+  const bombWorld = world([bomber]);
+  const bomb = stepWorld(bombWorld, new Map([[1, { mx: 0, my: 0, kick: true }]]), null);
+  const kick = bomb.events.find((event) => event.type === "kick");
+  assert.ok(kick && kick.type === "kick" && kick.super, "Bombacı şutu 'super' işaretli olmalı");
+  assert.ok(bombWorld.ball.vx > KICK.strength * 1.5, "Bombacı şutu normalden çok daha sert");
+
+  // Tank: büyür ve ağırlaşır
+  const tank = createPlayer(1, "red");
+  applyPlayerModifiers(tank, "tank", false);
+  assert.equal(tank.r, PLAYER.radius * POWERS.tank.radiusMul);
+  assert.ok(tank.invMass < PLAYER.invMass);
+  applyPlayerModifiers(tank, null, false);
+  assert.equal(tank.r, PLAYER.radius, "Güç bitince eski boyuta döner");
+
+  // Hayalet: oyuncunun içinden geçer
+  const ghost = createPlayer(1, "red", -40, 0);
+  const wall = createPlayer(2, "blue", 0, 0);
+  applyPlayerModifiers(ghost, "ghost", false);
+  const ghostWorld = world([ghost, wall]);
+  ghostWorld.ball.y = 150;
+  for (let tick = 0; tick < 90; tick += 1) stepWorld(ghostWorld, new Map([[1, { mx: 1, my: 0, kick: false }]]), null);
+  assert.ok(ghost.x > 40, "Hayalet rakibin içinden geçip arkasına çıkmalı");
+  assert.ok(Math.abs(wall.x) < 1e-9, "Hayalet, içinden geçtiği oyuncuyu itmez");
+
+  // Mıknatıs: top oyuncuya doğru çekilir
+  const magnet = createPlayer(1, "red", -100, 0);
+  applyPlayerModifiers(magnet, "magnet", false);
+  const magnetWorld = world([magnet]);
+  for (let tick = 0; tick < 30; tick += 1) stepWorld(magnetWorld, new Map(), null);
+  assert.ok(magnetWorld.ball.x < -5, "Mıknatıs topu kendine çekmeli");
+}
+
+// ── Özel Güçler modu: balon, karaktere özel güç, süre, gol sonrası sıfırlama ──
+{
+  const match = new HaliSahaMatch(
+    settings({ gameMode: "powers" }),
+    [entry(1, "Roketçi", "red", "roket"), entry(2, "Buzcu", "blue", "buzcu"), entry(3, "Kırmızı2", "red", "hayalet")],
+    { firstKickoff: "red", random: () => 0.5 },
+  );
+  match.phase = "play";
+  // Balonlar kendiliğinden çıkar
+  for (let tick = 0; tick < POWERUPS.firstSpawnTicks + 2; tick += 1) match.step();
+  assert.equal(match.bubbleCount, 1, "İlk balon belirlenen sürede çıkmalı");
+  const spawn = match.drainEvents().find((event) => event.e.type === "bubble");
+  assert.ok(spawn, "Balon olayı yayınlanmalı");
+  assert.equal(match.snapshot().pu.length, 1, "Snapshot balonu taşımalı");
+
+  // Kırmızı (Roket) balonu alır → kendi gücü: turbo
+  const roket = match.world.players.find((player) => player.id === 1)!;
+  match.placeBubble(roket.x, roket.y);
+  match.step();
+  assert.equal(match.powerOf(1)?.active, "turbo", "Roket karakteri turbo kazanmalı");
+  const powerEvent = match.drainEvents().find((event) => event.e.type === "power");
+  assert.ok(powerEvent && powerEvent.e.type === "power" && powerEvent.e.power === "turbo");
+  const row = match.snapshot().p.find((candidate) => candidate[0] === 1)!;
+  assert.equal(row[7], "turbo", "Snapshot aktif gücü taşımalı");
+  assert.ok(row[8] > 0, "Snapshot kalan süreyi taşımalı");
+
+  // Buzcu balonu alır → yakındaki rakipler (kırmızılar) donar, takım arkadaşı donmaz
+  const buzcu = match.world.players.find((player) => player.id === 2)!;
+  const red2 = match.world.players.find((player) => player.id === 3)!;
+  buzcu.x = 100; buzcu.y = 0;
+  roket.x = 150; roket.y = 30;
+  red2.x = -300; red2.y = 0; // menzil dışı
+  match.placeBubble(buzcu.x, buzcu.y);
+  match.step();
+  assert.equal(match.powerOf(2)?.active, "freeze");
+  assert.ok((match.powerOf(1)?.frozenTicks ?? 0) > 0, "Menzildeki rakip donmalı");
+  assert.equal(match.powerOf(3)?.frozenTicks, 0, "Menzil dışındaki rakip donmamalı");
+  assert.equal(match.snapshot().p.find((candidate) => candidate[0] === 1)![5] & 2, 2, "Donma bayrağı snapshot'ta");
+
+  // Süre dolunca güç biter
+  for (let tick = 0; tick < POWERS.turbo.durationTicks + 2; tick += 1) match.step();
+  assert.equal(match.powerOf(1)?.active, null, "Turbo süresi dolunca bitmeli");
+  assert.equal(match.powerOf(1)?.frozenTicks, 0, "Donma da çözülmeli");
+  assert.ok(match.drainEvents().some((event) => event.e.type === "powerEnd"), "Güç bitişi yayınlanmalı");
+
+  // Gol sonrası güçler ve balonlar sıfırlanır
+  match.placeBubble(red2.x, red2.y);
+  match.step();
+  assert.equal(match.powerOf(3)?.active, "ghost", "Hayalet karakteri hayalet gücü kazanmalı");
+  match.placeBubble(0, 100);
+  match.world.ball.x = FIELD_SIZES.medium.halfWidth - 2;
+  match.world.ball.y = 0;
+  match.world.ball.vx = 8;
+  for (let tick = 0; tick < 10 && match.phase === "play"; tick += 1) match.step();
+  assert.equal(match.phase, "goal");
+  for (let tick = 0; tick < MATCH.goalCelebrationTicks + 1; tick += 1) match.step();
+  assert.equal(match.phase, "kickoff");
+  assert.equal(match.powerOf(3)?.active, null, "Başlama vuruşunda güçler sıfırlanmalı");
+  assert.equal(match.bubbleCount, 0, "Başlama vuruşunda balonlar temizlenmeli");
+  match.forceFinish("time");
+  assert.ok((match.result?.players.find((player) => player.id === 3)?.powerUps ?? 0) >= 1, "İstatistik toplanan gücü saymalı");
+}
+
+// ── Klasik modda balon çıkmaz ──────────────────────────────────────────────
+{
+  const match = new HaliSahaMatch(settings(), [entry(1, "Ali", "red"), entry(2, "Ece", "blue")], { random: () => 0.3 });
+  match.phase = "play";
+  for (let tick = 0; tick < POWERUPS.firstSpawnTicks + POWERUPS.spawnMaxTicks * 2; tick += 1) match.step();
+  assert.equal(match.bubbleCount, 0, "Klasik modda güç balonu olmamalı");
+  assert.ok(match.snapshot().p.every((row) => row[7] === ""), "Klasik modda kimsede güç olmamalı");
+}
+
+// ── İfadeler: spam koruması ────────────────────────────────────────────────
+{
+  const match = new HaliSahaMatch(settings(), [entry(1, "Ali", "red"), entry(2, "Ece", "blue")]);
+  const t0 = 1_000_000;
+  assert.equal(match.emote(1, 0, t0), true, "İlk ifade kabul edilmeli");
+  assert.equal(match.emote(1, 1, t0 + 300), false, "Bekleme süresi dolmadan ikinci ifade reddedilmeli");
+  assert.equal(match.emote(2, 1, t0 + 300), true, "Başka oyuncunun sınırı ayrı");
+  assert.equal(match.emote(1, 2, t0 + EMOTES_RULES.cooldownMs + 10), true);
+  assert.equal(match.emote(1, 3, t0 + EMOTES_RULES.cooldownMs * 2 + 20), true);
+  assert.equal(match.emote(1, 4, t0 + EMOTES_RULES.cooldownMs * 3 + 30), false, "Kısa sürede 3'ten fazla ifade reddedilmeli");
+  assert.equal(match.emote(1, 4, t0 + EMOTES_RULES.burstWindowMs + 10), true, "Pencere geçince yeniden atılabilmeli");
+  assert.equal(match.emote(1, 99, t0 + 60_000), false, "Geçersiz ifade reddedilmeli");
+  assert.equal(match.emote(42, 0, t0 + 60_000), false, "Kadroda olmayan (izleyici) ifade atamaz");
+  const emotes = match.drainEvents().filter((event) => event.e.type === "emote");
+  assert.equal(emotes.length, 5, "Yalnızca kabul edilen ifadeler yayınlanmalı");
+}
+
+// ── Profil doğrulama ───────────────────────────────────────────────────────
+{
+  assert.deepEqual(mergeProfile(DEFAULT_PROFILE, { character: "tank", hat: "viking", face: "gunes" }), { character: "tank", hat: "viking", face: "gunes" });
+  assert.deepEqual(mergeProfile(DEFAULT_PROFILE, { character: "<script>", hat: 5 }), DEFAULT_PROFILE, "Geçersiz seçim yok sayılmalı");
+  assert.deepEqual(mergeProfile({ character: "tank", hat: "tac", face: "biyik" }, { face: "none" }), { character: "tank", hat: "tac", face: "none" }, "Kısmi güncelleme");
+}
+
+console.log("✅ Halı Saha fizik, maç, lobi, güç ve ifade testleri geçti");

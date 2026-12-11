@@ -13,7 +13,7 @@ const STORAGE_KEY = "halisaha:audio";
 const MUSIC_IDS: ReadonlySet<SoundId> = new Set(["menuMusic"]);
 /** Önce bunlar üretilir (oyun hissi için kritik), müzik ve uzun sesler sonra. */
 const PRIORITY: SoundId[] = ["click", "hover", "kick", "kickHard", "touch", "bump", "wall", "post", "net", "whistleShort", "beep", "beepGo", "chat"];
-const LATER: SoundId[] = ["whistleLong", "whistleEnd", "crowdLoop", "cheer", "ooh", "fanfare", "menuMusic"];
+const LATER: SoundId[] = ["pop", "bubble", "powerUp", "powerDown", "freeze", "whistleLong", "whistleEnd", "crowdLoop", "cheer", "ooh", "fanfare", "menuMusic"];
 
 const BASE_VOLUME: Partial<Record<SoundId, number>> = {
   kick: 0.75,
@@ -36,6 +36,11 @@ const BASE_VOLUME: Partial<Record<SoundId, number>> = {
   chat: 0.35,
   fanfare: 0.6,
   menuMusic: 0.5,
+  bubble: 0.5,
+  powerUp: 0.7,
+  powerDown: 0.5,
+  freeze: 0.7,
+  pop: 0.55,
 };
 
 export interface AudioSettings {

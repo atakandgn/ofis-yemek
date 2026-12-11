@@ -5,11 +5,16 @@
 import React, { useEffect, useRef, useState } from "react";
 import gsap from "gsap";
 import { LogIn, Plus, Settings2, X } from "lucide-react";
+import { characterById, type HaliSahaProfile } from "../../../../src/realtime/halisaha/cosmetics";
 import { ControlsHelp, HsButton, VolumeControls } from "../ui";
+import { AvatarCanvas } from "./Wardrobe";
 
 interface MainMenuProps {
   busy: boolean;
   error: string | null;
+  profile: HaliSahaProfile;
+  initials: string;
+  onWardrobe: () => void;
   onCreate: () => void;
   onJoin: (code: string) => void;
   onClose: () => void;
@@ -118,7 +123,7 @@ function useMenuBackground(canvasRef: React.RefObject<HTMLCanvasElement | null>)
   }, [canvasRef]);
 }
 
-const MainMenu: React.FC<MainMenuProps> = ({ busy, error, onCreate, onJoin, onClose }) => {
+const MainMenu: React.FC<MainMenuProps> = ({ busy, error, profile, initials, onWardrobe, onCreate, onJoin, onClose }) => {
   const canvasRef = useRef<HTMLCanvasElement>(null);
   const rootRef = useRef<HTMLDivElement>(null);
   const [code, setCode] = useState("");
@@ -163,7 +168,7 @@ const MainMenu: React.FC<MainMenuProps> = ({ busy, error, onCreate, onJoin, onCl
             <span key={`b${index}`} className="hs-logo-letter inline-block text-[color:var(--hs-accent)]">{letter}</span>
           ))}
         </h1>
-        <p className="hs-menu-item mt-2 text-center text-sm font-semibold text-white/70">Yukarıdan bakışlı online futbol · 1v1 · 2v1 · 2v2</p>
+        <p className="hs-menu-item mt-2 text-center text-sm font-semibold text-white/70">Yukarıdan bakışlı online futbol · 1v1'den 5v5'e · ⚡ Özel Güçler</p>
 
         <div className="mt-8 w-full space-y-3">
           <div className="hs-menu-item">
@@ -183,6 +188,17 @@ const MainMenu: React.FC<MainMenuProps> = ({ busy, error, onCreate, onJoin, onCl
               <LogIn className="h-4 w-4" /> Katıl
             </HsButton>
           </form>
+          <div className="hs-menu-item">
+            <HsButton onClick={onWardrobe} className="h-14 w-full justify-start px-3 text-left">
+              <AvatarCanvas size={46} team="red" hat={profile.hat} face={profile.face} initials={initials} className="-my-2 shrink-0" />
+              <span className="min-w-0 flex-1">
+                <span className="block text-sm font-black">Karakter ve kostüm</span>
+                <span className="block truncate text-[11px] font-bold text-white/55">
+                  {characterById(profile.character).emoji} {characterById(profile.character).name} · {characterById(profile.character).powerName}
+                </span>
+              </span>
+            </HsButton>
+          </div>
           <div className="hs-menu-item">
             <HsButton onClick={() => setPanel(panel === "settings" ? "none" : "settings")} className="h-11 w-full" aria-expanded={panel === "settings"}>
               <Settings2 className="h-4 w-4" /> Ayarlar ve kontroller

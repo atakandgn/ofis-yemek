@@ -6,13 +6,17 @@
  * - Fizik yalnızca burada çalışır (otoriter sunucu): istemciler sadece tuş girdisi gönderir.
  * - Tek global döngü: tüm maçlar sabit 60 tick/sn ilerler, durum saniyede 30 kez yayınlanır.
  * - Davetler Kafa Topu'daki gibi SSE ile (publishToUser) anında bildirilir; 2 dk sonra düşer.
+ * - Karakter/kostüm seçimi (profil) veritabanında saklanır; bağlanınca okunur, hs:profile ile değişir.
+ * - Maç içi ifadeler (hs:emote) sunucuda hız sınırına tabidir (spam yok).
  */
 import type { Namespace, Server, Socket } from "socket.io";
+import { haliSahaProfileRepo } from "../../repositories/halisaha-profile.repo.js";
 import { userRepo } from "../../repositories/user.repo.js";
 import { verifyToken } from "../../utils/jwt.js";
 import { hasCompleteIdentity } from "../../utils/personName.js";
 import { publishToUser } from "../sseHub.js";
 import { BROADCAST_EVERY_TICKS, LOBBY, TICK_MS } from "./config.js";
+import { DEFAULT_PROFILE, mergeProfile, type HaliSahaProfile } from "./cosmetics.js";
 import { HaliSahaLobby, generateLobbyCode, normalizeLobbyCode } from "./lobby.js";
 import type { HaliSahaInviteView, LobbyTeam } from "./protocol.js";
 
@@ -35,12 +39,27 @@ const lobbies = new Map<string, LobbyRuntime>();
 const userLobby = new Map<number, string>();
 const userSockets = new Map<number, Socket>();
 const invites = new Map<number, InviteRecord>();
+const profiles = new Map<number, HaliSahaProfile>();
 let inviteSeq = 0;
 let nsp: Namespace | null = null;
 
 const room = (code: string) => `hs:${code}`;
 
 // ── Yardımcılar ──────────────────────────────────────────────────────────────
+
+function loadProfile(userId: number): HaliSahaProfile {
+  let profile = profiles.get(userId);
+  if (!profile) {
+    try {
+      profile = haliSahaProfileRepo.get(userId);
+    } catch (error) {
+      console.error("Halı Saha profili okunamadı:", error);
+      profile = { ...DEFAULT_PROFILE };
+    }
+    profiles.set(userId, profile);
+  }
+  return profile;
+}
 
 function respond(ack: unknown, result: { ok: boolean; error?: string; [key: string]: unknown }): void {
   if (typeof ack === "function") (ack as (value: unknown) => void)(result);
@@ -274,7 +293,7 @@ export function attachHaliSahaSocket(io: Server): Namespace {
       if (!isCurrent()) return;
       removeFromLobby(userId);
       const code = createUniqueCode();
-      const lobby = new HaliSahaLobby(code, { userId, name });
+      const lobby = new HaliSahaLobby(code, { userId, name, profile: loadProfile(userId) });
       const runtime: LobbyRuntime = { lobby, lastChatBroadcastId: 0 };
       lobbies.set(code, runtime);
       joinLobby(socket, runtime, false);
@@ -291,7 +310,7 @@ export function attachHaliSahaSocket(io: Server): Namespace {
       }
       const currentCode = userLobby.get(userId);
       if (currentCode && currentCode !== code) removeFromLobby(userId);
-      const result = runtime.lobby.join({ userId, name });
+      const result = runtime.lobby.join({ userId, name, profile: loadProfile(userId) });
       if (!result.ok) {
         respond(ack, result);
         return;
@@ -380,6 +399,30 @@ export function attachHaliSahaSocket(io: Server): Namespace {
       if (result.ok) broadcastLobby(runtime);
     });
 
+    socket.on("hs:profile", (payload: unknown, ack?: unknown) => {
+      if (!isCurrent()) return;
+      const profile = mergeProfile(loadProfile(userId), payload);
+      profiles.set(userId, profile);
+      try {
+        haliSahaProfileRepo.save(userId, profile);
+      } catch (error) {
+        console.error("Halı Saha profili kaydedilemedi:", error);
+      }
+      const runtime = currentLobby();
+      if (runtime) {
+        runtime.lobby.setProfile(userId, profile);
+        broadcastLobby(runtime);
+      }
+      respond(ack, { ok: true, profile });
+    });
+
+    socket.on("hs:emote", (payload: unknown, ack?: unknown) => {
+      const match = currentLobby()?.lobby.match;
+      if (!match) return;
+      const accepted = match.emote(userId, Number(payloadOf(payload).e));
+      respond(ack, accepted ? { ok: true } : { ok: false, error: "Biraz bekle 🙂" });
+    });
+
     socket.on("hs:invite", (payload: unknown, ack?: unknown) => {
       const runtime = currentLobby();
       if (!runtime) {
@@ -445,7 +488,7 @@ export function attachHaliSahaSocket(io: Server): Namespace {
 
     // Bağlanır bağlanmaz: kullanıcı zaten bir lobideyse (kopma sonrası) bunu bildir.
     const existing = lobbyOf(userId);
-    socket.emit("hs:welcome", { userId, name, lobbyCode: existing?.lobby.code ?? null });
+    socket.emit("hs:welcome", { userId, name, lobbyCode: existing?.lobby.code ?? null, profile: loadProfile(userId) });
   });
 
   loopStartedAt = performance.now();

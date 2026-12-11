@@ -53,6 +53,7 @@ const EndScreen: React.FC<{ result: MatchResult; selfId: number; onBack: () => v
 
   const title = result.winner === null ? "Berabere!" : `${winnerMeta!.label} kazandı!`;
   const subtitle = me ? (won ? "Tebrikler, kazandın! 🎉" : lost ? "Bu sefer olmadı — rövanş?" : "Dostluk kazandı.") : "Maç tamamlandı";
+  const showPowers = result.players.some((player) => (player.powerUps ?? 0) > 0);
   const sorted = [...result.players].sort((a, b) => (a.team === b.team ? b.goals - a.goals : a.team === "red" ? -1 : 1));
 
   return (
@@ -117,6 +118,7 @@ const EndScreen: React.FC<{ result: MatchResult; selfId: number; onBack: () => v
               <th className="pb-2">Asist</th>
               <th className="pb-2">Şut</th>
               <th className="pb-2">Dokunuş</th>
+              {showPowers && <th className="hs-emoji pb-2 text-sm" title="Toplanan güç balonu">⚡</th>}
             </tr>
           </thead>
           <tbody>
@@ -132,6 +134,7 @@ const EndScreen: React.FC<{ result: MatchResult; selfId: number; onBack: () => v
                 <td className="py-2 text-center tabular-nums">{player.assists}</td>
                 <td className="py-2 text-center tabular-nums">{player.shots}</td>
                 <td className="py-2 text-center tabular-nums text-white/70">{player.touches}</td>
+                {showPowers && <td className="py-2 text-center tabular-nums text-amber-200">{player.powerUps ?? 0}</td>}
               </tr>
             ))}
           </tbody>

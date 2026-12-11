@@ -299,6 +299,16 @@ function createTables(): void {
       FOREIGN KEY (badge_id) REFERENCES game_badges(id) ON DELETE CASCADE
     );
 
+    -- Halı Saha: oyuncunun seçtiği karakter ve kostümler
+    CREATE TABLE IF NOT EXISTS halisaha_profiles (
+      user_id INTEGER PRIMARY KEY,
+      character TEXT NOT NULL DEFAULT 'roket',
+      hat TEXT NOT NULL DEFAULT 'none',
+      face TEXT NOT NULL DEFAULT 'none',
+      updated_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,
+      FOREIGN KEY (user_id) REFERENCES users(id) ON DELETE CASCADE
+    );
+
     CREATE TABLE IF NOT EXISTS user_engagement_stats (
       user_id INTEGER PRIMARY KEY,
       votes_cast INTEGER NOT NULL DEFAULT 0 CHECK (votes_cast >= 0),

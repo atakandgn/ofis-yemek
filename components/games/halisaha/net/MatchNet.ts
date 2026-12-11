@@ -15,6 +15,7 @@ import {
   VISUAL,
 } from "../../../../src/realtime/halisaha/config";
 import {
+  applyPlayerModifiers,
   createField,
   createPlayer,
   stepPlayerSolo,
@@ -24,10 +25,12 @@ import {
   type PlayerInput,
   type Team,
 } from "../../../../src/realtime/halisaha/physics";
+import { PLAYER_FLAG } from "../../../../src/realtime/halisaha/protocol";
 import type {
   InputPacket,
   MatchPhase,
   MatchStartPayload,
+  PowerId,
   RosterEntry,
   Snapshot,
   SnapshotPlayer,
@@ -40,6 +43,10 @@ export interface RenderPlayer {
   vx: number;
   vy: number;
   kicking: boolean;
+  frozen: boolean;
+  power: PowerId | null;
+  /** Gücün kalan tick'i. */
+  powerLeft: number;
 }
 
 export interface RenderFrame {
@@ -162,7 +169,10 @@ export class MatchNet {
         y: lerp(previous[2], row[2], factor),
         vx: lerp(previous[3], row[3], factor),
         vy: lerp(previous[4], row[4], factor),
-        kicking: (t < 0.5 ? previous[5] : row[5]) === 1,
+        kicking: ((t < 0.5 ? previous[5] : row[5]) & PLAYER_FLAG.kicking) !== 0,
+        frozen: (row[5] & PLAYER_FLAG.frozen) !== 0,
+        power: row[7] || null,
+        powerLeft: row[8] ?? 0,
       });
     }
     return { ball, players, snapshot: t < 1 ? older : newer };
@@ -221,6 +231,8 @@ export class MatchNet {
 
     const before = this.predicted && this.predicting ? this.displayPosition(nowMs) : null;
     const body = this.predicted ?? createPlayer(this.selfId, this.selfTeam!);
+    // Güç (turbo, tank…) ve donma, tahmini de aynı şekilde etkiler
+    applyPlayerModifiers(body, row[7] || null, (row[5] & PLAYER_FLAG.frozen) !== 0);
     body.x = row[1];
     body.y = row[2];
     body.vx = row[3];

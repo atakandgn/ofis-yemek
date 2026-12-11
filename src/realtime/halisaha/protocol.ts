@@ -3,14 +3,17 @@
  *
  * Kanallar (Socket.IO "/halisaha" namespace'i):
  *  İstemci → sunucu: hs:create, hs:join, hs:leave, hs:team, hs:ready, hs:settings, hs:kick,
- *                    hs:start, hs:chat, hs:invite, hs:pause, hs:in (girdi), hs:pong
+ *                    hs:start, hs:chat, hs:invite, hs:pause, hs:profile (karakter/kostüm),
+ *                    hs:emote (maç içi ifade), hs:in (girdi), hs:pong
  *  Sunucu → istemci: hs:lobby, hs:chat, hs:matchStart, hs:s (durum, 30 Hz), hs:ev (olaylar),
  *                    hs:matchEnd, hs:ping, hs:kicked, hs:replaced, hs:notice
  */
-import type { FieldSize } from "./config.js";
+import type { FieldSize, GameMode, PowerId } from "./config.js";
+import type { HaliSahaProfile } from "./cosmetics.js";
 import type { PhysicsEvent, Team } from "./physics.js";
 
-export type { FieldSize } from "./config.js";
+export type { FieldSize, GameMode, PowerId } from "./config.js";
+export type { CharacterId, FaceId, HaliSahaProfile, HatId } from "./cosmetics.js";
 export type { Team } from "./physics.js";
 
 export type LobbyTeam = Team | "spectator";
@@ -20,9 +23,11 @@ export interface LobbySettings {
   durationMin: 3 | 5 | 10;
   goalLimit: 0 | 3 | 5 | 10; // 0 = sınırsız
   fieldSize: FieldSize;
+  /** Klasik ya da Özel Güçler. */
+  gameMode: GameMode;
 }
 
-export interface LobbyMemberView {
+export interface LobbyMemberView extends HaliSahaProfile {
   userId: number;
   name: string;
   team: LobbyTeam;
@@ -47,13 +52,13 @@ export interface LobbyView {
   phase: LobbyPhase;
   settings: LobbySettings;
   members: LobbyMemberView[];
-  /** "2v1" gibi; takımlar geçersizse null. */
+  /** "3v2" gibi; takımlar geçersizse null. */
   mode: string | null;
   /** Maç başlatılamıyorsa nedeni (host'a gösterilir). */
   startBlocker: string | null;
 }
 
-export interface RosterEntry {
+export interface RosterEntry extends HaliSahaProfile {
   id: number;
   name: string;
   team: Team;
@@ -69,8 +74,16 @@ export interface MatchStartPayload {
 
 export type MatchPhase = "countdown" | "kickoff" | "play" | "goal" | "paused" | "ended";
 
-/** Oyuncu satırı: [id, x, y, vx, vy, bayraklar (1=şut basılı), sunucunun işlediği son girdi no] */
-export type SnapshotPlayer = [number, number, number, number, number, number, number];
+/**
+ * Oyuncu satırı: [id, x, y, vx, vy, bayraklar, sunucunun işlediği son girdi no, aktif güç ("" = yok), gücün kalan tick'i]
+ * Bayraklar: 1 = şut tuşu basılı, 2 = donmuş.
+ */
+export type SnapshotPlayer = [number, number, number, number, number, number, number, PowerId | "", number];
+
+export const PLAYER_FLAG = { kicking: 1, frozen: 2 } as const;
+
+/** Güç balonu: [id, x, y] */
+export type SnapshotBubble = [number, number, number];
 
 /** Sıkıştırılmış durum anlık görüntüsü (saniyede 30). */
 export interface Snapshot {
@@ -86,6 +99,7 @@ export interface Snapshot {
   ov: boolean; // altın gol uzatması sürüyor mu
   pt: number; // evrenin kalan tick'i (geri sayım, gol kutlaması, devam geri sayımı)
   pp: Exclude<MatchPhase, "paused"> | null; // duraklatıldıysa duraklatılan evre
+  pu: SnapshotBubble[]; // sahadaki güç balonları (Özel Güçler modu)
 }
 
 export type MatchEvent =
@@ -105,7 +119,12 @@ export type MatchEvent =
   | { type: "paused"; by: string }
   | { type: "resuming" }
   | { type: "resumed" }
-  | { type: "countdown"; seconds: number };
+  | { type: "countdown"; seconds: number }
+  | { type: "bubble"; id: number; x: number; y: number }
+  | { type: "bubbleGone"; id: number; x: number; y: number }
+  | { type: "power"; playerId: number; power: PowerId; x: number; y: number; frozenIds: number[] }
+  | { type: "powerEnd"; playerId: number; power: PowerId }
+  | { type: "emote"; playerId: number; emote: number };
 
 export interface TimedMatchEvent {
   k: number; // olayın gerçekleştiği tick
@@ -121,6 +140,7 @@ export interface PlayerMatchStats {
   ownGoals: number;
   shots: number;
   touches: number;
+  powerUps: number;
 }
 
 export interface MatchResult {

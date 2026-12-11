@@ -88,7 +88,8 @@ SSE (`/api/events`) ile anlık event yayını:
 Socket.IO ile çok oyunculu oyunlar (ayrıntı: [Halı Saha](#17-hali-saha--online-takim-futbolu)):
 
 - **Kafa Topu**: 1v1 çevrimiçi kafa topu
-- **Halı Saha**: yukarıdan bakışlı 1v1 / 2v1 / 2v2 takım futbolu; lobi, davet ve davet linki
+- **Halı Saha**: yukarıdan bakışlı 1v1'den 5v5'e takım futbolu; Klasik ve ⚡ Özel Güçler modu, karakterler,
+  kostümler, maç içi ifadeler; lobi, davet ve davet linki
 
 ---
 
@@ -1283,8 +1284,9 @@ Bu proje, ETE ekibinin iç kullanımı için geliştirilmiştir. Harici dağıt�
 
 Haxball tarzı, yukarıdan bakışlı, tarayıcıda oynanan çok oyunculu futbol. Meydan okuma penceresinde
 (**Arkadaşına meydan oku → Çevrimiçi kapışmalar**) Kafa Topu'nun yanında yer alır. Bir oyuncu lobi kurar,
-arkadaşlarını davet eder ya da lobi kodunu / davet linkini paylaşır. Maçlar **1v1, 2v1 veya 2v2** (2–4 oyuncu)
-oynanır; fazladan katılanlar izleyici olur (lobi en fazla 8 kişi).
+arkadaşlarını davet eder ya da lobi kodunu / davet linkini paylaşır. Takımlarda **1–5 oyuncu** olabilir ve iki takım
+arasındaki fark en fazla 1'dir: 1v1, 2v1, 2v2, 3v2, 3v3 … 5v4, 5v5 (2–10 oyuncu). Fazladan katılanlar izleyici olur
+(lobi en fazla 14 kişi). İki mod vardır: **Klasik** ve **⚡ Özel Güçler**.
 
 ### 17.1 Nasıl oynanır
 
@@ -1294,19 +1296,55 @@ oynanır; fazladan katılanlar izleyici olur (lobi en fazla 8 kişi).
 | `Space` / `X` (basılı tut) | Şut: oyuncunun etrafında parlayan halka belirir, top temas ederse sert vurulur. Basılıyken oyuncu yavaşlar |
 | `Enter` | Maç içi sohbet (yazarken karakter durur; `Enter` gönderir, `Esc` vazgeçer) |
 | `Esc` | Menü: ses ayarları, kontroller, tam ekran, maçtan ayrıl; host için **duraklat** |
+| `1` … `9`, `0` | İfade at (sağ alttaki çubuğa tıklamak da olur): oyuncunun üstünde ~1,7 sn görünür |
 | Gamepad | Sol analog çubuk hareket, `A` / `X` / `RT` şut, `Start` menü |
 
 - **Lobi:** Kırmızı – İzleyiciler – Mavi sütunları. Kendi isminize tıklayarak ya da kartınızı sürükleyerek takım
-  değiştirirsiniz. Host (👑) oyuncuları sürükleyerek veya `⋮` menüsünden takımlara atar, lobiden atar; süre
-  (3/5/10 dk), gol limiti (3/5/10/∞) ve saha boyutunu (küçük/orta/büyük) seçer. **Maçı Başlat** yalnızca
-  hostta görünür ve takımlar geçerliyken (1v1, 2v1, 2v2) herkes **Hazırım** dediğinde açılır.
+  değiştirirsiniz. Host (👑) oyuncuları sürükleyerek veya `⋮` menüsünden takımlara atar, lobiden atar; **mod**
+  (Klasik / ⚡ Özel Güçler), süre (3/5/10 dk), gol limiti (3/5/10/∞) ve saha boyutunu (küçük/orta/büyük) seçer
+  (7+ oyuncuda büyük saha önerilir). **Maçı Başlat** yalnızca hostta görünür ve takımlar geçerliyken (her takımda
+  1–5 kişi, fark en fazla 1) herkes **Hazırım** dediğinde açılır. Diziliş oyuncu sayısına göre otomatik kurulur.
 - **Host ayrılırsa** hostluk, katılım sırasına göre sıradaki bağlı üyeye geçer; host 8 sn'den uzun kopuk kalırsa da devredilir.
 - **Kopma:** Bağlantısı kopan oyuncu 60 sn içinde döndüğünde aynı takımda maça devam eder (istemci kendiliğinden
-  yeniden bağlanır; sekme kapandıysa meydan okuma penceresinde **Halı Saha lobine geri dön** düğmesi çıkar).
+  yeniden bağlanır; sayfa yenilendiyse Halı Saha açılınca kaldığı lobiye/maça döner; sekme kapandıysa meydan
+  okuma penceresinde **Halı Saha lobine geri dön** düğmesi çıkar).
   Maç sırasında bir takım tamamen boşalırsa maç hükmen biter.
 - **Gol** yalnızca top çizgiyi tamamen geçince sayılır. Gol yiyen takım başlama vuruşunu yapar; rakip, top
   oynanana kadar orta yuvarlağa giremez. Süre berabere biterse **altın gol** (en fazla 2 dk) oynanır.
-- Maç sonunda istatistikler (gol, asist, şut, topla oynama, maçın oyuncusu) gösterilir; herkes aynı lobiye döner.
+- Maç sonunda istatistikler (gol, asist, şut, topla oynama, maçın oyuncusu; Özel Güçler'de toplanan balon ⚡)
+  gösterilir; herkes aynı lobiye döner.
+
+#### Karakterler ve ⚡ Özel Güçler modu
+
+Her oyuncu bir **karakter** seçer; her karakterin kendine özel bir gücü vardır. Özel Güçler modunda sahada
+birkaç saniyede bir (aynı anda en fazla 2) **⚡ güç balonu** belirir; balona dokunan oyuncu **kendi karakterinin**
+gücünü belirli bir süre kazanır (balon 14 sn içinde alınmazsa söner). Ekranın üstünde gücün adı ve kalan süre
+çubuğu görünür; gol olunca bütün güçler sıfırlanır. Klasik modda balon çıkmaz, karakterler yalnızca görünüştür.
+
+| Karakter | Güç | Süre | Etki |
+| --- | --- | --- | --- |
+| 🚀 Roket | Turbo | 5 sn | %60 daha hızlı ivmelenir, arkasında alev izi |
+| 🧲 Mıknatıs | Mıknatıs | 6 sn | Yakındaki topu kendine çeker |
+| 🦏 Tank | Dev Gövde | 6 sn | Daha büyük ve neredeyse itilemez |
+| 💣 Bombacı | Füze Şut | 7 sn | Şutlar 1,8 kat sert ("FÜZE!") |
+| ❄️ Buzcu | Buz Dalgası | anında | Yakındaki rakipler 3 sn donar: yavaşlar ve şut atamaz |
+| 👻 Hayalet | Hayalet | 5 sn | Oyuncuların içinden geçer (topla çarpışır) |
+
+Topun hızı her durumda sınırlıdır, bu yüzden güçlü şutlar da direk/file çarpışmalarını atlamaz.
+
+#### Kostümler (Dolap)
+
+Ana menüdeki **Karakter ve kostüm** düğmesi ya da lobideki **Dolap** ile karakter, **şapka** (taç, kep, kovboy,
+parti, Noel, Viking, afro, aşçı, hale) ve **yüz** aksesuarı (güneş gözlüğü, bıyık, palyaço burnu, korsan bandı,
+kahraman maskesi, inek gözlüğü) seçilir. Seçim anında kaydedilir (`halisaha_profiles` tablosu, kullanıcı başına),
+lobide herkesin kartında ve sahada görünür. Maç sürerken yapılan değişiklik bir sonraki maçta geçerli olur.
+
+#### Maç içi ifadeler
+
+`1`…`0` tuşları (ya da sağ alttaki çubuk) oyuncunun üstünde kısa bir ifade balonu çıkarır: 😂 HAHAHA, 😜 Yakala beni!,
+🤡 Palyaço!, 😴 Zzz… uyandır, 🐢 Kaplumbağa!, 🔥 Alev alev!, 😤 Sinir oldum, 🙈 Görmedim…, 😎 Çok kolay, 👋 Bay bay!
+**Spam koruması** sunucuda uygulanır: iki ifade arasında en az 1,2 sn, 8 sn içinde en fazla 3 ifade; izleyiciler
+ifade atamaz. Bekleme süresince çubuk soluklaşır ve dolan bir çizgi gösterir.
 
 ### 17.2 Yerelde çalıştırma (adım adım)
 
@@ -1318,7 +1356,7 @@ oynanır; fazladan katılanlar izleyici olur (lobi en fazla 8 kişi).
 
 2. Tarayıcıda `http://localhost:3000` açın, giriş yapın (kullanıcı admin tarafından onaylı ve ad-soyadı dolu olmalı).
 3. **Arkadaşına meydan oku → Halı Saha** kartını seçin. İsterseniz davet edilecek kişileri işaretleyin
-   (en fazla 7) ve **Lobi kur ve davet et**'e basın; ya da **Halı Saha'yı aç → Lobi Kur**.
+   (en fazla 13) ve **Lobi kur ve davet et**'e basın; ya da **Halı Saha'yı aç → Lobi Kur**.
 4. Davet edilenlerin ekranında davet kartı otomatik açılır (**Kabul et / Reddet**, 2 dk geçerli). Lobideki
    **Davet et → Davet linkini kopyala** ile `https://<adres>/?halisaha=KOD` linkini de paylaşabilirsiniz; link
    giriş ekranından geçse bile lobiye götürür.
@@ -1342,7 +1380,7 @@ npm run start:prod      # http://localhost:3001
 ### 17.4 Tek bilgisayarda çok oyunculu test
 
 Oturum `localStorage`'da origin başına tutulur ve **bir kullanıcı = bir oyuncu**dur (aynı hesap ikinci sekmede
-açılırsa eski sekme "Başka sekmede açıldı" ekranına düşer). Aynı bilgisayarda 2–4 oyuncu denemek için her
+açılırsa eski sekme "Başka sekmede açıldı" ekranına düşer). Aynı bilgisayarda birden çok oyuncu denemek için her
 oyuncuyu **farklı origin** veya ayrı tarayıcı profilinde, **farklı kullanıcıyla** açın:
 
 - `http://localhost:3000`, `http://127.0.0.1:3000`, `http://<LAN-IP>:3000`
@@ -1350,11 +1388,12 @@ oyuncuyu **farklı origin** veya ayrı tarayıcı profilinde, **farklı kullanı
 - Ya da gizli pencere / ayrı tarayıcı profili
 
 Önerilen senaryolar: lobi kurma; davetle ve davet linkiyle katılma; takım değiştirme (tıklama ve sürükleme);
-hazır/başlat; 1v1, 2v1 ve 2v2 maç; sekmeyi kapatıp **Halı Saha lobine geri dön** ile dönme; host'un ayrılması
+hazır/başlat; 1v1, 2v1, 2v2 ve 3v3+ maç; Özel Güçler modunda balon toplama; Dolap'tan kostüm seçme;
+`1`…`0` ile ifade atma (hızlı art arda basınca reddedilir); sekmeyi kapatıp **Halı Saha lobine geri dön** ile dönme; host'un ayrılması
 (hostluk devri); lobiden atma.
 
-Otomatik testler (fizik/maç/lobi birim testleri + gerçek Socket.IO sunucusuyla 1v1/2v1/2v2, davet, link,
-takım, geri bağlanma, host devri ve atma senaryoları):
+Otomatik testler (fizik/maç/lobi/güç/ifade birim testleri + gerçek Socket.IO sunucusuyla 1v1/2v1/2v2/5v5, davet,
+link, takım, geri bağlanma, host devri, atma, mod, kostüm kaydı ve ifade spam koruması senaryoları):
 
 ```bash
 npm run test:halisaha
@@ -1415,18 +1454,22 @@ Ortak kurallar:
 
 | Katman | Yer | Not |
 | --- | --- | --- |
-| Ayarlar (tek dosya) | `src/realtime/halisaha/config.ts` | Tick hızı, oyuncu/top fiziği, şut gücü, saha boyutları, süreler, lobi limitleri, görsel eşikler |
+| Ayarlar (tek dosya) | `src/realtime/halisaha/config.ts` | Tick hızı, oyuncu/top fiziği, şut gücü, saha boyutları, süreler, lobi limitleri, güçler (`POWERS`, `POWERUPS`), ifade limitleri, görsel eşikler |
+| Karakter / kostüm / ifade | `src/realtime/halisaha/cosmetics.ts` | Karakter–güç eşlemesi, şapka ve yüz listeleri, ifadeler (sunucu + istemci ortak) |
 | Fizik (sunucu + istemci ortak) | `src/realtime/halisaha/physics.ts` | Disk–disk / disk–duvar çarpışmaları, direkler, file, başlama vuruşu bariyeri, gol tespiti |
 | Maç | `src/realtime/halisaha/match.ts` | Faz akışı (geri sayım, başlama, oyun, gol, duraklatma, altın gol, bitiş), girdi kuyruğu, istatistik |
-| Lobi | `src/realtime/halisaha/lobby.ts` | Takımlar, hazır, host devri, kick/ban, ayarlar, sohbet |
+| Lobi | `src/realtime/halisaha/lobby.ts` | Takımlar, hazır, host devri, kick/ban, ayarlar (mod dahil), sohbet, üye görünümü |
+| Profil kaydı | `src/repositories/halisaha-profile.repo.ts` | `halisaha_profiles` tablosu: kullanıcı başına karakter + şapka + yüz |
 | Soket + davet | `src/realtime/halisaha/socket.ts`, `src/routes/halisaha.routes.ts` | `/halisaha` namespace'i, davetler, döngüler |
 | İstemci ağ | `components/games/halisaha/net/` | Tahmin + uzlaştırma (kendi oyuncu), 100 ms enterpolasyon (diğerleri ve top) |
 | Oyun sahnesi | `components/games/halisaha/match/` | Phaser 3 sahnesi, prosedürel dokular, HUD (GSAP), maç sonu ekranı |
-| Ekranlar | `components/games/halisaha/screens/`, `HaliSahaApp.tsx` | Ana menü, lobi, ekran geçişleri |
+| Ekranlar | `components/games/halisaha/screens/`, `HaliSahaApp.tsx` | Ana menü, lobi, Dolap, ekran geçişleri |
 | Ses | `components/games/halisaha/audio/` | Web Audio ile üretilen sesler (dosya yok), Howler ile çalınır; müzik ve efekt sesi ayrı |
 
 - **Yetkili sunucu:** Fizik sunucuda sabit **60 tick/sn** çalışır; durum **30 Hz** yayınlanır (`hs:s`, gecikirse
   atlanabilir), olaylar (gol, şut, düdük…) güvenilir kanaldan gider (`hs:ev`).
+- **Güçler ve tahmin:** Güç etkileri (hız, boyut, kütle, şut çarpanı, donma) ortak `applyPlayerModifiers` ile
+  hem sunucuda hem istemci tahmininde aynı uygulanır; durum satırı oyuncunun gücünü ve kalan süresini taşır.
 - **İstemci tahmini:** Kendi oyuncunuz girdiyle anında hareket eder; sunucunun onayladığı girdi numarasına (ack)
   göre onaylanmamış girdiler yeniden oynatılır, küçük farklar 90 ms'de yumuşatılır.
 - **Enterpolasyon:** Diğer oyuncular ve top 100 ms geriden, iki durum arasında çizilir; gol sonrası ışınlanmalar
@@ -1452,3 +1495,5 @@ Socket.IO namespace `/halisaha` (`auth: { token }`):
 | `hs:settings {...}`, `hs:kick {userId}`, `hs:start` | `hs:matchEnd`, `hs:pings` |
 | `hs:pause {paused}`, `hs:chat {text}`, `hs:invite {userIds}` | `hs:ping` → `hs:pong` |
 | `hs:in [seq, mx, my, kick]` (girdi, 60 Hz) | `hs:kicked`, `hs:replaced` |
+| `hs:profile {character?, hat?, face?}` → `{ok, profile}` | |
+| `hs:emote {e}` (0–9, spam korumalı) | `hs:ev` içinde `emote`, `bubble`, `power`, `powerEnd` olayları |

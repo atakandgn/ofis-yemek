@@ -8,14 +8,15 @@
 import React, { useCallback, useEffect, useRef, useState } from "react";
 import Phaser from "phaser";
 import { LogOut, Menu, Pause, Play, X } from "lucide-react";
-import type { MatchEvent, Snapshot } from "../../../../src/realtime/halisaha/protocol";
+import { EMOTE_KEYS } from "../../../../src/realtime/halisaha/cosmetics";
+import { PLAYER_FLAG, type MatchEvent, type Snapshot } from "../../../../src/realtime/halisaha/protocol";
 import { MatchChat } from "../ChatBox";
 import type { HaliSahaAudio } from "../audio/HaliSahaAudio";
 import { InputManager } from "../input/InputManager";
 import type { HaliSahaClient, HaliSahaClientState } from "../net/HaliSahaClient";
 import { ControlsHelp, FullscreenButton, HsButton, PingBadge, TEAM_META, VolumeControls } from "../ui";
 import EndScreen from "./EndScreen";
-import { Banner, CountdownOverlay, GoalOverlay, Scoreboard, type GoalInfo } from "./Hud";
+import { Banner, CountdownOverlay, EmoteBar, GoalOverlay, PowerCard, Scoreboard, type GoalInfo } from "./Hud";
 import { MatchScene } from "./MatchScene";
 
 interface MatchViewProps {
@@ -29,6 +30,14 @@ interface MatchViewProps {
 }
 
 const HUD_INSET_PX = 76;
+
+/** 1…9, 0 (üst sıra ve sayı tuş takımı) → ifade sırası */
+function emoteIndexFor(event: KeyboardEvent): number | null {
+  const match = /^(?:Digit|Numpad)(\d)$/.exec(event.code);
+  if (!match) return null;
+  const index = EMOTE_KEYS.indexOf(match[1] as (typeof EMOTE_KEYS)[number]);
+  return index >= 0 ? index : null;
+}
 
 const MatchView: React.FC<MatchViewProps> = ({ client, state, selfId, audio, fullscreen, onToggleFullscreen, onLeave }) => {
   const net = client.match!;
@@ -45,6 +54,7 @@ const MatchView: React.FC<MatchViewProps> = ({ client, state, selfId, audio, ful
   const [goal, setGoal] = useState<GoalInfo | null>(null);
   const [countdown, setCountdown] = useState<{ value: string; tick: number } | null>(null);
   const [banner, setBanner] = useState<{ title: string; subtitle?: string; tone?: "gold" | "neutral"; tick: number } | null>(null);
+  const [emoteFlash, setEmoteFlash] = useState<number | null>(null);
   const timers = useRef<number[]>([]);
   const roster = [...net.roster.values()];
   const lobby = state.lobby;
@@ -176,11 +186,23 @@ const MatchView: React.FC<MatchViewProps> = ({ client, state, selfId, audio, ful
     inputRef.current?.setEnabled(!menuOpen && !state.result);
   }, [menuOpen, state.result]);
 
-  // Klavye: Enter sohbet, Esc menü; gamepad Start da menüyü açar
+  const sendEmote = useCallback((index: number) => {
+    if (!client.emote(index)) return;
+    setEmoteFlash(index);
+    later(() => setEmoteFlash((current) => (current === index ? null : current)), 250);
+  }, [client, later]);
+
+  // Klavye: Enter sohbet, Esc menü, 1…0 ifadeler; gamepad Start da menüyü açar
   useEffect(() => {
     const onKey = (event: KeyboardEvent) => {
       if (state.result) return;
       const typing = document.activeElement instanceof HTMLInputElement || document.activeElement instanceof HTMLTextAreaElement;
+      const emoteIndex = !typing && !menuOpen && !event.repeat ? emoteIndexFor(event) : null;
+      if (emoteIndex !== null) {
+        event.preventDefault();
+        sendEmote(emoteIndex);
+        return;
+      }
       if (event.key === "Escape" && !typing) {
         event.preventDefault();
         setMenuOpen((open) => !open);
@@ -193,13 +215,16 @@ const MatchView: React.FC<MatchViewProps> = ({ client, state, selfId, audio, ful
     window.addEventListener("keydown", onKey);
     if (inputRef.current) inputRef.current.onGamepadMenu = () => setMenuOpen((open) => !open);
     return () => window.removeEventListener("keydown", onKey);
-  }, [menuOpen, state.result, audio]);
+  }, [menuOpen, state.result, audio, sendEmote]);
 
   const paused = snapshot?.ph === "paused";
   const pausedWaiting = paused && snapshot?.pt === 0;
   const ownPing = lobby?.members.find((member) => member.userId === selfId)?.ping ?? state.ping;
   const spectator = !net.isPlayer;
   const selfTeam = net.selfTeam;
+  const selfRow = snapshot?.p.find((row) => row[0] === selfId) ?? null;
+  const selfEntry = net.roster.get(selfId);
+  const emoteCooldown = useCallback(() => client.emoteCooldown(), [client]);
 
   return (
     <div className="relative h-full w-full overflow-hidden bg-[#07130c]">
@@ -218,7 +243,7 @@ const MatchView: React.FC<MatchViewProps> = ({ client, state, selfId, audio, ful
           <Menu className="h-4 w-4" />
         </HsButton>
       </div>
-      <div className="hs-panel pointer-events-none absolute bottom-3 right-3 z-20 flex h-9 items-center rounded-xl px-3 min-[1000px]:hidden">
+      <div className={`hs-panel pointer-events-none absolute right-3 z-20 flex h-9 items-center rounded-xl px-3 min-[1000px]:hidden ${spectator ? "bottom-3" : "bottom-[108px]"}`}>
         <PingBadge ping={ownPing ?? null} />
       </div>
 
@@ -233,6 +258,11 @@ const MatchView: React.FC<MatchViewProps> = ({ client, state, selfId, audio, ful
           </span>
         ) : null}
       </div>
+
+      {selfEntry && selfRow && (
+        <PowerCard character={selfEntry.character} power={selfRow[7] || null} powerLeft={selfRow[8]} frozen={(selfRow[5] & PLAYER_FLAG.frozen) !== 0} />
+      )}
+      {!spectator && !state.result && <EmoteBar cooldown={emoteCooldown} onEmote={sendEmote} flash={emoteFlash} />}
 
       {goal && <GoalOverlay goal={goal} />}
       {countdown && !goal && <CountdownOverlay value={countdown.value} tick={countdown.tick} />}

@@ -554,12 +554,12 @@ const ChallengeCenter: React.FC<ChallengeCenterProps> = ({ refreshKey }) => {
 
                 {selectedGameId === "halisaha" ? (
                   <>
-                    <label className="mt-5 block text-xs font-black uppercase tracking-wider text-slate-500 dark:text-zinc-400" htmlFor="halisaha-invitee">Lobiye davet et <span className="font-semibold normal-case tracking-normal">(isteğe bağlı, en fazla 7 kişi)</span></label>
+                    <label className="mt-5 block text-xs font-black uppercase tracking-wider text-slate-500 dark:text-zinc-400" htmlFor="halisaha-invitee">Lobiye davet et <span className="font-semibold normal-case tracking-normal">(isteğe bağlı, en fazla 13 kişi)</span></label>
                     <OpponentCombobox
                       id="halisaha-invitee"
                       users={data.users.filter((candidate) => !arenaInvitees.includes(candidate.id))}
                       value=""
-                      onChange={(userId) => setArenaInvitees((current) => (current.length >= 7 ? current : [...current, Number(userId)]))}
+                      onChange={(userId) => setArenaInvitees((current) => (current.length >= 13 ? current : [...current, Number(userId)]))}
                     />
                     {arenaInvitees.length > 0 && (
                       <ul className="mt-2 flex flex-wrap gap-1.5">
