@@ -4,9 +4,9 @@
  */
 import type Phaser from "phaser";
 import { POWERUPS, TEAM_COLORS, type PitchThemeId } from "../../../../src/realtime/halisaha/config";
-import { FACES, HATS, POWER_IDS, POWER_INFO } from "../../../../src/realtime/halisaha/cosmetics";
+import { FACES, HATS, POWER_IDS, POWER_INFO, SUITS } from "../../../../src/realtime/halisaha/cosmetics";
 import type { Field } from "../../../../src/realtime/halisaha/physics";
-import { COSTUME_EXTENT, drawBody, drawFace, drawHat } from "./avatar";
+import { COSTUME_EXTENT, drawBody, drawFace, drawHat, drawSuitCape, drawSuitFront, drawSuitTop } from "./avatar";
 import { paletteOf, type PitchPalette } from "./themes";
 
 /** Dünya birimi başına doku pikseli. */
@@ -520,6 +520,20 @@ export function createSpriteTextures(scene: Phaser.Scene, playerRadius: number, 
       const [element, ctx] = canvas(size, size);
       drawFace(ctx, face.id, size / 2, R);
       addCanvas(scene, `hs-face-${face.id}`, element);
+    }
+    // Süper kahraman: pelerin (gövdenin arkası), ön yüz (amblem + maske) ve başlık süsü
+    for (const suit of SUITS) {
+      if (suit.id === "none") continue;
+      const layers = [
+        [`hs-cape-${suit.id}`, drawSuitCape],
+        [`hs-suit-${suit.id}`, drawSuitFront],
+        [`hs-suittop-${suit.id}`, drawSuitTop],
+      ] as const;
+      for (const [key, draw] of layers) {
+        const [element, ctx] = canvas(size, size);
+        draw(ctx, suit, size / 2, R);
+        addCanvas(scene, key, element);
+      }
     }
   }
 

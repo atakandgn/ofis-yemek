@@ -5,7 +5,7 @@
 import React, { useEffect, useRef, useState } from "react";
 import gsap from "gsap";
 import { LogIn, Plus, Settings2, X } from "lucide-react";
-import { FACES, HATS, type HaliSahaProfile } from "../../../../src/realtime/halisaha/cosmetics";
+import { FACES, HATS, SUITS, type HaliSahaProfile } from "../../../../src/realtime/halisaha/cosmetics";
 import { ControlsHelp, HsButton, VolumeControls } from "../ui";
 import { AvatarCanvas } from "./Wardrobe";
 
@@ -190,10 +190,11 @@ const MainMenu: React.FC<MainMenuProps> = ({ busy, error, profile, initials, onW
           </form>
           <div className="hs-menu-item">
             <HsButton onClick={onWardrobe} className="h-14 w-full justify-start px-3 text-left">
-              <AvatarCanvas size={46} team="red" hat={profile.hat} face={profile.face} initials={initials} className="-my-2 shrink-0" />
+              <AvatarCanvas size={46} team="red" hat={profile.hat} face={profile.face} suit={profile.suit} initials={initials} className="-my-2 shrink-0" />
               <span className="min-w-0 flex-1">
                 <span className="block text-sm font-black">Kostüm dolabı</span>
                 <span className="block truncate text-[11px] font-bold text-white/55">
+                  {profile.suit && profile.suit !== "none" ? `${SUITS.find((suit) => suit.id === profile.suit)?.name ?? ""} · ` : ""}
                   {HATS.find((hat) => hat.id === profile.hat)?.name ?? "Şapkasız"} · {FACES.find((face) => face.id === profile.face)?.name ?? "Sade"}
                 </span>
               </span>

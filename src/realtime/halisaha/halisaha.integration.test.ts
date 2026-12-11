@@ -270,19 +270,19 @@ try {
   assert.equal(deniz.events.filter((event) => event.e.type === "emote").length, 1, "Reddedilen ifadeler yayınlanmaz");
 
   // ── Karakter + kostüm: kaydedilir, lobide görünür, yeniden bağlanınca geri gelir ──
-  const saved = await ask<{ ok: boolean; profile: HaliSahaProfile }>(can, "hs:profile", { hat: "viking", face: "biyik" });
-  assert.deepEqual(saved.profile, { hat: "viking", face: "biyik" });
+  const saved = await ask<{ ok: boolean; profile: HaliSahaProfile }>(can, "hs:profile", { hat: "viking", face: "biyik", suit: "uzaykaptani" });
+  assert.deepEqual(saved.profile, { hat: "viking", face: "biyik", suit: "uzaykaptani" });
   await until("lobide kostüm görünür", () => {
     const member = deniz.lobby?.members.find((candidate) => candidate.userId === can.id);
-    return member?.hat === "viking" && member.face === "biyik";
+    return member?.hat === "viking" && member.face === "biyik" && member.suit === "uzaykaptani";
   });
   const invalid = await ask<{ ok: boolean; profile: HaliSahaProfile }>(can, "hs:profile", { hat: "uzay-kaskı" });
   assert.equal(invalid.profile.hat, "viking", "Geçersiz kostüm yok sayılır");
-  const profileRow = db.prepare("SELECT hat, face FROM halisaha_profiles WHERE user_id = ?").get(can.id) as { hat: string; face: string };
-  assert.deepEqual({ ...profileRow }, { hat: "viking", face: "biyik" }, "Seçim veritabanına yazılmalı");
+  const profileRow = db.prepare("SELECT hat, face, suit FROM halisaha_profiles WHERE user_id = ?").get(can.id) as { hat: string; face: string; suit: string };
+  assert.deepEqual({ ...profileRow }, { hat: "viking", face: "biyik", suit: "uzaykaptani" }, "Seçim veritabanına yazılmalı");
   const can2 = await client(2);
   sockets.push(can2);
-  await until("profil geri geldi", () => can2.welcomeProfile?.hat === "viking");
+  await until("profil geri geldi", () => can2.welcomeProfile?.hat === "viking" && can2.welcomeProfile.suit === "uzaykaptani");
 
   // ── 5v5 + Özel Güçler modu ──
   const big = await Promise.all(Array.from({ length: 11 }, (_, index) => client(index)));
@@ -307,6 +307,7 @@ try {
   assert.equal(big[7].matchStart!.settings.gameMode, "powers");
   assert.ok(big[7].matchStart!.roster.every((entry) => typeof entry.face === "string" && typeof entry.hat === "string"), "Kadro kostüm bilgisini taşır");
   assert.equal(big[7].matchStart!.roster.find((entry) => entry.id === can.id)?.hat, "viking", "Kayıtlı kostüm maça taşınır");
+  assert.equal(big[7].matchStart!.roster.find((entry) => entry.id === can.id)?.suit, "uzaykaptani", "Kahraman kostümü maça taşınır");
   assert.equal(big[7].matchStart!.settings.theme, "neon", "Seçilen saha teması maça taşınır");
   await until("5v5 snapshot", () => big[10].snapshot?.m === big[10].matchStart?.matchId && big[10].snapshot!.p.length === 10);
 

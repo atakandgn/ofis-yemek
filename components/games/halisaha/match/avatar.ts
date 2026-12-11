@@ -1,12 +1,14 @@
 /**
- * Oyuncu avatarı çizimleri (canvas 2D): forma diski, şapkalar, yüz ifadeleri ve aksesuarları.
+ * Oyuncu avatarı çizimleri (canvas 2D): forma diski, süper kahraman kostümleri (pelerin, amblem, maske),
+ * şapkalar, yüz ifadeleri ve aksesuarları.
  *
  * Aynı fonksiyonlar hem Phaser dokularını (textures.ts) hem de menüdeki önizlemeleri
  * (Dolap, lobi kartları) üretir; böylece oyunda ne görünüyorsa menüde de o görünür.
  * Bakış açısı: yukarıdan-önden, disk oyuncunun kafası gibi düşünülür (şapka üstte, yüz ortada).
  */
 import { TEAM_COLORS } from "../../../../src/realtime/halisaha/config";
-import type { FaceId, HatId } from "../../../../src/realtime/halisaha/cosmetics";
+import { suitById } from "../../../../src/realtime/halisaha/cosmetics";
+import type { FaceId, HatId, SuitDef, SuitEmblem, SuitId } from "../../../../src/realtime/halisaha/cosmetics";
 
 export interface AvatarColors {
   main: number;
@@ -1149,6 +1151,569 @@ export function drawFace(ctx: CanvasRenderingContext2D, id: FaceId, c: number, R
   ctx.restore();
 }
 
+// ── Süper kahraman kostümleri ───────────────────────────────────────────────
+
+/**
+ * Pelerin: dokuda aşağı doğru sarkar (sahnede hareket yönünün tersine döndürülür). (c, c) oyuncunun merkezi;
+ * pelerin omuzlardan başlar, diskin arkasından taşar ve dalgalı bir etekle biter.
+ */
+export function drawSuitCape(ctx: CanvasRenderingContext2D, suit: SuitDef, c: number, R: number): void {
+  if (!suit.cape) return;
+  ctx.save();
+  ctx.lineJoin = "round";
+  const top = c - R * 0.25;
+  const bottom = c + R * 1.5;
+  const topHalf = R * 0.78;
+  const bottomHalf = R * 1.2;
+  const waves = 4;
+  const path = new Path2D();
+  path.moveTo(c - topHalf, top);
+  path.quadraticCurveTo(c - R * 1.12, c + R * 0.55, c - bottomHalf, bottom);
+  for (let index = 0; index < waves; index += 1) {
+    const x0 = c - bottomHalf + (index * 2 * bottomHalf) / waves;
+    const x1 = x0 + (2 * bottomHalf) / waves;
+    path.quadraticCurveTo((x0 + x1) / 2, bottom - R * 0.2 * (index % 2 === 0 ? 1 : -0.4), x1, bottom);
+  }
+  path.quadraticCurveTo(c + R * 1.12, c + R * 0.55, c + topHalf, top);
+  path.closePath();
+  // Astar: pelerinin kenarlarında ince bir şerit olarak görünür
+  ctx.save();
+  ctx.translate(0, R * 0.06);
+  ctx.fillStyle = suit.lining;
+  ctx.fill(path);
+  ctx.restore();
+  ctx.save();
+  ctx.translate(c, top);
+  ctx.scale(0.94, 0.97);
+  ctx.translate(-c, -top);
+  const cloth = ctx.createLinearGradient(c - bottomHalf, 0, c + bottomHalf, 0);
+  cloth.addColorStop(0, shade(suit.cape, -0.35));
+  cloth.addColorStop(0.3, suit.cape);
+  cloth.addColorStop(0.5, shade(suit.cape, 0.18));
+  cloth.addColorStop(0.7, suit.cape);
+  cloth.addColorStop(1, shade(suit.cape, -0.35));
+  ctx.fillStyle = cloth;
+  ctx.fill(path);
+  // Kumaş kıvrımları
+  ctx.save();
+  ctx.clip(path);
+  ctx.strokeStyle = "rgba(0,0,0,0.22)";
+  ctx.lineWidth = R * 0.07;
+  ctx.lineCap = "round";
+  for (const fold of [-0.55, 0, 0.55]) {
+    ctx.beginPath();
+    ctx.moveTo(c + fold * R * 0.6, c + R * 0.3);
+    ctx.quadraticCurveTo(c + fold * R * 0.9, c + R * 0.95, c + fold * R * 1.05, bottom);
+    ctx.stroke();
+  }
+  ctx.restore();
+  ctx.lineWidth = Math.max(1, R * 0.06);
+  ctx.strokeStyle = "rgba(0,0,0,0.5)";
+  ctx.stroke(path);
+  ctx.restore();
+  ctx.restore();
+}
+
+/** Renk açma/koyulaştırma (amount −1…1). */
+function shade(color: string, amount: number): string {
+  const value = Number.parseInt(color.slice(1), 16);
+  const channels = [(value >> 16) & 255, (value >> 8) & 255, value & 255].map((channel) =>
+    Math.round(amount >= 0 ? channel + (255 - channel) * amount : channel * (1 + amount)),
+  );
+  return `rgb(${channels.join(",")})`;
+}
+
+/** Amblem sembolü: (x, y) merkez, s yarı boyut. Renk ctx.fillStyle / strokeStyle'dan gelir. */
+function emblemSymbol(ctx: CanvasRenderingContext2D, emblem: SuitEmblem, x: number, y: number, s: number, suit: SuitDef): void {
+  ctx.lineCap = "round";
+  ctx.lineJoin = "round";
+  switch (emblem) {
+    case "simsek":
+      ctx.beginPath();
+      ctx.moveTo(x + s * 0.25, y - s);
+      ctx.lineTo(x - s * 0.55, y + s * 0.12);
+      ctx.lineTo(x - s * 0.02, y + s * 0.12);
+      ctx.lineTo(x - s * 0.3, y + s);
+      ctx.lineTo(x + s * 0.6, y - s * 0.2);
+      ctx.lineTo(x + s * 0.06, y - s * 0.2);
+      ctx.closePath();
+      ctx.fill();
+      break;
+    case "yildiz":
+      star(ctx, x, y + s * 0.06, s * 0.95);
+      break;
+    case "kartal":
+      ctx.beginPath();
+      ctx.moveTo(x, y - s * 0.15);
+      ctx.quadraticCurveTo(x - s * 0.5, y - s * 0.85, x - s * 1.05, y - s * 0.55);
+      ctx.quadraticCurveTo(x - s * 0.7, y - s * 0.15, x - s * 0.85, y + s * 0.1);
+      ctx.quadraticCurveTo(x - s * 0.4, y - s * 0.05, x - s * 0.18, y + s * 0.35);
+      ctx.lineTo(x, y + s * 0.9);
+      ctx.lineTo(x + s * 0.18, y + s * 0.35);
+      ctx.quadraticCurveTo(x + s * 0.4, y - s * 0.05, x + s * 0.85, y + s * 0.1);
+      ctx.quadraticCurveTo(x + s * 0.7, y - s * 0.15, x + s * 1.05, y - s * 0.55);
+      ctx.quadraticCurveTo(x + s * 0.5, y - s * 0.85, x, y - s * 0.15);
+      ctx.closePath();
+      ctx.fill();
+      break;
+    case "alev":
+      ctx.beginPath();
+      ctx.moveTo(x, y + s);
+      ctx.bezierCurveTo(x - s * 0.95, y + s * 0.85, x - s * 0.75, y - s * 0.1, x - s * 0.2, y - s);
+      ctx.bezierCurveTo(x - s * 0.15, y - s * 0.4, x + s * 0.2, y - s * 0.45, x + s * 0.25, y - s * 0.65);
+      ctx.bezierCurveTo(x + s * 0.95, y - s * 0.1, x + s * 0.9, y + s * 0.85, x, y + s);
+      ctx.closePath();
+      ctx.fill();
+      break;
+    case "kar":
+      ctx.lineWidth = s * 0.2;
+      for (let index = 0; index < 3; index += 1) {
+        const angle = (index * Math.PI) / 3;
+        const dx = Math.cos(angle) * s;
+        const dy = Math.sin(angle) * s;
+        ctx.beginPath();
+        ctx.moveTo(x - dx, y - dy);
+        ctx.lineTo(x + dx, y + dy);
+        ctx.stroke();
+        for (const end of [-1, 1]) {
+          const bx = x + end * dx * 0.6;
+          const by = y + end * dy * 0.6;
+          for (const turn of [-0.6, 0.6]) {
+            const branch = angle + (end > 0 ? 0 : Math.PI) + turn * 1.2;
+            ctx.beginPath();
+            ctx.moveTo(bx, by);
+            ctx.lineTo(bx + Math.cos(branch) * s * 0.32, by + Math.sin(branch) * s * 0.32);
+            ctx.stroke();
+          }
+        }
+      }
+      break;
+    case "kalkan": {
+      // Kalkan içinde futbol topu
+      ctx.beginPath();
+      ctx.arc(x, y, s * 0.8, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.fillStyle = "#111827";
+      ctx.beginPath();
+      for (let index = 0; index < 5; index += 1) {
+        const angle = -Math.PI / 2 + (index * 2 * Math.PI) / 5;
+        const px = x + Math.cos(angle) * s * 0.34;
+        const py = y + Math.sin(angle) * s * 0.34;
+        if (index === 0) ctx.moveTo(px, py);
+        else ctx.lineTo(px, py);
+      }
+      ctx.closePath();
+      ctx.fill();
+      ctx.strokeStyle = "#111827";
+      ctx.lineWidth = s * 0.1;
+      for (let index = 0; index < 5; index += 1) {
+        const angle = -Math.PI / 2 + (index * 2 * Math.PI) / 5;
+        ctx.beginPath();
+        ctx.moveTo(x + Math.cos(angle) * s * 0.34, y + Math.sin(angle) * s * 0.34);
+        ctx.lineTo(x + Math.cos(angle) * s * 0.78, y + Math.sin(angle) * s * 0.78);
+        ctx.stroke();
+      }
+      break;
+    }
+    case "atom":
+      ctx.lineWidth = s * 0.13;
+      for (let index = 0; index < 3; index += 1) {
+        ctx.beginPath();
+        ctx.ellipse(x, y, s, s * 0.36, (index * Math.PI) / 3, 0, Math.PI * 2);
+        ctx.stroke();
+      }
+      ctx.beginPath();
+      ctx.arc(x, y, s * 0.2, 0, Math.PI * 2);
+      ctx.fill();
+      break;
+    case "harf":
+      ctx.font = `900 ${s * 1.9}px 'Segoe UI', system-ui, sans-serif`;
+      ctx.textAlign = "center";
+      ctx.textBaseline = "middle";
+      ctx.fillText(suit.letter ?? "S", x, y + s * 0.1);
+      break;
+    case "kalp":
+      heart(ctx, x, y + s * 0.3, s * 1.05);
+      break;
+    case "petek":
+      ctx.lineWidth = s * 0.14;
+      for (const [hx, hy] of [[0, -0.48], [-0.42, 0.24], [0.42, 0.24]] as const) {
+        ctx.beginPath();
+        for (let index = 0; index < 6; index += 1) {
+          const angle = (index * Math.PI) / 3;
+          const px = x + hx * s + Math.cos(angle) * s * 0.4;
+          const py = y + hy * s + Math.sin(angle) * s * 0.4;
+          if (index === 0) ctx.moveTo(px, py);
+          else ctx.lineTo(px, py);
+        }
+        ctx.closePath();
+        ctx.fill();
+      }
+      break;
+    case "gezegen":
+      ctx.beginPath();
+      ctx.arc(x, y, s * 0.55, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.lineWidth = s * 0.14;
+      ctx.beginPath();
+      ctx.ellipse(x, y, s * 1.05, s * 0.32, -0.35, 0, Math.PI * 2);
+      ctx.stroke();
+      break;
+    case "goz":
+      ctx.beginPath();
+      ctx.moveTo(x - s, y);
+      ctx.quadraticCurveTo(x, y - s * 0.95, x + s, y);
+      ctx.quadraticCurveTo(x, y + s * 0.95, x - s, y);
+      ctx.closePath();
+      ctx.fill();
+      ctx.fillStyle = suit.cape;
+      ctx.beginPath();
+      ctx.arc(x, y, s * 0.34, 0, Math.PI * 2);
+      ctx.fill();
+      break;
+    case "girdap":
+      ctx.lineWidth = s * 0.17;
+      ctx.beginPath();
+      for (let step = 0; step <= 60; step += 1) {
+        const t = step / 60;
+        const angle = t * Math.PI * 4;
+        const radius = s * 0.08 + s * 0.9 * t;
+        const px = x + Math.cos(angle) * radius;
+        const py = y + Math.sin(angle) * radius;
+        if (step === 0) ctx.moveTo(px, py);
+        else ctx.lineTo(px, py);
+      }
+      ctx.stroke();
+      break;
+    case "pence":
+      ctx.lineWidth = s * 0.24;
+      for (const offset of [-0.5, 0, 0.5]) {
+        ctx.beginPath();
+        ctx.moveTo(x + offset * s + s * 0.35, y - s * 0.85);
+        ctx.quadraticCurveTo(x + offset * s + s * 0.05, y, x + offset * s - s * 0.35, y + s * 0.85);
+        ctx.stroke();
+      }
+      break;
+  }
+}
+
+/** Göğüs amblemi: kostüm renginde rozet + sembol. */
+function drawEmblemBadge(ctx: CanvasRenderingContext2D, suit: SuitDef, x: number, y: number, r: number): void {
+  ctx.save();
+  ctx.beginPath();
+  if (suit.emblem === "kalkan") {
+    ctx.moveTo(x - r, y - r * 0.85);
+    ctx.lineTo(x + r, y - r * 0.85);
+    ctx.lineTo(x + r, y + r * 0.05);
+    ctx.quadraticCurveTo(x + r * 0.85, y + r * 0.8, x, y + r * 1.15);
+    ctx.quadraticCurveTo(x - r * 0.85, y + r * 0.8, x - r, y + r * 0.05);
+    ctx.closePath();
+  } else {
+    ctx.moveTo(x, y - r * 1.05);
+    ctx.lineTo(x + r * 1.15, y - r * 0.2);
+    ctx.lineTo(x, y + r * 1.05);
+    ctx.lineTo(x - r * 1.15, y - r * 0.2);
+    ctx.closePath();
+  }
+  ctx.fillStyle = vertical(ctx, y - r, y + r, [shade(suit.cape, 0.12), shade(suit.cape, -0.25)]);
+  ctx.fill();
+  ctx.lineWidth = r * 0.2;
+  ctx.strokeStyle = suit.lining;
+  ctx.stroke();
+  ctx.lineWidth = r * 0.08;
+  ctx.strokeStyle = "rgba(0,0,0,0.55)";
+  ctx.stroke();
+  ctx.fillStyle = suit.emblemColor;
+  ctx.strokeStyle = suit.emblemColor;
+  emblemSymbol(ctx, suit.emblem, x, y - r * 0.08, r * 0.56, suit);
+  ctx.restore();
+}
+
+/** Maskelerdeki beyaz kahraman gözü (badem). */
+function heroEyeSlit(ctx: CanvasRenderingContext2D, x: number, y: number, R: number, side: number): void {
+  ctx.beginPath();
+  ctx.moveTo(x - side * R * 0.2, y + R * 0.02);
+  ctx.quadraticCurveTo(x, y - R * 0.17, x + side * R * 0.2, y - R * 0.06);
+  ctx.quadraticCurveTo(x + side * R * 0.02, y + R * 0.13, x - side * R * 0.2, y + R * 0.02);
+  ctx.closePath();
+  ctx.fillStyle = "#ffffff";
+  ctx.fill();
+}
+
+/**
+ * Kostümün ön yüzü: göğüs amblemi, maske/kask ve başlık süsü. Diskin üstüne, yüz ifadesinin altına çizilir;
+ * maskede beyaz kahraman gözleri vardır, yüz ifadesi seçildiyse onun gözleri üstte kalır.
+ */
+export function drawSuitFront(ctx: CanvasRenderingContext2D, suit: SuitDef, c: number, R: number): void {
+  if (!suit.cape) return;
+  ctx.save();
+  ctx.lineJoin = "round";
+  ctx.lineCap = "round";
+  const eyeY = c - R * 0.05;
+  const disk = new Path2D();
+  disk.arc(c, c, R * 0.95, 0, Math.PI * 2);
+  // Kask/kukuleta diskin tamamını örtmez: dışta takım rengi halka kalır (sahada takım hep okunur)
+  const helmet = new Path2D();
+  helmet.arc(c, c, R * 0.76, 0, Math.PI * 2);
+
+  // Yaka: pelerinin bağlandığı yer (diskin altında yay)
+  ctx.save();
+  ctx.clip(disk);
+  ctx.beginPath();
+  ctx.arc(c, c + R * 1.5, R * 1.02, Math.PI * 1.18, Math.PI * 1.82);
+  ctx.lineWidth = R * 0.16;
+  ctx.strokeStyle = suit.cape;
+  ctx.stroke();
+  ctx.lineWidth = R * 0.05;
+  ctx.strokeStyle = suit.lining;
+  ctx.stroke();
+  ctx.restore();
+
+  // Maske / kask
+  switch (suit.mask) {
+    case "domino": {
+      ctx.beginPath();
+      ctx.moveTo(c - R * 0.78, eyeY - R * 0.16);
+      ctx.quadraticCurveTo(c - R * 0.4, eyeY - R * 0.34, c, eyeY - R * 0.12);
+      ctx.quadraticCurveTo(c + R * 0.4, eyeY - R * 0.34, c + R * 0.78, eyeY - R * 0.16);
+      ctx.quadraticCurveTo(c + R * 0.7, eyeY + R * 0.22, c + R * 0.38, eyeY + R * 0.22);
+      ctx.quadraticCurveTo(c + R * 0.1, eyeY + R * 0.2, c, eyeY + R * 0.06);
+      ctx.quadraticCurveTo(c - R * 0.1, eyeY + R * 0.2, c - R * 0.38, eyeY + R * 0.22);
+      ctx.quadraticCurveTo(c - R * 0.7, eyeY + R * 0.22, c - R * 0.78, eyeY - R * 0.16);
+      ctx.closePath();
+      ctx.fillStyle = suit.maskColor;
+      ctx.fill();
+      outline(ctx, R, 0.6);
+      heroEyeSlit(ctx, c - R * 0.36, eyeY, R, -1);
+      heroEyeSlit(ctx, c + R * 0.36, eyeY, R, 1);
+      break;
+    }
+    case "bant": {
+      ctx.save();
+      ctx.clip(disk);
+      ctx.beginPath();
+      ctx.rect(c - R, eyeY - R * 0.22, R * 2, R * 0.42);
+      ctx.fillStyle = suit.maskColor;
+      ctx.fill();
+      ctx.lineWidth = R * 0.05;
+      ctx.strokeStyle = "rgba(0,0,0,0.45)";
+      ctx.stroke();
+      ctx.restore();
+      heroEyeSlit(ctx, c - R * 0.36, eyeY, R, -1);
+      heroEyeSlit(ctx, c + R * 0.36, eyeY, R, 1);
+      break;
+    }
+    case "vizor": {
+      ctx.save();
+      ctx.clip(helmet);
+      ctx.fillStyle = vertical(ctx, c - R, eyeY + R * 0.3, [shade(suit.maskColor, 0.3), suit.maskColor, shade(suit.maskColor, -0.3)]);
+      ctx.fillRect(c - R, c - R, R * 2, eyeY + R * 0.3 - (c - R));
+      // Çene koruması
+      ctx.beginPath();
+      ctx.moveTo(c - R, c + R * 0.62);
+      ctx.quadraticCurveTo(c, c + R * 0.95, c + R, c + R * 0.62);
+      ctx.lineTo(c + R, c + R);
+      ctx.lineTo(c - R, c + R);
+      ctx.closePath();
+      ctx.fillStyle = shade(suit.maskColor, -0.15);
+      ctx.fill();
+      ctx.restore();
+      // Parlayan vizör
+      ctx.beginPath();
+      ctx.roundRect(c - R * 0.62, eyeY - R * 0.12, R * 1.24, R * 0.26, R * 0.13);
+      ctx.fillStyle = suit.lining;
+      ctx.shadowColor = suit.lining;
+      ctx.shadowBlur = R * 0.35;
+      ctx.fill();
+      ctx.shadowBlur = 0;
+      ctx.fillStyle = "rgba(255,255,255,0.55)";
+      ctx.fillRect(c - R * 0.55, eyeY - R * 0.07, R * 0.5, R * 0.05);
+      ctx.lineWidth = R * 0.05;
+      ctx.strokeStyle = "rgba(0,0,0,0.5)";
+      ctx.stroke();
+      break;
+    }
+    case "kukulete": {
+      // Başı saran kukuleta: yalnızca ağız/çene açıkta
+      const hood = document.createElement("canvas");
+      hood.width = ctx.canvas.width;
+      hood.height = ctx.canvas.height;
+      const hc = hood.getContext("2d");
+      if (hc) {
+        hc.setTransform(ctx.getTransform());
+        hc.fillStyle = vertical(hc, c - R, c + R, [shade(suit.maskColor, 0.25), suit.maskColor]);
+        hc.fill(helmet);
+        hc.lineWidth = R * 0.06;
+        hc.strokeStyle = "rgba(0,0,0,0.45)";
+        hc.stroke(helmet);
+        hc.globalCompositeOperation = "destination-out";
+        hc.beginPath();
+        hc.ellipse(c, c + R * 0.55, R * 0.62, R * 0.42, 0, 0, Math.PI * 2);
+        hc.fill();
+        hc.globalCompositeOperation = "source-over";
+        hc.lineWidth = R * 0.05;
+        hc.strokeStyle = "rgba(255,255,255,0.12)";
+        hc.beginPath();
+        hc.ellipse(c, c + R * 0.55, R * 0.62, R * 0.42, 0, Math.PI * 1.05, Math.PI * 1.95);
+        hc.stroke();
+        ctx.save();
+        ctx.setTransform(1, 0, 0, 1, 0, 0);
+        ctx.drawImage(hood, 0, 0);
+        ctx.restore();
+      }
+      heroEyeSlit(ctx, c - R * 0.34, eyeY, R, -1);
+      heroEyeSlit(ctx, c + R * 0.34, eyeY, R, 1);
+      break;
+    }
+    case "fanus":
+      break; // cam kask en üstte çizilir (drawSuitTop)
+    case "yok":
+      break;
+  }
+
+  // Göğüs amblemi
+  drawEmblemBadge(ctx, suit, c, c + R * 0.64, R * 0.25);
+  ctx.restore();
+}
+
+/** Kostümün en üst katmanı: başlık süsü (kulak, anten, kanat, alev saç, taç, ibik, boynuz) ve cam kask. */
+export function drawSuitTop(ctx: CanvasRenderingContext2D, suit: SuitDef, c: number, R: number): void {
+  if (!suit.cape) return;
+  ctx.save();
+  ctx.lineJoin = "round";
+  ctx.lineCap = "round";
+  const color = suit.extraColor || suit.maskColor;
+  switch (suit.extra) {
+    case "kediKulak":
+      for (const side of [-1, 1]) {
+        ctx.beginPath();
+        ctx.moveTo(c + side * R * 0.25, c - R * 0.9);
+        ctx.lineTo(c + side * R * 0.62, c - R * 1.42);
+        ctx.lineTo(c + side * R * 0.85, c - R * 0.55);
+        ctx.closePath();
+        ctx.fillStyle = color;
+        ctx.fill();
+        outline(ctx, R);
+        ctx.beginPath();
+        ctx.moveTo(c + side * R * 0.42, c - R * 0.88);
+        ctx.lineTo(c + side * R * 0.61, c - R * 1.2);
+        ctx.lineTo(c + side * R * 0.73, c - R * 0.72);
+        ctx.closePath();
+        ctx.fillStyle = suit.lining;
+        ctx.fill();
+      }
+      break;
+    case "anten":
+      for (const side of [-1, 1]) {
+        ctx.beginPath();
+        ctx.moveTo(c + side * R * 0.3, c - R * 0.88);
+        ctx.quadraticCurveTo(c + side * R * 0.45, c - R * 1.35, c + side * R * 0.78, c - R * 1.5);
+        ctx.lineWidth = R * 0.09;
+        ctx.strokeStyle = "#111827";
+        ctx.stroke();
+        ctx.beginPath();
+        ctx.arc(c + side * R * 0.8, c - R * 1.5, R * 0.14, 0, Math.PI * 2);
+        ctx.fillStyle = color;
+        ctx.fill();
+        outline(ctx, R);
+      }
+      break;
+    case "kanat":
+      for (const side of [-1, 1]) {
+        ctx.beginPath();
+        const x = c + side * R * 0.9;
+        const y = c - R * 0.35;
+        ctx.moveTo(x, y + R * 0.15);
+        ctx.quadraticCurveTo(x + side * R * 0.25, y - R * 0.55, x + side * R * 0.5, y - R * 0.75);
+        ctx.quadraticCurveTo(x + side * R * 0.45, y - R * 0.4, x + side * R * 0.55, y - R * 0.3);
+        ctx.quadraticCurveTo(x + side * R * 0.35, y - R * 0.15, x + side * R * 0.45, y + R * 0.02);
+        ctx.quadraticCurveTo(x + side * R * 0.2, y + R * 0.05, x, y + R * 0.15);
+        ctx.closePath();
+        ctx.fillStyle = color;
+        ctx.fill();
+        outline(ctx, R);
+      }
+      break;
+    case "alevSac": {
+      const tongues = [-0.62, -0.32, 0, 0.32, 0.62];
+      tongues.forEach((offset, index) => {
+        const height = index === 2 ? 1.55 : index % 2 === 1 ? 1.35 : 1.15;
+        const base = c - Math.sqrt(Math.max(0, 1 - offset * offset)) * R * 0.86;
+        ctx.beginPath();
+        ctx.moveTo(c + offset * R - R * 0.22, base + R * 0.1);
+        ctx.quadraticCurveTo(c + offset * R - R * 0.15, c - R * height + R * 0.3, c + offset * R + R * 0.08, c - R * height);
+        ctx.quadraticCurveTo(c + offset * R + R * 0.06, c - R * height + R * 0.35, c + offset * R + R * 0.24, base + R * 0.1);
+        ctx.closePath();
+        ctx.fillStyle = vertical(ctx, c - R * height, base, ["#fef08a", color, "#b91c1c"]);
+        ctx.fill();
+      });
+      break;
+    }
+    case "tac": {
+      ctx.beginPath();
+      ctx.moveTo(c - R * 0.62, c - R * 0.72);
+      ctx.lineTo(c - R * 0.45, c - R * 1.05);
+      ctx.lineTo(c - R * 0.22, c - R * 0.86);
+      ctx.lineTo(c, c - R * 1.28);
+      ctx.lineTo(c + R * 0.22, c - R * 0.86);
+      ctx.lineTo(c + R * 0.45, c - R * 1.05);
+      ctx.lineTo(c + R * 0.62, c - R * 0.72);
+      ctx.quadraticCurveTo(c, c - R * 0.92, c - R * 0.62, c - R * 0.72);
+      ctx.closePath();
+      ctx.fillStyle = vertical(ctx, c - R * 1.28, c - R * 0.72, ["#ffffff", color]);
+      ctx.fill();
+      outline(ctx, R, 0.45);
+      ctx.beginPath();
+      ctx.arc(c, c - R * 0.98, R * 0.09, 0, Math.PI * 2);
+      ctx.fillStyle = suit.cape;
+      ctx.fill();
+      break;
+    }
+    case "ibik":
+      for (const [offset, height] of [[-0.28, 1.25], [0, 1.45], [0.28, 1.25]] as const) {
+        ctx.beginPath();
+        ctx.moveTo(c + offset * R - R * 0.14, c - R * 0.9);
+        ctx.lineTo(c + offset * R + offset * R * 0.4, c - R * height);
+        ctx.lineTo(c + offset * R + R * 0.14, c - R * 0.9);
+        ctx.closePath();
+        ctx.fillStyle = color;
+        ctx.fill();
+        outline(ctx, R, 0.5);
+      }
+      break;
+    case "boynuz":
+      for (const side of [-1, 1]) {
+        ctx.beginPath();
+        ctx.moveTo(c + side * R * 0.5, c - R * 0.72);
+        ctx.quadraticCurveTo(c + side * R * 1.25, c - R * 0.85, c + side * R * 1.15, c - R * 1.45);
+        ctx.quadraticCurveTo(c + side * R * 0.95, c - R * 1.0, c + side * R * 0.72, c - R * 0.5);
+        ctx.closePath();
+        ctx.fillStyle = vertical(ctx, c - R * 1.45, c - R * 0.5, ["#ffffff", color, "#a8a29e"]);
+        ctx.fill();
+        outline(ctx, R);
+      }
+      break;
+    case "yok":
+      break;
+  }
+  if (suit.mask === "fanus") {
+    // Cam uzay kaskı
+    ctx.beginPath();
+    ctx.arc(c, c - R * 0.05, R * 1.13, 0, Math.PI * 2);
+    ctx.fillStyle = "rgba(186,230,253,0.16)";
+    ctx.fill();
+    ctx.lineWidth = R * 0.08;
+    ctx.strokeStyle = suit.maskColor;
+    ctx.stroke();
+    ctx.beginPath();
+    ctx.arc(c, c - R * 0.05, R * 0.98, Math.PI * 1.12, Math.PI * 1.42);
+    ctx.lineWidth = R * 0.11;
+    ctx.strokeStyle = "rgba(255,255,255,0.7)";
+    ctx.stroke();
+  }
+  ctx.restore();
+}
+
 /** Kostüm dokusu yarı boyutu (yarıçap katı): şapkalar diskin dışına taşar. */
 export const COSTUME_EXTENT = 1.9;
 
@@ -1156,6 +1721,7 @@ export interface AvatarOptions {
   colors: AvatarColors;
   hat: HatId;
   face: FaceId;
+  suit?: SuitId;
   /** Yüz seçimi yoksa ortada gösterilecek baş harfler. */
   initials?: string;
 }
@@ -1175,10 +1741,19 @@ export function paintAvatar(canvas: HTMLCanvasElement, cssSize: number, options:
   const c = size / 2;
   const R = size / (COSTUME_EXTENT * 2);
   const centerY = c + R * 0.35; // şapka için üstte yer bırak
+  const suit = suitById(options.suit ?? "none");
   ctx.save();
   ctx.translate(0, centerY - c);
+  // Önizlemede pelerin hafif yana savrulur: kahraman duruşu
+  ctx.save();
+  ctx.translate(c, c);
+  ctx.rotate(0.22);
+  ctx.translate(-c, -c);
+  drawSuitCape(ctx, suit, c, R * 0.92);
+  ctx.restore();
   drawBody(ctx, c, R, options.colors);
-  if (options.face === "none" && options.initials) {
+  drawSuitFront(ctx, suit, c, R);
+  if (options.face === "none" && options.initials && !suit.cape) {
     ctx.fillStyle = "#ffffff";
     ctx.strokeStyle = "rgba(0,0,0,0.45)";
     ctx.lineWidth = R * 0.12;
@@ -1189,6 +1764,7 @@ export function paintAvatar(canvas: HTMLCanvasElement, cssSize: number, options:
     ctx.fillText(options.initials, c, c + R * 0.04);
   }
   drawFace(ctx, options.face, c, R);
+  drawSuitTop(ctx, suit, c, R);
   drawHat(ctx, options.hat, c, R);
   ctx.restore();
 }

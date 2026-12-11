@@ -304,6 +304,7 @@ function createTables(): void {
       user_id INTEGER PRIMARY KEY,
       hat TEXT NOT NULL DEFAULT 'none',
       face TEXT NOT NULL DEFAULT 'none',
+      suit TEXT NOT NULL DEFAULT 'none',
       updated_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,
       FOREIGN KEY (user_id) REFERENCES users(id) ON DELETE CASCADE
     );
@@ -349,6 +350,12 @@ function createTables(): void {
 
 // ─── Migrations ───────────────────────────────────────────────────────────────
 function runMigrations(): void {
+  // Halı Saha süper kahraman kostümü (önceki sürümde tablo bu kolon olmadan oluşturulmuş olabilir)
+  const haliSahaProfileColumns = db.prepare("PRAGMA table_info(halisaha_profiles)").all() as Array<{ name: string }>;
+  if (haliSahaProfileColumns.length && !haliSahaProfileColumns.some((column) => column.name === "suit")) {
+    db.exec("ALTER TABLE halisaha_profiles ADD COLUMN suit TEXT NOT NULL DEFAULT 'none'");
+  }
+
   // In-app notifications. These are persisted and delivered live over SSE;
   // they deliberately do not depend on Web Push or HTTPS.
   try {

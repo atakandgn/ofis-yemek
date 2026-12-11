@@ -1354,8 +1354,14 @@ Yeni tema eklemek için: `src/realtime/halisaha/config.ts` → `LOBBY.pitchTheme
 
 #### Kostümler (Dolap)
 
-Ana menüdeki **Kostüm dolabı** düğmesi ya da lobideki **Dolap** ile seçilir:
+Ana menüdeki **Kostüm dolabı** düğmesi ya da lobideki **Dolap** ile seçilir. Üç bölüm birlikte giyilebilir:
 
+- **🦸 Süper kahraman (15):** pelerin, göğüs amblemi, maske/kask ve başlık süsü. Pelerin sahada koşarken
+  hareket yönünün tersine dalgalanır, dururken aşağı sarkar. Maske ve kask diskin tamamını örtmez; dışta takım
+  rengi halka kalır. Kahramanlar: Kaptan Halı Saha 🛡️, Şimşek Kız ⚡, Gece Kartalı 🦅, Alev Adam 🔥, Buz Kraliçesi ❄️,
+  Demir Yumruk 🤖, Atom Kedi 🐈‍⬛, Süper Dönerci 🥙, Yıldız Tozu 🌟, Mega Karınca 🐜, Kalp Hırsızı 💘,
+  Uzay Kaptanı 🚀, Gölge 🥷, Rüzgâr Gülü 🌪️, Kızgın Boğa 🐂. Yeni kahraman için `cosmetics.ts` → `SUITS`'e
+  renkleri, amblemi, maskeyi ve süsü veren bir satır eklemek yeterli.
 - **Şapka (21):** taç, kep, kovboy, parti külahı, Noel Baba, Viking, afro, aşçı, melek halesi, sihirbaz, korsan
   şapkası, ponponlu bere, fes, inşaat kaskı, tavşan kulakları, kedi kulakları, unicorn boynuzu, çiçek tacı,
   pervaneli şapka, silindir, ninja bandı.
@@ -1364,8 +1370,8 @@ Ana menüdeki **Kostüm dolabı** düğmesi ya da lobideki **Dolap** ile seçili
 - **Yüz – aksesuarlar (12):** güneş gözlüğü, bıyık, palyaço burnu, korsan bandı, kahraman maskesi, inek gözlüğü,
   kalp gözlük, monokl, gür sakal, cerrah maskesi, vampir dişleri, 3D gözlük.
 
-Seçim anında kaydedilir (`halisaha_profiles` tablosu, kullanıcı başına), lobide herkesin kartında ve sahada
-görünür. Maç sürerken yapılan değişiklik bir sonraki maçta geçerli olur. Kostümler yalnızca görünüştür.
+Seçim anında kaydedilir (`halisaha_profiles` tablosu, kullanıcı başına; `suit` kolonu eski kurulumlara
+otomatik eklenir), lobide herkesin kartında ve sahada görünür. Maç sürerken yapılan değişiklik bir sonraki maçta geçerli olur. Kostümler yalnızca görünüştür.
 
 #### Maç içi ifadeler
 
@@ -1484,12 +1490,12 @@ Ortak kurallar:
 | Katman | Yer | Not |
 | --- | --- | --- |
 | Ayarlar (tek dosya) | `src/realtime/halisaha/config.ts` | Tick hızı, oyuncu/top fiziği, şut gücü, saha boyutları, süreler, lobi limitleri, güçler (`POWERS`, `POWERUPS`), saha temaları (`PITCH_THEMES`), ifade limitleri, görsel eşikler |
-| Güç / kostüm / ifade kataloğu | `src/realtime/halisaha/cosmetics.ts` | Güçlerin adı-simgesi-rengi (`POWER_INFO`), şapka ve yüz listeleri, ifadeler (sunucu + istemci ortak) |
+| Güç / kostüm / ifade kataloğu | `src/realtime/halisaha/cosmetics.ts` | Güçlerin adı-simgesi-rengi (`POWER_INFO`), süper kahramanlar (`SUITS`), şapka ve yüz listeleri, ifadeler (sunucu + istemci ortak) |
 | Tema paletleri | `components/games/halisaha/match/themes.ts` | Her temanın çim/çizgi/tribün renkleri, süslemeleri ve havadaki parçacıkları |
 | Fizik (sunucu + istemci ortak) | `src/realtime/halisaha/physics.ts` | Disk–disk / disk–duvar çarpışmaları, direkler, file, başlama vuruşu bariyeri, gol tespiti |
 | Maç | `src/realtime/halisaha/match.ts` | Faz akışı (geri sayım, başlama, oyun, gol, duraklatma, altın gol, bitiş), girdi kuyruğu, istatistik |
 | Lobi | `src/realtime/halisaha/lobby.ts` | Takımlar, hazır, host devri, kick/ban, ayarlar (mod dahil), sohbet, üye görünümü |
-| Profil kaydı | `src/repositories/halisaha-profile.repo.ts` | `halisaha_profiles` tablosu: kullanıcı başına şapka + yüz |
+| Profil kaydı | `src/repositories/halisaha-profile.repo.ts` | `halisaha_profiles` tablosu: kullanıcı başına kahraman + şapka + yüz |
 | Soket + davet | `src/realtime/halisaha/socket.ts`, `src/routes/halisaha.routes.ts` | `/halisaha` namespace'i, davetler, döngüler |
 | İstemci ağ | `components/games/halisaha/net/` | Tahmin + uzlaştırma (kendi oyuncu), 100 ms enterpolasyon (diğerleri ve top) |
 | Oyun sahnesi | `components/games/halisaha/match/` | Phaser 3 sahnesi, prosedürel dokular, HUD (GSAP), maç sonu ekranı |
@@ -1525,5 +1531,5 @@ Socket.IO namespace `/halisaha` (`auth: { token }`):
 | `hs:settings {durationMin?, goalLimit?, fieldSize?, gameMode?, theme?}`, `hs:kick {userId}`, `hs:start` | `hs:matchEnd`, `hs:pings` |
 | `hs:pause {paused}`, `hs:chat {text}`, `hs:invite {userIds}` | `hs:ping` → `hs:pong` |
 | `hs:in [seq, mx, my, kick]` (girdi, 60 Hz) | `hs:kicked`, `hs:replaced` |
-| `hs:profile {hat?, face?}` → `{ok, profile}` | |
+| `hs:profile {suit?, hat?, face?}` → `{ok, profile}` | |
 | `hs:emote {e}` (0–9, spam korumalı) | `hs:ev` içinde `emote`, `bubble {power}`, `power`, `powerEnd` olayları; `hs:s` içinde balonlar `[id, x, y, güç, kalan tick]` |

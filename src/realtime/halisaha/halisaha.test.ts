@@ -4,7 +4,7 @@
  */
 import assert from "node:assert/strict";
 import { BALL, EMOTES_RULES, FIELD_SIZES, KICK, MATCH, PLAYER, POWERS, POWERUPS, TICK_RATE, type GameMode, type PowerId } from "./config.js";
-import { DEFAULT_PROFILE, FACES, HATS, POWER_IDS, mergeProfile } from "./cosmetics.js";
+import { DEFAULT_PROFILE, FACES, HATS, POWER_IDS, SUITS, mergeProfile } from "./cosmetics.js";
 import { HaliSahaLobby, normalizeLobbyCode, sanitizeChat } from "./lobby.js";
 import { HaliSahaMatch } from "./match.js";
 import {
@@ -291,9 +291,9 @@ function entry(id: number, name: string, team: "red" | "blue") {
 
   // Kostüm: geçersiz kimlikler yok sayılır, maç kadrosuna kopyalanır
   assert.ok(lobby.setProfile(4, { hat: "sihirbaz", face: "yok-boyle-bir-sey" }).ok);
-  assert.deepEqual({ ...lobby.member(4)?.profile }, { hat: "sihirbaz", face: "none" });
-  assert.ok(lobby.setProfile(4, { hat: "tac", face: "kahkaha" }).ok);
-  assert.deepEqual({ ...lobby.member(4)?.profile }, { hat: "tac", face: "kahkaha" });
+  assert.deepEqual({ ...lobby.member(4)?.profile }, { hat: "sihirbaz", face: "none", suit: "none" });
+  assert.ok(lobby.setProfile(4, { hat: "tac", face: "kahkaha", suit: "simsek" }).ok);
+  assert.deepEqual({ ...lobby.member(4)?.profile }, { hat: "tac", face: "kahkaha", suit: "simsek" });
   assert.equal(lobby.view().members.find((member) => member.userId === 4)?.hat, "tac", "Lobi görünümü kostümü taşımalı");
   assert.equal(lobby.updateSettings(4, { durationMin: 10 }).ok, false, "Ayarları yalnızca host değiştirir");
 
@@ -555,9 +555,11 @@ for (const size of ["small", "medium", "large"] as const) {
 
 // ── Profil doğrulama ───────────────────────────────────────────────────────
 {
-  assert.deepEqual(mergeProfile(DEFAULT_PROFILE, { hat: "viking", face: "gunes" }), { hat: "viking", face: "gunes" });
-  assert.deepEqual(mergeProfile(DEFAULT_PROFILE, { character: "tank", hat: "<script>", face: 5 }), DEFAULT_PROFILE, "Geçersiz seçim yok sayılmalı");
-  assert.deepEqual(mergeProfile({ hat: "tac", face: "biyik" }, { face: "none" }), { hat: "tac", face: "none" }, "Kısmi güncelleme");
+  assert.deepEqual(mergeProfile(DEFAULT_PROFILE, { hat: "viking", face: "gunes", suit: "gecekartali" }), { hat: "viking", face: "gunes", suit: "gecekartali" });
+  assert.deepEqual(mergeProfile(DEFAULT_PROFILE, { character: "tank", hat: "<script>", face: 5, suit: "batman" }), DEFAULT_PROFILE, "Geçersiz seçim yok sayılmalı");
+  assert.deepEqual(mergeProfile({ hat: "tac", face: "biyik", suit: "alevadam" }, { face: "none" }), { hat: "tac", face: "none", suit: "alevadam" }, "Kısmi güncelleme");
+  assert.ok(SUITS.length >= 15, "Yeterince süper kahraman kostümü olmalı");
+  assert.equal(new Set(SUITS.map((suit) => suit.id)).size, SUITS.length, "Kahraman kimlikleri benzersiz");
   assert.ok(HATS.length >= 20 && FACES.length >= 24, "Yeterince kostüm seçeneği olmalı");
   assert.equal(new Set(HATS.map((hat) => hat.id)).size, HATS.length, "Şapka kimlikleri benzersiz");
   assert.equal(new Set(FACES.map((face) => face.id)).size, FACES.length, "Yüz kimlikleri benzersiz");
