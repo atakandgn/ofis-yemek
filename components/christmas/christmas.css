@@ -54,6 +54,41 @@
   scrollbar-color: rgb(var(--c-zinc-600)) transparent;
 }
 
+/* Ana sayfa yüzeyleri: açık modda kar/çam, koyu modda gece ormanı. */
+:root[data-theme="christmas"] .xmas-page-background {
+  background-image:
+    linear-gradient(135deg, rgb(255 253 248 / 0.78), rgb(241 247 241 / 0.7)),
+    radial-gradient(ellipse at 9% 9%, rgb(192 33 58 / 0.12), transparent 34%),
+    radial-gradient(ellipse at 92% 18%, rgb(47 158 106 / 0.16), transparent 38%),
+    linear-gradient(145deg, #fffdf8 0%, #f3f7f1 52%, #eaf2eb 100%) !important;
+  background-attachment: fixed;
+  isolation: isolate;
+  position: relative;
+}
+
+:root[data-theme="christmas"].dark .xmas-page-background {
+  background-image:
+    linear-gradient(135deg, rgb(5 15 11 / 0.82), rgb(8 25 17 / 0.76)),
+    radial-gradient(ellipse at 9% 10%, rgb(145 31 52 / 0.3), transparent 38%),
+    radial-gradient(ellipse at 92% 16%, rgb(35 117 79 / 0.3), transparent 40%),
+    linear-gradient(145deg, #09140f 0%, #0c1d15 54%, #10251b 100%) !important;
+  background-attachment: fixed;
+}
+
+:root[data-theme="christmas"] .xmas-page-background::before {
+  position: absolute;
+  z-index: -1;
+  inset: 0;
+  content: "";
+  background: url("/christmas-pattern.svg") center / 520px 390px repeat;
+  opacity: 0.24;
+  pointer-events: none;
+}
+
+:root[data-theme="christmas"].dark .xmas-page-background::before {
+  opacity: 0.3;
+}
+
 :root[data-theme="christmas"] ::-webkit-scrollbar-thumb {
   background-color: rgb(var(--c-slate-300));
 }

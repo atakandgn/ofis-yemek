@@ -773,7 +773,7 @@ const OrderPage: React.FC = () => {
   );
 
   return (
-    <div className="min-h-screen transition-colors duration-300 bg-slate-50 dark:bg-zinc-900 relative overflow-hidden">
+    <div className={`min-h-screen transition-colors duration-300 bg-slate-50 dark:bg-zinc-900 relative overflow-hidden ${isChristmas ? "xmas-page-background" : ""}`}>
 
       {/* DotGrid Background */}
       <div className="absolute inset-0 z-0 pointer-events-none opacity-40">
@@ -781,8 +781,16 @@ const OrderPage: React.FC = () => {
         <DotGrid
           dotSize={2}
           gap={20}
-          baseColor={isDark ? "#525263" : "#aab7c7"}
-          activeColor={isDark ? "#6f7cee" : "#5052d3"}
+          baseColor={
+            isChristmas
+              ? isDark ? "#315748" : "#bdcdbf"
+              : isDark ? "#525263" : "#aab7c7"
+          }
+          activeColor={
+            isChristmas
+              ? isDark ? "#d39a45" : "#b8464d"
+              : isDark ? "#6f7cee" : "#5052d3"
+          }
           proximity={120}
           shockRadius={250}
           shockStrength={5}

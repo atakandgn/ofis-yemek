@@ -5,6 +5,7 @@ import { useAuth } from "../context/AuthContext";
 import { API_BASE_URL } from "../constants";
 import { gameScoreService } from "../services/gameScoreService";
 import type { BadgeCatalogItem, BadgeCategory, GameBadge } from "../types";
+import { useThemeColor } from "../context/ThemeColorContext";
 
 const API_URL = API_BASE_URL;
 
@@ -37,6 +38,7 @@ const UserSettingsPage: React.FC = () => {
   const navigate = useNavigate();
   const location = useLocation();
   const { user, token, updateProfile } = useAuth();
+  const { isChristmas } = useThemeColor();
 
   const backPath = user?.role === "admin" ? "/admin" : "/";
 
@@ -182,7 +184,7 @@ const UserSettingsPage: React.FC = () => {
   };
 
   return (
-    <div className="min-h-screen transition-colors duration-300 bg-slate-50 dark:bg-zinc-900">
+    <div className={`min-h-screen transition-colors duration-300 bg-slate-50 dark:bg-zinc-900 ${isChristmas ? "xmas-page-background" : ""}`}>
       {/* Header */}
       <header className="bg-white/80 dark:bg-zinc-800/90 backdrop-blur-md border-b border-indigo-50 dark:border-zinc-700 sticky top-0 z-50 px-6 py-4 shadow-sm transition-colors duration-300">
         <div className="max-w-2xl mx-auto flex items-center justify-between">

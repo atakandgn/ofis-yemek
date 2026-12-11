@@ -1,0 +1,37 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="560" height="420" viewBox="0 0 560 420" fill="none">
+  <g stroke-linecap="round" stroke-linejoin="round">
+    <g stroke="#176b49" stroke-width="5">
+      <path d="m76 48-40 56h24l-34 47h100l-34-47h24L76 48Z" fill="#238b5b"/>
+      <path d="M76 151v29m-13 0h26" stroke="#81512c"/>
+      <path d="m426 229-23 32h14l-20 27h58l-20-27h14l-23-32Z" fill="#2c8a58" stroke-width="4"/>
+      <path d="M426 288v17m-9 0h18" stroke="#81512c" stroke-width="4"/>
+    </g>
+    <g stroke="#b4253c" stroke-width="4">
+      <path d="M226 63v15"/>
+      <circle cx="226" cy="106" r="29" fill="#c73549"/>
+      <path d="M216 79h20l-3 8h-14l-3-8Z" fill="#d2a341" stroke="#9e792d"/>
+      <path d="M352 100v10"/>
+      <circle cx="352" cy="129" r="18" fill="#d5aa4d"/>
+      <path d="M345 111h14l-2 6h-10l-2-6Z" fill="#f3d982" stroke="#a27c2c" stroke-width="3"/>
+    </g>
+    <g stroke="#b4253c" stroke-width="4">
+      <path d="M294 286h56v47h-56z" fill="#bd3345"/>
+      <path d="M318 286h9v47h-9zm-24 15h56v8h-56z" fill="#e2bb62" stroke="#9c7b38" stroke-width="2"/>
+      <path d="M318 285c-16-2-15-17-7-17 7 0 12 9 12 17m4 0c16-2 15-17 7-17-7 0-12 9-12 17" stroke="#e2bb62" stroke-width="4"/>
+    </g>
+    <g stroke="#7ea9a0" stroke-width="4">
+      <path d="M183 206v44m-22-22h44m-38-16 32 32m0-32-32 32"/>
+      <path d="m183 206-5 7m5-7 5 7m-27 15 8-1m-8 1 4 7m30-7-8-1m8 1-4 7m-13 22-1-8m1 8 7-4m-29-26 7 4m-7-4 1-8"/>
+      <path d="M500 54v32m-16-16h32m-27-11 22 22m0-22-22 22"/>
+      <path d="m500 54-4 6m4-6 4 6m-20 10 6-1m-6 1 3 6m23-6-6-1m6 1-3 6m-12 10-1-6m1 6 6-3"/>
+    </g>
+    <g fill="#d2a341" stroke="#a27c2c" stroke-width="2">
+      <path d="m140 296 5 11 12 1-9 8 3 12-11-6-10 6 2-12-9-8 12-1 5-11Z"/>
+      <path d="m482 316 4 9 10 1-7 7 2 10-9-5-8 5 2-10-7-7 10-1 3-9Z"/>
+    </g>
+    <g stroke="#176b49" stroke-width="4">
+      <path d="M54 259c8-13 24-13 32 0m-16-15v31m-16-16h32m-27-11 22 22m0-22-22 22"/>
+      <path d="M54 259c8-13 24-13 32 0m-16-15v31m-16-16h32m-27-11 22 22m0-22-22 22" opacity=".65" transform="translate(378 102) scale(.7)"/>
+    </g>
+  </g>
+</svg>

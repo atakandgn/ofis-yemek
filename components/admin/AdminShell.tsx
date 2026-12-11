@@ -16,6 +16,7 @@ import {
   X,
 } from "lucide-react";
 import AdminGuidedTour from "./AdminGuidedTour";
+import { useThemeColor } from "../../context/ThemeColorContext";
 
 export type AdminSection =
   | "overview"
@@ -60,6 +61,7 @@ const AdminShell: React.FC<AdminShellProps> = ({
   onLogout,
   children,
 }) => {
+  const { isChristmas } = useThemeColor();
   const [mobileOpen, setMobileOpen] = useState(false);
   const [tourOpen, setTourOpen] = useState(false);
   const active = NAV_ITEMS.find((item) => item.id === activeSection)!;
@@ -134,7 +136,7 @@ const AdminShell: React.FC<AdminShellProps> = ({
   );
 
   return (
-    <div className="min-h-screen bg-slate-50 text-slate-900 dark:bg-zinc-950 dark:text-white">
+    <div className={`min-h-screen bg-slate-50 text-slate-900 dark:bg-zinc-950 dark:text-white ${isChristmas ? "xmas-page-background" : ""}`}>
       <aside className="fixed inset-y-0 left-0 z-40 hidden w-72 border-r border-slate-900 lg:block print:hidden">{sidebar}</aside>
       {mobileOpen && (
         <div className="fixed inset-0 z-[100] lg:hidden print:hidden">
