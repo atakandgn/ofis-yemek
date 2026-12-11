@@ -19,6 +19,16 @@ applyThemeAttribute(
   }),
 );
 
+// Halı Saha davet linki (?halisaha=KOD): giriş sayfasına yönlendirilse bile kod kaybolmasın.
+// Kod oturumda saklanır, adres çubuğu temizlenir; meydan okuma penceresi giriş sonrası lobiye katılır.
+const haliSahaCode = new URLSearchParams(window.location.search).get('halisaha');
+if (haliSahaCode) {
+  sessionStorage.setItem('halisaha:join', haliSahaCode);
+  const url = new URL(window.location.href);
+  url.searchParams.delete('halisaha');
+  window.history.replaceState(window.history.state, '', `${url.pathname}${url.search}${url.hash}`);
+}
+
 const rootElement = document.getElementById('root');
 if (!rootElement) {
   throw new Error("Could not find root element to mount to");

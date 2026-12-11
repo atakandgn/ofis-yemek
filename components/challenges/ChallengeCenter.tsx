@@ -1,10 +1,18 @@
 import React, { Suspense, lazy, useEffect, useMemo, useRef, useState } from "react";
 import ReactDOM from "react-dom";
-import { Gamepad2, LoaderCircle, Swords, Trophy, X } from "lucide-react";
+import { Gamepad2, LoaderCircle, Swords, Trophy, Users, X } from "lucide-react";
 import { useAuth } from "../../context/AuthContext";
 import type { ChallengeGameId, ChallengeListResponse, GameChallenge } from "../../types";
 import { challengeService } from "../../services/challengeService";
-import { CHALLENGE_GAME_CATALOG, CHALLENGE_GAME_IDS } from "../games/gameCatalog";
+import { haliSahaService, type HaliSahaState } from "../../services/haliSahaService";
+import {
+  CHALLENGE_GAME_CATALOG,
+  HALISAHA_GAME,
+  ONLINE_LAUNCHER_GAMES,
+  SCORE_DUEL_GAME_IDS,
+  type LauncherGameId,
+} from "../games/gameCatalog";
+import type { HaliSahaLaunch } from "../games/halisaha/HaliSahaApp";
 import type { MiniGameProps } from "../games/gameTypes";
 import { useActivationKeyGuard } from "../ui/useActivationKeyGuard";
 
@@ -17,6 +25,10 @@ const GAME_COMPONENTS: Record<ChallengeGameId, React.LazyExoticComponent<React.C
   detective: lazy(() => import("../games/MenuDetectiveGame")),
   headball: lazy(() => import("../games/HeadBallGame")),
 };
+
+/** Halı Saha tam ekran oyunu (Phaser) ayrı pakette, yalnızca açılınca yüklenir. */
+const HaliSahaApp = lazy(() => import("../games/halisaha/HaliSahaApp"));
+const HALISAHA_JOIN_KEY = "halisaha:join";
 
 interface ChallengeCenterProps {
   refreshKey: number;
@@ -151,7 +163,14 @@ const ChallengeCenter: React.FC<ChallengeCenterProps> = ({ refreshKey }) => {
   const { user, token } = useAuth();
   const [data, setData] = useState<ChallengeListResponse>({ users: [], challenges: [] });
   const [selectedUserId, setSelectedUserId] = useState("");
-  const [selectedGameId, setSelectedGameId] = useState<ChallengeGameId>("tower");
+  const [selectedGameId, setSelectedGameId] = useState<LauncherGameId>("tower");
+  // Halı Saha: davet edilecekler, açık oyun, bekleyen davetler
+  const [arenaInvitees, setArenaInvitees] = useState<number[]>([]);
+  const [arena, setArena] = useState<HaliSahaLaunch | null>(null);
+  const [haliSaha, setHaliSaha] = useState<HaliSahaState>({ invites: [], lobbyCode: null });
+  const promptedInviteId = useRef<number | null>(null);
+  const arenaOpenRef = useRef(false);
+  arenaOpenRef.current = arena !== null;
   const [open, setOpen] = useState(false);
   const [view, setView] = useState<"launcher" | "room">("launcher");
   const [focusedChallengeId, setFocusedChallengeId] = useState<number | null>(null);
@@ -162,8 +181,41 @@ const ChallengeCenter: React.FC<ChallengeCenterProps> = ({ refreshKey }) => {
   const lastActiveStatusRef = useRef<GameChallenge["status"] | null>(null);
   focusedChallengeIdRef.current = focusedChallengeId;
 
+  const loadHaliSaha = async () => {
+    if (!token) return;
+    try {
+      const next = await haliSahaService.state(token);
+      setHaliSaha(next);
+      const newest = next.invites[0];
+      // Kafa Topu davetindeki gibi: yeni Halı Saha daveti gelince pencere kendiliğinden açılır.
+      if (newest && promptedInviteId.current !== newest.id) {
+        promptedInviteId.current = newest.id;
+        if (!arenaOpenRef.current) setOpen(true);
+      }
+    } catch (loadError) {
+      console.error("Halı Saha davetleri yüklenemedi:", loadError);
+    }
+  };
+
+  const openArena = (launch: HaliSahaLaunch) => {
+    setOpen(false);
+    setArena(launch);
+    setArenaInvitees([]);
+  };
+
+  const declineHaliSaha = async (inviteId: number) => {
+    if (!token) return;
+    try {
+      await haliSahaService.decline(token, inviteId);
+    } catch (declineError) {
+      setError(declineError instanceof Error ? declineError.message : "Davet reddedilemedi");
+    }
+    await loadHaliSaha();
+  };
+
   const load = async () => {
     if (!token) return;
+    void loadHaliSaha();
     try {
       const next = await challengeService.list(token);
       setData(next);
@@ -284,7 +336,7 @@ const ChallengeCenter: React.FC<ChallengeCenterProps> = ({ refreshKey }) => {
   };
 
   const createChallenge = () => {
-    if (!token || !selectedUserId) return;
+    if (!token || !selectedUserId || selectedGameId === "halisaha") return;
     void runAction(() => challengeService.create(token, Number(selectedUserId), selectedGameId)).then(() => setView("room"));
   };
 
@@ -292,6 +344,16 @@ const ChallengeCenter: React.FC<ChallengeCenterProps> = ({ refreshKey }) => {
     if (!token || !currentChallenge) return;
     await runAction(() => challengeService.submitScore(token, currentChallenge.id, score));
   };
+
+  // Davet linkiyle (?halisaha=KOD) gelindiyse giriş yapılınca doğrudan lobiye katıl.
+  useEffect(() => {
+    if (!user || !token) return;
+    const code = sessionStorage.getItem(HALISAHA_JOIN_KEY);
+    if (!code) return;
+    sessionStorage.removeItem(HALISAHA_JOIN_KEY);
+    openArena({ mode: "join", code });
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [user?.id, token]);
 
   if (!user || !token) return null;
 
@@ -351,6 +413,24 @@ const ChallengeCenter: React.FC<ChallengeCenterProps> = ({ refreshKey }) => {
                 <X className="h-4 w-4" />
               </button>
             </header>
+
+            {haliSaha.invites.length > 0 && (
+              <div className="space-y-2 px-5 pt-5 sm:px-7">
+                {haliSaha.invites.map((invite) => (
+                  <div key={invite.id} className="flex flex-wrap items-center gap-3 rounded-2xl border border-emerald-200 bg-emerald-50 p-4 dark:border-emerald-900/60 dark:bg-emerald-950/20">
+                    <span className="text-3xl">{HALISAHA_GAME.emoji}</span>
+                    <div className="min-w-0 flex-1">
+                      <p className="text-sm font-bold">{invite.fromName} seni {HALISAHA_GAME.name} lobisine çağırıyor.</p>
+                      <p className="mt-0.5 text-xs text-slate-600 dark:text-zinc-300">Kod {invite.code} · lobide {invite.memberCount} kişi{invite.mode ? ` · ${invite.mode}` : ""}</p>
+                    </div>
+                    <div className="flex gap-2">
+                      <button type="button" onClick={() => openArena({ mode: "join", code: invite.code })} className="rounded-xl bg-emerald-600 px-4 py-2.5 text-xs font-black text-white hover:bg-emerald-700">Kabul et</button>
+                      <button type="button" onClick={() => void declineHaliSaha(invite.id)} className="rounded-xl border border-slate-300 px-4 py-2.5 text-xs font-black text-slate-700 dark:border-zinc-600 dark:text-zinc-200">Reddet</button>
+                    </div>
+                  </div>
+                ))}
+              </div>
+            )}
 
             {currentChallenge ? (
               <div className="p-5 sm:p-7">
@@ -441,29 +521,89 @@ const ChallengeCenter: React.FC<ChallengeCenterProps> = ({ refreshKey }) => {
               </div>
             ) : (
               <div className="p-5 sm:p-7">
-                <label className="block text-xs font-black uppercase tracking-wider text-slate-500 dark:text-zinc-400" htmlFor="challenge-opponent">Rakip seç</label>
-                <OpponentCombobox
-                  id="challenge-opponent"
-                  users={data.users}
-                  value={selectedUserId}
-                  onChange={setSelectedUserId}
-                />
-                <fieldset className="mt-5">
-                  <legend className="block text-xs font-black uppercase tracking-wider text-slate-500 dark:text-zinc-400">Kapışma oyunu</legend>
+                <fieldset>
+                  <legend className="block text-xs font-black uppercase tracking-wider text-slate-500 dark:text-zinc-400">Çevrimiçi kapışmalar</legend>
+                  <div className="mt-2 grid grid-cols-2 gap-2">
+                    {ONLINE_LAUNCHER_GAMES.map((game) => (
+                      <button
+                        key={game.id}
+                        type="button"
+                        onClick={() => setSelectedGameId(game.id)}
+                        aria-pressed={selectedGameId === game.id}
+                        className={`relative flex min-h-[76px] items-center gap-3 overflow-hidden rounded-2xl border p-3 text-left transition ${selectedGameId === game.id ? "border-emerald-500 bg-emerald-50 ring-2 ring-emerald-200 dark:bg-emerald-950/30 dark:ring-emerald-900" : "border-slate-200 bg-white hover:border-emerald-300 dark:border-zinc-700 dark:bg-zinc-800"}`}
+                      >
+                        <span className="text-3xl">{game.emoji}</span>
+                        <span className="min-w-0">
+                          <span className="block truncate text-sm font-black">{game.name}</span>
+                          <span className="mt-0.5 block text-[10px] font-semibold text-slate-500 dark:text-zinc-400">{game.type} · {game.players}</span>
+                        </span>
+                        <span className="absolute right-2 top-2 rounded-full bg-emerald-600 px-1.5 py-0.5 text-[8px] font-black uppercase tracking-wider text-white">Canlı</span>
+                      </button>
+                    ))}
+                  </div>
+                </fieldset>
+                <fieldset className="mt-4">
+                  <legend className="block text-xs font-black uppercase tracking-wider text-slate-500 dark:text-zinc-400">Skor düelloları</legend>
                   <div className="mt-2 grid grid-cols-2 gap-2 sm:grid-cols-3">
-                    {CHALLENGE_GAME_IDS.map((gameId) => {
+                    {SCORE_DUEL_GAME_IDS.map((gameId) => {
                       const game = CHALLENGE_GAME_CATALOG[gameId];
                       return <button key={gameId} type="button" onClick={() => setSelectedGameId(gameId)} aria-pressed={selectedGameId === gameId} className={`flex min-h-16 items-center gap-2 rounded-xl border p-3 text-left transition ${selectedGameId === gameId ? "border-rose-500 bg-rose-50 ring-2 ring-rose-200 dark:bg-rose-950/30 dark:ring-rose-900" : "border-slate-200 bg-white hover:border-rose-300 dark:border-zinc-700 dark:bg-zinc-800"}`}><span className="text-2xl">{game.emoji}</span><span className="min-w-0"><span className="block truncate text-xs font-black">{game.name}</span><span className="mt-0.5 block text-[9px] font-semibold text-slate-500 dark:text-zinc-400">{game.type} · {game.duration}</span></span></button>;
                     })}
                   </div>
                 </fieldset>
-                <div className="mt-4 flex items-center gap-3 rounded-2xl border border-orange-200 bg-orange-50 p-4 dark:border-orange-900/60 dark:bg-orange-950/20">
-                  <span className="text-3xl">{CHALLENGE_GAME_CATALOG[selectedGameId].emoji}</span>
-                  <div><p className="text-sm font-black">{CHALLENGE_GAME_CATALOG[selectedGameId].name}</p><p className="mt-0.5 text-xs text-slate-600 dark:text-zinc-300">{CHALLENGE_GAME_CATALOG[selectedGameId].type} kapışması · {CHALLENGE_GAME_CATALOG[selectedGameId].duration}</p></div>
-                </div>
-                <button type="button" disabled={!selectedUserId || busy} onClick={createChallenge} className="mt-5 flex w-full items-center justify-center gap-2 rounded-xl bg-rose-600 px-4 py-3.5 text-sm font-black text-white transition hover:bg-rose-700 disabled:cursor-not-allowed disabled:opacity-45">
-                  <Swords className="h-4 w-4" /> {busy ? "Davet gönderiliyor…" : "Meydan oku"}
-                </button>
+
+                {selectedGameId === "halisaha" ? (
+                  <>
+                    <label className="mt-5 block text-xs font-black uppercase tracking-wider text-slate-500 dark:text-zinc-400" htmlFor="halisaha-invitee">Lobiye davet et <span className="font-semibold normal-case tracking-normal">(isteğe bağlı, en fazla 7 kişi)</span></label>
+                    <OpponentCombobox
+                      id="halisaha-invitee"
+                      users={data.users.filter((candidate) => !arenaInvitees.includes(candidate.id))}
+                      value=""
+                      onChange={(userId) => setArenaInvitees((current) => (current.length >= 7 ? current : [...current, Number(userId)]))}
+                    />
+                    {arenaInvitees.length > 0 && (
+                      <ul className="mt-2 flex flex-wrap gap-1.5">
+                        {arenaInvitees.map((id) => (
+                          <li key={id} className="flex items-center gap-1 rounded-full bg-emerald-100 py-1 pl-3 pr-1 text-xs font-bold text-emerald-800 dark:bg-emerald-950/50 dark:text-emerald-200">
+                            {data.users.find((candidate) => candidate.id === id)?.username ?? "Kullanıcı"}
+                            <button type="button" aria-label="Davet listesinden çıkar" onClick={() => setArenaInvitees((current) => current.filter((value) => value !== id))} className="grid h-5 w-5 place-items-center rounded-full hover:bg-emerald-200 dark:hover:bg-emerald-900">
+                              <X className="h-3 w-3" />
+                            </button>
+                          </li>
+                        ))}
+                      </ul>
+                    )}
+                    <div className="mt-4 flex items-center gap-3 rounded-2xl border border-emerald-200 bg-emerald-50 p-4 dark:border-emerald-900/60 dark:bg-emerald-950/20">
+                      <span className="text-3xl">{HALISAHA_GAME.emoji}</span>
+                      <div><p className="text-sm font-black">{HALISAHA_GAME.name}</p><p className="mt-0.5 text-xs text-slate-600 dark:text-zinc-300">{HALISAHA_GAME.description} Davetliler 2 dakika içinde kabul edebilir; lobi kodunu ya da davet linkini de paylaşabilirsin.</p></div>
+                    </div>
+                    <button type="button" onClick={() => openArena(arenaInvitees.length ? { mode: "create", invite: arenaInvitees } : { mode: "menu" })} className="mt-5 flex w-full items-center justify-center gap-2 rounded-xl bg-emerald-600 px-4 py-3.5 text-sm font-black text-white transition hover:bg-emerald-700">
+                      <Users className="h-4 w-4" /> {arenaInvitees.length ? `Lobi kur ve davet et (${arenaInvitees.length})` : "Halı Saha'yı aç"}
+                    </button>
+                  </>
+                ) : (
+                  <>
+                    <label className="mt-5 block text-xs font-black uppercase tracking-wider text-slate-500 dark:text-zinc-400" htmlFor="challenge-opponent">Rakip seç</label>
+                    <OpponentCombobox
+                      id="challenge-opponent"
+                      users={data.users}
+                      value={selectedUserId}
+                      onChange={setSelectedUserId}
+                    />
+                    <div className="mt-4 flex items-center gap-3 rounded-2xl border border-orange-200 bg-orange-50 p-4 dark:border-orange-900/60 dark:bg-orange-950/20">
+                      <span className="text-3xl">{CHALLENGE_GAME_CATALOG[selectedGameId].emoji}</span>
+                      <div><p className="text-sm font-black">{CHALLENGE_GAME_CATALOG[selectedGameId].name}</p><p className="mt-0.5 text-xs text-slate-600 dark:text-zinc-300">{CHALLENGE_GAME_CATALOG[selectedGameId].type} kapışması · {CHALLENGE_GAME_CATALOG[selectedGameId].duration}</p></div>
+                    </div>
+                    <button type="button" disabled={!selectedUserId || busy} onClick={createChallenge} className="mt-5 flex w-full items-center justify-center gap-2 rounded-xl bg-rose-600 px-4 py-3.5 text-sm font-black text-white transition hover:bg-rose-700 disabled:cursor-not-allowed disabled:opacity-45">
+                      <Swords className="h-4 w-4" /> {busy ? "Davet gönderiliyor…" : "Meydan oku"}
+                    </button>
+                  </>
+                )}
+                {haliSaha.lobbyCode && !arena && (
+                  <button type="button" onClick={() => openArena({ mode: "join", code: haliSaha.lobbyCode! })} className="mt-3 w-full rounded-xl border border-emerald-300 px-4 py-2.5 text-xs font-black text-emerald-700 transition hover:bg-emerald-50 dark:border-emerald-800 dark:text-emerald-300 dark:hover:bg-emerald-950/30">
+                    🏟️ Halı Saha lobine geri dön ({haliSaha.lobbyCode})
+                  </button>
+                )}
                 {error && <p role="alert" className="mt-3 text-xs font-bold text-rose-600">{error}</p>}
                 {!data.users.length && <p className="mt-3 text-center text-xs text-slate-500">Meydan okunabilecek başka onaylı kullanıcı yok.</p>}
                 {!currentChallenge && latestFinished && <p className="mt-4 text-center text-xs text-slate-500 dark:text-zinc-400">Son meydan okuman: {latestFinished.status === "declined" ? "reddedildi" : latestFinished.status === "expired" ? "zaman aşımına uğradı" : latestFinished.status === "cancelled" ? "iptal edildi" : "tamamlandı"}.</p>}
@@ -471,6 +611,21 @@ const ChallengeCenter: React.FC<ChallengeCenterProps> = ({ refreshKey }) => {
             )}
           </section>
         </div>,
+        document.body,
+      )}
+      {arena && ReactDOM.createPortal(
+        <Suspense fallback={<div role="status" className="fixed inset-0 z-[1600] grid place-items-center bg-[#06110b] text-sm font-black text-white">Halı Saha yükleniyor…</div>}>
+          <HaliSahaApp
+            token={token}
+            user={{ id: user.id, username: user.username }}
+            users={data.users}
+            launch={arena}
+            onClose={() => {
+              setArena(null);
+              void loadHaliSaha();
+            }}
+          />
+        </Suspense>,
         document.body,
       )}
     </>

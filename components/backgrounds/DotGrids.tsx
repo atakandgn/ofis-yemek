@@ -136,6 +136,11 @@ const DotGrid: React.FC<DotGridProps> = ({
     const proxSq = proximity * proximity;
 
     const draw = () => {
+      // Tam ekran Halı Saha açıkken ızgara görünmez: ana iş parçacığını oyuna bırak.
+      if (document.documentElement.classList.contains('hs-game-open')) {
+        rafId = requestAnimationFrame(draw);
+        return;
+      }
       const canvas = canvasRef.current;
       if (!canvas) return;
       const ctx = canvas.getContext('2d');
