@@ -5,6 +5,7 @@ import { PORT, DB_PATH } from "./config/env.js";
 import { db, initializeDatabase } from "./db/index.js";
 import { startNotificationScheduler } from "./services/notification-scheduler.service.js";
 import { attachHeadballSocket } from "./realtime/headballSocket.js";
+import { attachHaliSahaSocket } from "./realtime/halisaha/socket.js";
 
 // ── Boot ─────────────────────────────────────────────────────────────────────
 // Top-level await yerine async main: exe paketi (CommonJS) top-level await desteklemez.
@@ -17,7 +18,9 @@ if (interruptedHeadballMatches > 0) {
 startNotificationScheduler();
 
 const server = createServer(app);
-attachHeadballSocket(server);
+// Kafa Topu ve Halı Saha aynı Socket.IO sunucusunu paylaşır (Halı Saha: "/halisaha" namespace'i).
+const io = attachHeadballSocket(server);
+attachHaliSahaSocket(io);
 
 server.listen(PORT, "0.0.0.0", () => {
   // Resolve LAN IP

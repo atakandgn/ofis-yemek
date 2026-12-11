@@ -26,6 +26,7 @@ Bu doküman, hem ürün özelliklerini hem de teknik referansı içerir. Özelli
 14. [Sorun Giderme](#14-sorun-giderme)
 15. [Güvenlik ve Production Notları](#15-guvenlik-ve-production-notlari)
 16. [Lisans / Notlar](#16-lisans--notlar)
+17. [Halı Saha — Online Takım Futbolu](#17-hali-saha--online-takim-futbolu)
 
 ---
 
@@ -83,6 +84,11 @@ SSE (`/api/events`) ile anlık event yayını:
 - Sipariş kaydetme/silme
 - Sipariş arşivleme
 - Sohbet mesajı ekleme/düzenleme/silme
+
+Socket.IO ile çok oyunculu oyunlar (ayrıntı: [Halı Saha](#17-hali-saha--online-takim-futbolu)):
+
+- **Kafa Topu**: 1v1 çevrimiçi kafa topu
+- **Halı Saha**: yukarıdan bakışlı 1v1 / 2v1 / 2v2 takım futbolu; lobi, davet ve davet linki
 
 ---
 
@@ -158,10 +164,14 @@ npm install
 npm run dev
 ```
 
-Bu komut aynı anda çalıştırır:
+Bu komut aynı anda çalıştırır (`npm start` de aynı komuttur):
 
 - Backend: `http://localhost:3001`
-- Frontend: `http://localhost:3000`
+- Frontend: `http://localhost:3000` ← tarayıcıda bunu açın
+
+Vite geliştirme sunucusu `/api` ve `/socket.io` isteklerini (WebSocket dahil) backend'e aktarır
+(`vite.config.ts` → `server.proxy`). Böylece 3000 portundan açılan arayüzde API, SSE, Kafa Topu ve Halı Saha
+çalışır. Backend'i başka portta açtıysanız aynı `PORT` değeriyle başlatın: `PORT=4000 npm run dev`.
 
 ### Tek Tek Çalıştırma
 
@@ -209,7 +219,7 @@ Günlük kullanım:
 
 Notlar:
 
-- **Tek örnek şart.** SQLite, SSE yayını ve Kafa Topu soketi süreç içi bellekte tutulur; `ecosystem.config.cjs`
+- **Tek örnek şart.** SQLite, SSE yayını, Kafa Topu ve Halı Saha soketleri süreç içi bellekte tutulur; `ecosystem.config.cjs`
   bilerek `fork` modunda tek örnek açar. `pm2 scale` / cluster kullanmayın.
 - Sunucu çökerse pm2 3 sn sonra yeniden başlatır; 700 MB'ı aşarsa da yeniden başlatır.
 - Port: `ecosystem.config.cjs` içindeki `PORT` (varsayılan 3001). Arayüz API adresini açıldığı sayfanın
@@ -1266,3 +1276,179 @@ Leaderboard sıralaması:
 ## 16. Lisans / Notlar
 
 Bu proje, ETE ekibinin iç kullanımı için geliştirilmiştir. Harici dağıtım veya ticari kullanım için izin alınmalıdır.
+
+---
+
+## 17. Halı Saha — Online Takım Futbolu
+
+Haxball tarzı, yukarıdan bakışlı, tarayıcıda oynanan çok oyunculu futbol. Meydan okuma penceresinde
+(**Arkadaşına meydan oku → Çevrimiçi kapışmalar**) Kafa Topu'nun yanında yer alır. Bir oyuncu lobi kurar,
+arkadaşlarını davet eder ya da lobi kodunu / davet linkini paylaşır. Maçlar **1v1, 2v1 veya 2v2** (2–4 oyuncu)
+oynanır; fazladan katılanlar izleyici olur (lobi en fazla 8 kişi).
+
+### 17.1 Nasıl oynanır
+
+| Tuş | İş |
+| --- | --- |
+| `W A S D` / ok tuşları | Hareket |
+| `Space` / `X` (basılı tut) | Şut: oyuncunun etrafında parlayan halka belirir, top temas ederse sert vurulur. Basılıyken oyuncu yavaşlar |
+| `Enter` | Maç içi sohbet (yazarken karakter durur; `Enter` gönderir, `Esc` vazgeçer) |
+| `Esc` | Menü: ses ayarları, kontroller, tam ekran, maçtan ayrıl; host için **duraklat** |
+| Gamepad | Sol analog çubuk hareket, `A` / `X` / `RT` şut, `Start` menü |
+
+- **Lobi:** Kırmızı – İzleyiciler – Mavi sütunları. Kendi isminize tıklayarak ya da kartınızı sürükleyerek takım
+  değiştirirsiniz. Host (👑) oyuncuları sürükleyerek veya `⋮` menüsünden takımlara atar, lobiden atar; süre
+  (3/5/10 dk), gol limiti (3/5/10/∞) ve saha boyutunu (küçük/orta/büyük) seçer. **Maçı Başlat** yalnızca
+  hostta görünür ve takımlar geçerliyken (1v1, 2v1, 2v2) herkes **Hazırım** dediğinde açılır.
+- **Host ayrılırsa** hostluk, katılım sırasına göre sıradaki bağlı üyeye geçer; host 8 sn'den uzun kopuk kalırsa da devredilir.
+- **Kopma:** Bağlantısı kopan oyuncu 60 sn içinde döndüğünde aynı takımda maça devam eder (istemci kendiliğinden
+  yeniden bağlanır; sekme kapandıysa meydan okuma penceresinde **Halı Saha lobine geri dön** düğmesi çıkar).
+  Maç sırasında bir takım tamamen boşalırsa maç hükmen biter.
+- **Gol** yalnızca top çizgiyi tamamen geçince sayılır. Gol yiyen takım başlama vuruşunu yapar; rakip, top
+  oynanana kadar orta yuvarlağa giremez. Süre berabere biterse **altın gol** (en fazla 2 dk) oynanır.
+- Maç sonunda istatistikler (gol, asist, şut, topla oynama, maçın oyuncusu) gösterilir; herkes aynı lobiye döner.
+
+### 17.2 Yerelde çalıştırma (adım adım)
+
+1. Bağımlılıkları kurun ve başlatın:
+
+   ```bash
+   npm install && npm start
+   ```
+
+2. Tarayıcıda `http://localhost:3000` açın, giriş yapın (kullanıcı admin tarafından onaylı ve ad-soyadı dolu olmalı).
+3. **Arkadaşına meydan oku → Halı Saha** kartını seçin. İsterseniz davet edilecek kişileri işaretleyin
+   (en fazla 7) ve **Lobi kur ve davet et**'e basın; ya da **Halı Saha'yı aç → Lobi Kur**.
+4. Davet edilenlerin ekranında davet kartı otomatik açılır (**Kabul et / Reddet**, 2 dk geçerli). Lobideki
+   **Davet et → Davet linkini kopyala** ile `https://<adres>/?halisaha=KOD` linkini de paylaşabilirsiniz; link
+   giriş ekranından geçse bile lobiye götürür.
+
+Production benzeri tek süreç (derlenmiş arayüzü backend sunar, tek port):
+
+```bash
+npm run build
+npm run start:prod      # http://localhost:3001
+```
+
+### 17.3 Aynı ağda (LAN) oynama
+
+1. Oyunu barındıracak bilgisayarda sunucuyu başlatın (`npm start` ya da `npm run build && npm run start:prod`).
+   Sunucu açılışta ağ adresini yazar: `📡 Ağ: http://192.168.x.x:3001`.
+2. Diğer oyuncular tarayıcıda bu adresi açar. Geliştirme modunda (`npm start`) aynı IP'nin **3000** portunu,
+   production modunda **3001** portunu kullanın.
+3. Bağlanılamıyorsa barındıran bilgisayarın güvenlik duvarında ilgili portun (3000/3001) gelen bağlantılara açık
+   olduğundan emin olun. Bütün oyuncular aynı sunucuya bağlanır; fizik sunucuda hesaplanır, herkes aynı maçı görür.
+
+### 17.4 Tek bilgisayarda çok oyunculu test
+
+Oturum `localStorage`'da origin başına tutulur ve **bir kullanıcı = bir oyuncu**dur (aynı hesap ikinci sekmede
+açılırsa eski sekme "Başka sekmede açıldı" ekranına düşer). Aynı bilgisayarda 2–4 oyuncu denemek için her
+oyuncuyu **farklı origin** veya ayrı tarayıcı profilinde, **farklı kullanıcıyla** açın:
+
+- `http://localhost:3000`, `http://127.0.0.1:3000`, `http://<LAN-IP>:3000`
+- Chrome'da `*.localhost` alt alan adları da ayrı origin'dir: `http://ali.localhost:3000`, `http://ece.localhost:3000`
+- Ya da gizli pencere / ayrı tarayıcı profili
+
+Önerilen senaryolar: lobi kurma; davetle ve davet linkiyle katılma; takım değiştirme (tıklama ve sürükleme);
+hazır/başlat; 1v1, 2v1 ve 2v2 maç; sekmeyi kapatıp **Halı Saha lobine geri dön** ile dönme; host'un ayrılması
+(hostluk devri); lobiden atma.
+
+Otomatik testler (fizik/maç/lobi birim testleri + gerçek Socket.IO sunucusuyla 1v1/2v1/2v2, davet, link,
+takım, geri bağlanma, host devri ve atma senaryoları):
+
+```bash
+npm run test:halisaha
+```
+
+### 17.5 İnternete açma: Render / Railway / Fly.io
+
+Ortak kurallar:
+
+- **Tek örnek (instance)** çalıştırın: lobiler, maçlar ve SQLite süreç içindedir; yatay ölçekleme yapmayın.
+- **WebSocket** desteği gerekir: üç platform da varsayılan olarak destekler (Socket.IO `/socket.io` yolunu kullanır).
+- **Kalıcı disk** bağlayın ve `FOODY_DATA_DIR`'i oraya yöneltin; yoksa her yeniden dağıtımda veritabanı sıfırlanır.
+- `JWT_SECRET`'i mutlaka güçlü bir değerle verin. `PORT`'u platform verir; sunucu `0.0.0.0` üzerinde dinler.
+- Build komutu: `npm ci --include=dev && npm run build` · Start komutu: `npm run start:prod`
+  (`--include=dev`: derleme Vite/TypeScript/Tailwind gibi geliştirme bağımlılıklarına ihtiyaç duyar; platform
+  `NODE_ENV=production` verse bile kurulsunlar.)
+
+**Render**
+
+1. *New → Web Service* → GitHub reposunu seçin. Runtime: Node.
+2. Build Command: `npm ci --include=dev && npm run build` · Start Command: `npm run start:prod`
+3. *Disks* → disk ekleyin, Mount Path: `/var/data` (kalıcı disk ücretli planlarda vardır).
+4. *Environment*: `FOODY_DATA_DIR=/var/data`, `JWT_SECRET=<uzun-rastgele-değer>`, `NODE_VERSION=22`
+5. Instance sayısını 1'de bırakın. Dağıtım bitince `https://<servis>.onrender.com` adresini paylaşın.
+
+**Railway**
+
+1. *New Project → Deploy from GitHub repo*.
+2. *Settings → Build*: Build Command `npm ci --include=dev && npm run build`; *Deploy*: Start Command `npm run start:prod`, Replicas: 1.
+3. Servise sağ tıklayıp *Attach Volume* → Mount Path `/data`.
+4. *Variables*: `FOODY_DATA_DIR=/data`, `JWT_SECRET=<uzun-rastgele-değer>`
+5. *Settings → Networking → Generate Domain* ile herkese açık adres alın.
+
+**Fly.io**
+
+1. `fly launch --no-deploy` (Node uygulamasını tanır ve bir Dockerfile üretir). Dockerfile'da build adımı
+   `npm run build`, başlatma komutu `npm run start:prod` olmalı.
+2. Kalıcı disk: `fly volumes create foody_data --size 1` ve `fly.toml`'a:
+
+   ```toml
+   [env]
+     PORT = "8080"
+     FOODY_DATA_DIR = "/data"
+
+   [http_service]
+     internal_port = 8080
+     auto_stop_machines = "off"   # açık maçlar/lobiler bellekte; makine uyumasın
+     min_machines_running = 1
+
+   [[mounts]]
+     source = "foody_data"
+     destination = "/data"
+   ```
+
+3. `fly secrets set JWT_SECRET=<uzun-rastgele-değer>` → `fly deploy` → `fly scale count 1`.
+
+### 17.6 Mimari
+
+| Katman | Yer | Not |
+| --- | --- | --- |
+| Ayarlar (tek dosya) | `src/realtime/halisaha/config.ts` | Tick hızı, oyuncu/top fiziği, şut gücü, saha boyutları, süreler, lobi limitleri, görsel eşikler |
+| Fizik (sunucu + istemci ortak) | `src/realtime/halisaha/physics.ts` | Disk–disk / disk–duvar çarpışmaları, direkler, file, başlama vuruşu bariyeri, gol tespiti |
+| Maç | `src/realtime/halisaha/match.ts` | Faz akışı (geri sayım, başlama, oyun, gol, duraklatma, altın gol, bitiş), girdi kuyruğu, istatistik |
+| Lobi | `src/realtime/halisaha/lobby.ts` | Takımlar, hazır, host devri, kick/ban, ayarlar, sohbet |
+| Soket + davet | `src/realtime/halisaha/socket.ts`, `src/routes/halisaha.routes.ts` | `/halisaha` namespace'i, davetler, döngüler |
+| İstemci ağ | `components/games/halisaha/net/` | Tahmin + uzlaştırma (kendi oyuncu), 100 ms enterpolasyon (diğerleri ve top) |
+| Oyun sahnesi | `components/games/halisaha/match/` | Phaser 3 sahnesi, prosedürel dokular, HUD (GSAP), maç sonu ekranı |
+| Ekranlar | `components/games/halisaha/screens/`, `HaliSahaApp.tsx` | Ana menü, lobi, ekran geçişleri |
+| Ses | `components/games/halisaha/audio/` | Web Audio ile üretilen sesler (dosya yok), Howler ile çalınır; müzik ve efekt sesi ayrı |
+
+- **Yetkili sunucu:** Fizik sunucuda sabit **60 tick/sn** çalışır; durum **30 Hz** yayınlanır (`hs:s`, gecikirse
+  atlanabilir), olaylar (gol, şut, düdük…) güvenilir kanaldan gider (`hs:ev`).
+- **İstemci tahmini:** Kendi oyuncunuz girdiyle anında hareket eder; sunucunun onayladığı girdi numarasına (ack)
+  göre onaylanmamış girdiler yeniden oynatılır, küçük farklar 90 ms'de yumuşatılır.
+- **Enterpolasyon:** Diğer oyuncular ve top 100 ms geriden, iki durum arasında çizilir; gol sonrası ışınlanmalar
+  yumuşatılmaz.
+
+### 17.7 Protokol özeti
+
+REST (JWT gerekli):
+
+| Uç | Açıklama |
+| --- | --- |
+| `GET /api/halisaha/state` | `{ invites, lobbyCode }`: bekleyen davetler ve kullanıcının hâlâ üyesi olduğu lobi |
+| `POST /api/halisaha/invites/:id/decline` | Daveti reddet |
+
+SSE: `halisahaInvite` (yeni davet / düşen davet) → meydan okuma penceresi davet kartını gösterir.
+
+Socket.IO namespace `/halisaha` (`auth: { token }`):
+
+| İstemci → sunucu | Sunucu → istemci |
+| --- | --- |
+| `hs:create`, `hs:join {code}`, `hs:leave` | `hs:welcome`, `hs:lobby`, `hs:chat` |
+| `hs:team {userId?, team}`, `hs:ready {ready}` | `hs:matchStart`, `hs:s` (durum), `hs:ev` (olaylar) |
+| `hs:settings {...}`, `hs:kick {userId}`, `hs:start` | `hs:matchEnd`, `hs:pings` |
+| `hs:pause {paused}`, `hs:chat {text}`, `hs:invite {userIds}` | `hs:ping` → `hs:pong` |
+| `hs:in [seq, mx, my, kick]` (girdi, 60 Hz) | `hs:kicked`, `hs:replaced` |

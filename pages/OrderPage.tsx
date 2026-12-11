@@ -507,7 +507,8 @@ const OrderPage: React.FC = () => {
               { position: "top-right", autoClose: 6000 },
             );
           }
-        } else if (data.type === "challengeUpdated") {
+        } else if (data.type === "challengeUpdated" || data.type === "halisahaInvite") {
+          // Halı Saha davetleri de Kafa Topu gibi meydan okuma penceresinde anında görünür.
           setChallengeRefreshKey((current) => current + 1);
         }
       } catch (error) {

@@ -241,7 +241,7 @@ const SantaSleigh: React.FC = () => {
   }, []);
 
   return (
-    <div aria-hidden="true" className="pointer-events-none fixed inset-0 z-[2147483647] overflow-hidden">
+    <div aria-hidden="true" data-xmas-overlay="" className="pointer-events-none fixed inset-0 z-[2147483647] overflow-hidden">
       {flight && (
         <FlightView key={flight.id} flight={flight} onDone={handleDone} onSantaClick={handleSantaClick} />
       )}

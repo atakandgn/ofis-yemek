@@ -16,6 +16,7 @@ import voteRoutes from "./routes/vote.routes.js";
 import gameScoreRoutes from "./routes/game-score.routes.js";
 import notificationRoutes from "./routes/notification.routes.js";
 import challengeRoutes from "./routes/challenge.routes.js";
+import haliSahaRoutes from "./routes/halisaha.routes.js";
 import { errorHandler } from "./middlewares/errorHandler.js";
 import { authMiddleware, requireCompleteProfile } from "./middlewares/auth.js";
 import { settingsController } from "./controllers/settings.controller.js";
@@ -45,6 +46,7 @@ app.use("/api/events", eventsRoutes);
 app.use("/api/games", gameScoreRoutes);
 app.use("/api/notifications", notificationRoutes);
 app.use("/api/challenges", challengeRoutes);
+app.use("/api/halisaha", haliSahaRoutes);
 
 // ── Standalone endpoints ──────────────────────────────────────────────────────
 // GET /api/ordering-status
