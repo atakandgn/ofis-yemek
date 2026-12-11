@@ -14,13 +14,14 @@
  */
 import Phaser from "phaser";
 import { BALL, EMOTES_RULES, PLAYER, POWERS, POWERUPS, TEAM_COLORS, TICK_MS, VISUAL, WALLS, type PowerId } from "../../../../src/realtime/halisaha/config";
-import { EMOTES, characterById } from "../../../../src/realtime/halisaha/cosmetics";
+import { EMOTES, POWER_INFO } from "../../../../src/realtime/halisaha/cosmetics";
 import type { MatchEvent, RosterEntry, Snapshot, Team } from "../../../../src/realtime/halisaha/protocol";
 import type { HaliSahaAudio } from "../audio/HaliSahaAudio";
 import type { InputManager } from "../input/InputManager";
 import type { HaliSahaClient } from "../net/HaliSahaClient";
 import type { MatchNet, RenderFrame, RenderPlayer } from "../net/MatchNet";
-import { STANDS_DEPTH, TEX, createGrassTexture, createSpriteTextures, createStadiumTexture } from "./textures";
+import { EMOJI_FONT, STANDS_DEPTH, TEX, createGrassTexture, createSpriteTextures, createStadiumTexture, createThemeTextures } from "./textures";
+import { paletteOf } from "./themes";
 
 export interface SceneDeps {
   client: HaliSahaClient;
@@ -78,7 +79,6 @@ const POWER_LABEL: Record<PowerId, string> = {
   ghost: "HAYALET!",
 };
 
-const EMOJI_FONT = "'Apple Color Emoji', 'Segoe UI Emoji', 'Noto Color Emoji', 'Segoe UI', system-ui, sans-serif";
 
 interface Ripple {
   side: -1 | 1;
@@ -134,6 +134,8 @@ export class MatchScene extends Phaser.Scene {
   private flames!: Phaser.GameObjects.Particles.ParticleEmitter;
   private powerGfx!: Phaser.GameObjects.Graphics;
   private bubbles = new Map<number, Phaser.GameObjects.Image>();
+  /** Balonların kalan süre halkası (söneceği yaklaşınca yanıp söner). */
+  private bubbleGfx!: Phaser.GameObjects.Graphics;
   private confetti = new Map<string, Phaser.GameObjects.Particles.ParticleEmitter>();
   private ripples: Ripple[] = [];
   private camFx = { zoom: 1, x: 0, y: 0 };
@@ -156,9 +158,13 @@ export class MatchScene extends Phaser.Scene {
   create(): void {
     const field = this.field;
     const { halfWidth: W, halfHeight: H, margin: M } = field;
+    const theme = this.deps.net.theme;
+    const palette = paletteOf(theme);
+    this.cameras.main.setBackgroundColor(palette.background);
     createSpriteTextures(this, PLAYER.radius, BALL.radius, WALLS.postRadius);
-    const stadium = createStadiumTexture(this, field);
-    const grass = createGrassTexture(this, field);
+    createThemeTextures(this, theme);
+    const stadium = createStadiumTexture(this, field, theme);
+    const grass = createGrassTexture(this, field, theme);
     this.add.image(0, 0, stadium).setDisplaySize((W + M + STANDS_DEPTH) * 2, (H + M + STANDS_DEPTH) * 2).setDepth(DEPTH.stadium);
     this.add.image(0, 0, grass).setDisplaySize((W + M) * 2, (H + M) * 2).setDepth(DEPTH.grass);
 
@@ -181,6 +187,7 @@ export class MatchScene extends Phaser.Scene {
     // Oyuncular
     for (const entry of this.deps.net.roster.values()) this.createPlayerView(entry);
     this.powerGfx = this.add.graphics().setDepth(DEPTH.player - 1);
+    this.bubbleGfx = this.add.graphics().setDepth(DEPTH.ball - 2);
 
     // Parçacıklar
     this.sparks = this.add.particles(0, 0, "hs-spark", {
@@ -208,9 +215,25 @@ export class MatchScene extends Phaser.Scene {
       emitting: false,
     }).setDepth(DEPTH.trail);
 
+    this.createAmbient(palette.ambient, W + M, H + M);
+
     this.scale.on(Phaser.Scale.Events.RESIZE, this.layout, this);
     this.layout();
     this.events.once(Phaser.Scenes.Events.SHUTDOWN, () => this.scale.off(Phaser.Scale.Events.RESIZE, this.layout, this));
+  }
+
+  /** Temaya göre havada uçuşan parçacıklar: kar, yaprak, toz ya da ışık zerreleri. */
+  private createAmbient(kind: ReturnType<typeof paletteOf>["ambient"], halfW: number, halfH: number): void {
+    if (kind === "none" || this.deps.reducedMotion) return;
+    const area = { x: { min: -halfW, max: halfW }, y: { min: -halfH - 20, max: halfH } };
+    const configs: Record<Exclude<typeof kind, "none">, Phaser.Types.GameObjects.Particles.ParticleEmitterConfig> = {
+      snow: { ...area, lifespan: 5200, speedY: { min: 14, max: 34 }, speedX: { min: -10, max: 10 }, scale: { min: 0.08, max: 0.22 }, alpha: { start: 0.95, end: 0 }, frequency: 45, quantity: 1 },
+      leaves: { ...area, lifespan: 6000, speedY: { min: 8, max: 20 }, speedX: { min: 12, max: 30 }, scale: { min: 0.22, max: 0.38 }, rotate: { start: 0, end: 360 }, alpha: { start: 0.95, end: 0 }, frequency: 420, quantity: 1 },
+      dust: { ...area, lifespan: 3800, speedX: { min: 6, max: 22 }, speedY: { min: -4, max: 4 }, scale: { start: 0.9, end: 2.2 }, alpha: { start: 0.35, end: 0 }, frequency: 260, quantity: 1 },
+      motes: { ...area, lifespan: 4200, speedY: { min: -12, max: -4 }, speedX: { min: -5, max: 5 }, scale: { min: 0.06, max: 0.14 }, alpha: { start: 0.7, end: 0 }, frequency: 160, quantity: 1, blendMode: Phaser.BlendModes.ADD },
+    };
+    const emitter = this.add.particles(0, 0, "hs-ambient", configs[kind]).setDepth(DEPTH.sparks - 1);
+    emitter.fastForward(4000); // maç başında sahne zaten "dolu" görünsün
   }
 
   private createPlayerView(entry: RosterEntry): void {
@@ -448,19 +471,36 @@ export class MatchScene extends Phaser.Scene {
     this.powerGfx.strokePath();
   }
 
-  /** Güç balonlarını sunucudaki konumlarında, hafifçe süzülür hâlde çizer. */
+  /**
+   * Güç balonlarını sunucudaki konumlarında, hafifçe süzülür hâlde çizer. Her balon taşıdığı gücün
+   * renginde ve simgesiyle görünür; çevresindeki halka sönmesine kalan süreyi gösterir.
+   */
   private updateBubbles(snapshot: Snapshot, now: number): void {
     const alive = new Set<number>();
-    for (const [id, x, y] of snapshot.pu ?? []) {
+    this.bubbleGfx.clear();
+    for (const [id, x, y, power, ticksLeft] of snapshot.pu ?? []) {
       alive.add(id);
       let image = this.bubbles.get(id);
       if (!image) {
-        image = this.add.image(x, y, "hs-bubble").setScale(0).setDepth(DEPTH.ball - 1);
+        image = this.add.image(x, y, `hs-bubble-${power}`).setScale(0).setDepth(DEPTH.ball - 1);
+        image.setData("power", power);
         this.tweens.add({ targets: image, scale: 1 / TEX, duration: 420, ease: "Back.Out" });
         this.bubbles.set(id, image);
       }
       const bob = this.deps.reducedMotion ? 0 : Math.sin(now / 260 + id) * 2.2;
-      image.setPosition(x, y + bob).setRotation(Math.sin(now / 500 + id) * 0.15);
+      const fraction = Math.max(0, Math.min(1, ticksLeft / POWERUPS.bubbleLifetimeTicks));
+      const warning = ticksLeft <= POWERUPS.bubbleWarnTicks;
+      // Sönmesi yaklaşınca giderek hızlanan yanıp sönme
+      const blink = warning ? 0.45 + 0.55 * Math.abs(Math.sin(now / (60 + 140 * (ticksLeft / POWERUPS.bubbleWarnTicks)))) : 1;
+      image.setPosition(x, y + bob).setRotation(Math.sin(now / 500 + id) * 0.15).setAlpha(blink);
+      const color = Phaser.Display.Color.HexStringToColor(POWER_INFO[power].color).color;
+      const ringR = POWERUPS.bubbleRadius + 4;
+      this.bubbleGfx.lineStyle(2.4, 0x000000, 0.3 * blink);
+      this.bubbleGfx.strokeCircle(x, y + bob, ringR);
+      this.bubbleGfx.lineStyle(2.2, warning ? 0xffffff : color, 0.95 * blink);
+      this.bubbleGfx.beginPath();
+      this.bubbleGfx.arc(x, y + bob, ringR, -Math.PI / 2, -Math.PI / 2 + fraction * Math.PI * 2, false);
+      this.bubbleGfx.strokePath();
     }
     for (const [id, image] of this.bubbles) {
       if (alive.has(id) || image.getData("leaving")) continue;
@@ -765,7 +805,6 @@ export class MatchScene extends Phaser.Scene {
   private onPower(event: Extract<MatchEvent, { type: "power" }>): void {
     const { audio, reducedMotion } = this.deps;
     const view = this.players.get(event.playerId);
-    const entry = this.deps.net.roster.get(event.playerId);
     // Balonun id'si olaydan bilinmiyor: alındığı noktadaki balonu patlat
     for (const [id, image] of this.bubbles) {
       if (Math.hypot(image.x - event.x, image.y - event.y) < 30) this.popBubble(id, image.x, image.y, true);
@@ -773,8 +812,7 @@ export class MatchScene extends Phaser.Scene {
     audio.play("powerUp", { pan: this.pan(event.x), volume: event.playerId === this.deps.selfId ? 1 : 0.6 });
     const x = view?.lastX ?? event.x;
     const y = view?.lastY ?? event.y;
-    const emoji = entry ? characterById(entry.character).emoji : "⚡";
-    this.floatText(`${emoji} ${POWER_LABEL[event.power]}`, x, y - 26, "#fde68a");
+    this.floatText(`${POWER_INFO[event.power].emoji} ${POWER_LABEL[event.power]}`, x, y - 26, "#fde68a");
     if (event.power === "freeze") {
       audio.play("freeze", { pan: this.pan(x) });
       const ring = this.add.graphics().setDepth(DEPTH.sparks);

@@ -5,7 +5,7 @@
 import React, { useEffect, useRef, useState } from "react";
 import gsap from "gsap";
 import { LogIn, Plus, Settings2, X } from "lucide-react";
-import { characterById, type HaliSahaProfile } from "../../../../src/realtime/halisaha/cosmetics";
+import { FACES, HATS, type HaliSahaProfile } from "../../../../src/realtime/halisaha/cosmetics";
 import { ControlsHelp, HsButton, VolumeControls } from "../ui";
 import { AvatarCanvas } from "./Wardrobe";
 
@@ -192,9 +192,9 @@ const MainMenu: React.FC<MainMenuProps> = ({ busy, error, profile, initials, onW
             <HsButton onClick={onWardrobe} className="h-14 w-full justify-start px-3 text-left">
               <AvatarCanvas size={46} team="red" hat={profile.hat} face={profile.face} initials={initials} className="-my-2 shrink-0" />
               <span className="min-w-0 flex-1">
-                <span className="block text-sm font-black">Karakter ve kostüm</span>
+                <span className="block text-sm font-black">Kostüm dolabı</span>
                 <span className="block truncate text-[11px] font-bold text-white/55">
-                  {characterById(profile.character).emoji} {characterById(profile.character).name} · {characterById(profile.character).powerName}
+                  {HATS.find((hat) => hat.id === profile.hat)?.name ?? "Şapkasız"} · {FACES.find((face) => face.id === profile.face)?.name ?? "Sade"}
                 </span>
               </span>
             </HsButton>

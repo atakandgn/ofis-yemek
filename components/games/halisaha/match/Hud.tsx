@@ -5,7 +5,7 @@
 import React, { useEffect, useLayoutEffect, useRef, useState } from "react";
 import gsap from "gsap";
 import { POWERS, TICK_RATE, type PowerId } from "../../../../src/realtime/halisaha/config";
-import { EMOTES, EMOTE_KEYS, characterById, type CharacterId } from "../../../../src/realtime/halisaha/cosmetics";
+import { EMOTES, EMOTE_KEYS, POWER_INFO } from "../../../../src/realtime/halisaha/cosmetics";
 import type { LobbyMemberView, RosterEntry, Snapshot, Team } from "../../../../src/realtime/halisaha/protocol";
 import { TEAM_META } from "../ui";
 
@@ -169,15 +169,15 @@ export const Banner: React.FC<{ title: string; subtitle?: string; tone?: "gold" 
   );
 };
 
-/** Kendi aktif gücümüz (Özel Güçler modu): karakter, güç adı ve kalan süre çubuğu. Donunca uyarı. */
-export const PowerCard: React.FC<{ character: CharacterId; power: PowerId | null; powerLeft: number; frozen: boolean }> = ({ character, power, powerLeft, frozen }) => {
+/** Kendi aktif gücümüz (Özel Güçler modu): güç adı, ne yaptığı ve kalan süre çubuğu. Donunca uyarı. */
+export const PowerCard: React.FC<{ power: PowerId | null; powerLeft: number; frozen: boolean }> = ({ power, powerLeft, frozen }) => {
   const ref = useRef<HTMLDivElement>(null);
   useEffect(() => {
     if (!ref.current || (!power && !frozen)) return;
     gsap.fromTo(ref.current, { y: -14, scale: 0.85, opacity: 0 }, { y: 0, scale: 1, opacity: 1, duration: 0.35, ease: "back.out(2)" });
   }, [power, frozen]);
   if (!power && !frozen) return null;
-  const def = characterById(character);
+  const def = POWER_INFO[power ?? "turbo"];
   const fraction = power ? Math.max(0, Math.min(1, powerLeft / POWERS[power].durationTicks)) : 0;
   return (
     <div ref={ref} className="pointer-events-none absolute left-1/2 top-[78px] z-20 flex -translate-x-1/2 flex-col items-center gap-1.5" aria-live="polite">
@@ -185,10 +185,11 @@ export const PowerCard: React.FC<{ character: CharacterId; power: PowerId | null
         <div className="flex items-center gap-2.5 rounded-2xl border px-3.5 py-2 backdrop-blur-md" style={{ background: "rgba(0,0,0,0.65)", borderColor: def.color, boxShadow: `0 0 24px ${def.color}66` }}>
           <span className="hs-emoji text-2xl leading-none">{def.emoji}</span>
           <div className="min-w-[120px]">
-            <p className="text-xs font-black uppercase tracking-wider" style={{ color: def.color }}>{def.powerName}</p>
+            <p className="text-xs font-black uppercase tracking-wider" style={{ color: def.color }}>{def.name}</p>
             <div className="mt-1 h-1.5 overflow-hidden rounded-full bg-white/15">
               <div className="h-full rounded-full transition-[width] duration-100 ease-linear" style={{ width: `${fraction * 100}%`, background: def.color }} />
             </div>
+            <p className="mt-1 max-w-[230px] text-[10px] font-semibold leading-snug text-white/65">{def.description}</p>
           </div>
           <span className="text-sm font-black tabular-nums text-white/85">{Math.ceil(powerLeft / TICK_RATE)} sn</span>
         </div>

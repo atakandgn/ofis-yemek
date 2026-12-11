@@ -4,15 +4,15 @@
  *    kartlar sürükle-bırak ile taşınabilir (host herkesi, oyuncu kendini).
  *  - Host: taç ikonu, ayarlar (mod / süre / gol limiti / saha), oyuncuyu takıma atama, lobiden atma.
  *  - "Maçı Başlat" yalnızca host'ta; takımlarda 1–5 kişi (fark en fazla 1) ve herkes hazırsa aktif.
- *  - Oyuncu kartları kostümlü avatarı ve karakteri gösterir; "Dolap" ile karakter/kostüm seçilir.
+ *  - Oyuncu kartları kostümlü avatarı gösterir; "Dolap" ile kostüm seçilir; host saha temasını seçer.
  *  - Davet paneli: Kafa Topu'daki gibi ekip arkadaşına davet gönder (anlık bildirim) + davet linki.
  */
 import React, { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import gsap from "gsap";
 import { Flip } from "gsap/Flip";
 import { Check, Copy, Crown, Link2, LogOut, MoreVertical, Play, Search, Send, Shirt, UserPlus, Users, X } from "lucide-react";
-import { LOBBY } from "../../../../src/realtime/halisaha/config";
-import { characterById } from "../../../../src/realtime/halisaha/cosmetics";
+import { LOBBY, PITCH_THEMES } from "../../../../src/realtime/halisaha/config";
+import { PITCH_PALETTES } from "../match/themes";
 import type { LobbyMemberView, LobbySettings, LobbyTeam } from "../../../../src/realtime/halisaha/protocol";
 import { createField } from "../../../../src/realtime/halisaha/physics";
 import { LobbyChat } from "../ChatBox";
@@ -35,6 +35,46 @@ interface LobbyScreenProps {
 }
 
 const MAX_PER_TEAM = LOBBY.maxPerTeam;
+
+/** Saha teması seçici: küçük saha önizlemeleri; yalnızca host değiştirir, herkes seçileni görür. */
+const ThemePicker: React.FC<{
+  value: LobbySettings["theme"];
+  disabled: boolean;
+  onChange: (value: LobbySettings["theme"]) => void;
+}> = ({ value, disabled, onChange }) => {
+  const current = PITCH_THEMES.find((theme) => theme.id === value) ?? PITCH_THEMES[0];
+  return (
+    <div>
+      <div className="mb-1.5 flex items-baseline justify-between gap-2">
+        <p className="text-[11px] font-black uppercase tracking-[0.18em] text-white/55">Saha teması</p>
+        <p className="truncate text-[11px] font-semibold text-white/50">{current.description}</p>
+      </div>
+      <div role="radiogroup" aria-label="Saha teması" className="grid grid-cols-4 gap-1.5">
+        {PITCH_THEMES.map((theme) => {
+          const selected = theme.id === value;
+          return (
+            <button
+              key={theme.id}
+              type="button"
+              role="radio"
+              aria-checked={selected}
+              disabled={disabled && !selected}
+              title={`${theme.name}: ${theme.description}`}
+              onClick={() => !disabled && onChange(theme.id)}
+              className={`group relative overflow-hidden rounded-lg border text-left transition ${
+                selected ? "border-[color:var(--hs-accent)] ring-1 ring-[color:var(--hs-accent)]" : "border-white/10 enabled:hover:border-white/35"
+              } ${disabled ? "cursor-default" : ""} disabled:opacity-45`}
+            >
+              <span className="block h-9 w-full" style={{ background: PITCH_PALETTES[theme.id].preview }} aria-hidden="true" />
+              <span className="absolute left-1 top-0.5 text-sm drop-shadow" aria-hidden="true">{theme.emoji}</span>
+              <span className="block truncate bg-black/55 px-1 py-0.5 text-[10px] font-bold leading-tight">{theme.name}</span>
+            </button>
+          );
+        })}
+      </div>
+    </div>
+  );
+};
 const DRAG_TYPE = "application/x-halisaha-member";
 
 function inviteLink(code: string): string {
@@ -50,7 +90,6 @@ const MemberChip: React.FC<{
   onManage: (anchor: HTMLElement) => void;
 }> = ({ member, isSelf, canDrag, canManage, onSelfClick, onManage }) => {
   const showReady = member.team !== "spectator";
-  const character = characterById(member.character);
   return (
     <li
       data-flip-id={`m-${member.userId}`}
@@ -63,11 +102,8 @@ const MemberChip: React.FC<{
         event.dataTransfer.effectAllowed = "move";
       }}
     >
-      <span className="relative -my-1 h-11 w-11 shrink-0" title={`${character.name} · ${character.powerName}`}>
+      <span className="relative -my-1 h-11 w-11 shrink-0" aria-hidden="true">
         <AvatarCanvas size={44} team={member.team} hat={member.hat} face={member.face} initials={member.name.slice(0, 2).toLocaleUpperCase("tr")} />
-        <span className="absolute -bottom-0.5 -right-1 grid h-5 w-5 place-items-center rounded-full border border-white/20 bg-black/80 text-[11px] leading-none" aria-label={`Karakter: ${character.name}`}>
-          {character.emoji}
-        </span>
       </span>
       <button
         type="button"
@@ -267,7 +303,8 @@ const LobbyScreen: React.FC<LobbyScreenProps> = ({ client, state, selfId, users,
 
   // Sıradaki maçın saha dokularını boşta hazırla (maç başlarken takılma olmasın)
   const fieldSize = lobby.settings.fieldSize;
-  useEffect(() => prewarmFieldTextures(createField(fieldSize)), [fieldSize]);
+  const pitchTheme = lobby.settings.theme ?? "klasik";
+  useEffect(() => prewarmFieldTextures(createField(fieldSize), pitchTheme), [fieldSize, pitchTheme]);
   const [copied, setCopied] = useState(false);
 
   const self = lobby.members.find((member) => member.userId === selfId);
@@ -369,7 +406,7 @@ const LobbyScreen: React.FC<LobbyScreenProps> = ({ client, state, selfId, users,
           {lobby.mode && <span className="rounded-lg bg-white/10 px-2.5 py-1 text-xs font-black tracking-wider">{lobby.mode}</span>}
         </div>
         <div className="relative flex items-center gap-2" onClick={(event) => event.stopPropagation()}>
-          <HsButton onClick={onWardrobe} className="h-10 px-3 text-sm" title="Karakter ve kostüm">
+          <HsButton onClick={onWardrobe} className="h-10 px-3 text-sm" title="Kostüm dolabı">
             <Shirt className="h-4 w-4" /> <span className="hidden sm:inline">Dolap</span>
           </HsButton>
           <HsButton onClick={() => { setInviteOpen((open) => !open); setSettingsOpen(false); }} className="h-10 px-4 text-sm" aria-expanded={inviteOpen}>
@@ -409,13 +446,14 @@ const LobbyScreen: React.FC<LobbyScreenProps> = ({ client, state, selfId, users,
               <Segmented label="Mod" value={lobby.settings.gameMode} options={modeOptions} disabled={!isHost || locked} onChange={(value) => updateSettings({ gameMode: value })} />
               {lobby.settings.gameMode === "powers" && (
                 <p className="-mt-1 rounded-lg bg-amber-300/10 px-2.5 py-1.5 text-[11px] font-semibold text-amber-100/90">
-                  Sahada ⚡ balonlar çıkar; dokunan oyuncu kendi karakterinin gücünü kazanır.
+                  Maçta rastgele güç balonları çıkar (🚀 🧲 🦏 💣 ❄️ 👻). Balon süresi dolana kadar sahada kalır; ona ilk dokunan o gücü kazanır.
                 </p>
               )}
               <Segmented label="Süre" value={lobby.settings.durationMin} options={durationOptions} disabled={!isHost || locked} onChange={(value) => updateSettings({ durationMin: value })} />
               <Segmented label="Gol limiti" value={lobby.settings.goalLimit} options={goalOptions} disabled={!isHost || locked} onChange={(value) => updateSettings({ goalLimit: value })} />
               <Segmented label="Saha" value={lobby.settings.fieldSize} options={sizeOptions} disabled={!isHost || locked} onChange={(value) => updateSettings({ fieldSize: value })} />
               {crowded && <p className="-mt-1 text-[11px] font-semibold text-white/55">{playersInTeams} oyuncu için büyük saha önerilir.</p>}
+              <ThemePicker value={pitchTheme} disabled={!isHost || locked} onChange={(value) => updateSettings({ theme: value })} />
             </div>
           </div>
           <div className="hs-panel flex min-h-[220px] flex-1 flex-col rounded-2xl p-4">

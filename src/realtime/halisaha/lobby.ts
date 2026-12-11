@@ -5,9 +5,9 @@
  * - Takımlar: kırmızı / mavi (en fazla 5'er) + izleyiciler.
  * - Maç, iki takımda da 1–5 oyuncu varken ve aradaki fark en fazla 1 iken (1v1 … 5v5, 3v2 gibi)
  *   ve takımlardaki herkes hazırken başlar.
- * - Her üyenin karakter + kostüm seçimi (profil) vardır; maç başlarken kadroya kopyalanır.
+ * - Her üyenin kostüm seçimi (profil) vardır; maç başlarken kadroya kopyalanır.
  */
-import { DEFAULT_SETTINGS, LOBBY } from "./config.js";
+import { DEFAULT_SETTINGS, LOBBY, PITCH_THEMES } from "./config.js";
 import { DEFAULT_PROFILE, mergeProfile, type HaliSahaProfile } from "./cosmetics.js";
 import { HaliSahaMatch } from "./match.js";
 import type { ChatMessage, LobbyMemberView, LobbyPhase, LobbySettings, LobbyTeam, LobbyView, MatchResult } from "./protocol.js";
@@ -55,6 +55,7 @@ export function isValidSettingsPatch(patch: unknown): patch is Partial<LobbySett
   if ("goalLimit" in record && !(LOBBY.goalLimits as readonly unknown[]).includes(record.goalLimit)) return false;
   if ("fieldSize" in record && !(LOBBY.fieldSizes as readonly unknown[]).includes(record.fieldSize)) return false;
   if ("gameMode" in record && !(LOBBY.gameModes as readonly unknown[]).includes(record.gameMode)) return false;
+  if ("theme" in record && !(LOBBY.pitchThemes as readonly unknown[]).includes(record.theme)) return false;
   return true;
 }
 
@@ -262,17 +263,19 @@ export class HaliSahaLobby {
       goalLimit: patch.goalLimit ?? this.settings.goalLimit,
       fieldSize: patch.fieldSize ?? this.settings.fieldSize,
       gameMode: patch.gameMode ?? this.settings.gameMode,
+      theme: patch.theme ?? this.settings.theme,
     };
     if (JSON.stringify(this.settings) !== before) {
       const sizeLabel = { small: "küçük", medium: "orta", large: "büyük" }[this.settings.fieldSize];
       const goalLabel = this.settings.goalLimit === 0 ? "sınırsız" : `${this.settings.goalLimit} gol`;
       const modeLabel = this.settings.gameMode === "powers" ? "⚡ Özel Güçler" : "Klasik";
-      this.system(`Ayarlar: ${modeLabel} · ${this.settings.durationMin} dk · ${goalLabel} · ${sizeLabel} saha`, now);
+      const theme = PITCH_THEMES.find((item) => item.id === this.settings.theme);
+      this.system(`Ayarlar: ${modeLabel} · ${this.settings.durationMin} dk · ${goalLabel} · ${sizeLabel} saha · ${theme?.emoji ?? ""} ${theme?.name ?? ""}`, now);
     }
     return { ok: true };
   }
 
-  /** Karakter / kostüm seçimi. Maç sürerken de değişebilir; maça bir sonraki maçta yansır. */
+  /** Kostüm seçimi. Maç sürerken de değişebilir; maça bir sonraki maçta yansır. */
   setProfile(userId: number, patch: unknown): LobbyResult<{ profile: HaliSahaProfile }> {
     const member = this.member(userId);
     if (!member) return { ok: false, error: "Lobide değilsin" };

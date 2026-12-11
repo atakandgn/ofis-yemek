@@ -3,8 +3,8 @@
  * Çalıştır: node --import tsx src/realtime/halisaha/halisaha.test.ts
  */
 import assert from "node:assert/strict";
-import { BALL, EMOTES_RULES, FIELD_SIZES, KICK, MATCH, PLAYER, POWERS, POWERUPS, TICK_RATE, type GameMode } from "./config.js";
-import { DEFAULT_PROFILE, mergeProfile, type CharacterId } from "./cosmetics.js";
+import { BALL, EMOTES_RULES, FIELD_SIZES, KICK, MATCH, PLAYER, POWERS, POWERUPS, TICK_RATE, type GameMode, type PowerId } from "./config.js";
+import { DEFAULT_PROFILE, FACES, HATS, POWER_IDS, mergeProfile } from "./cosmetics.js";
 import { HaliSahaLobby, normalizeLobbyCode, sanitizeChat } from "./lobby.js";
 import { HaliSahaMatch } from "./match.js";
 import {
@@ -33,10 +33,10 @@ function world(players = [createPlayer(1, "red", -100, 0)]): WorldState {
 
 type Settings = ConstructorParameters<typeof HaliSahaMatch>[0];
 function settings(patch: Partial<Settings> = {}): Settings {
-  return { durationMin: 3, goalLimit: 3, fieldSize: "medium", gameMode: "classic" as GameMode, ...patch };
+  return { durationMin: 3, goalLimit: 3, fieldSize: "medium", gameMode: "classic" as GameMode, theme: "klasik", ...patch };
 }
-function entry(id: number, name: string, team: "red" | "blue", character: CharacterId = "roket") {
-  return { id, name, team, ...DEFAULT_PROFILE, character };
+function entry(id: number, name: string, team: "red" | "blue") {
+  return { id, name, team, ...DEFAULT_PROFILE };
 }
 
 // ── Girdi temizleme ─────────────────────────────────────────────────────────
@@ -284,13 +284,16 @@ function entry(id: number, name: string, team: "red" | "blue", character: Charac
   assert.equal(lobby.settings.gameMode, "powers");
   assert.equal(lobby.updateSettings(3, { gameMode: "chaos" }).ok, false, "Bilinmeyen mod reddedilmeli");
   assert.equal(lobby.settings.durationMin, 5, "Mod değişince diğer ayarlar korunmalı");
+  assert.equal(lobby.settings.theme, "klasik", "Varsayılan saha teması klasik");
+  assert.equal(lobby.updateSettings(3, { theme: "karli" }).ok, true, "Host saha temasını seçebilir");
+  assert.equal(lobby.updateSettings(3, { theme: "mars" as never }).ok, false, "Bilinmeyen tema reddedilmeli");
+  assert.equal(lobby.settings.theme, "karli");
 
-  // Karakter / kostüm: geçersiz kimlikler yok sayılır, maç kadrosuna kopyalanır
-  assert.ok(lobby.setProfile(4, { character: "buzcu", hat: "tac", face: "yok-boyle-bir-sey" }).ok);
-  assert.deepEqual(
-    { character: lobby.member(4)?.profile.character, hat: lobby.member(4)?.profile.hat, face: lobby.member(4)?.profile.face },
-    { character: "buzcu", hat: "tac", face: "none" },
-  );
+  // Kostüm: geçersiz kimlikler yok sayılır, maç kadrosuna kopyalanır
+  assert.ok(lobby.setProfile(4, { hat: "sihirbaz", face: "yok-boyle-bir-sey" }).ok);
+  assert.deepEqual({ ...lobby.member(4)?.profile }, { hat: "sihirbaz", face: "none" });
+  assert.ok(lobby.setProfile(4, { hat: "tac", face: "kahkaha" }).ok);
+  assert.deepEqual({ ...lobby.member(4)?.profile }, { hat: "tac", face: "kahkaha" });
   assert.equal(lobby.view().members.find((member) => member.userId === 4)?.hat, "tac", "Lobi görünümü kostümü taşımalı");
   assert.equal(lobby.updateSettings(4, { durationMin: 10 }).ok, false, "Ayarları yalnızca host değiştirir");
 
@@ -299,8 +302,9 @@ function entry(id: number, name: string, team: "red" | "blue", character: Charac
   const started = lobby.start(3);
   assert.ok(started.ok, started.ok ? "" : (started as { error: string }).error);
   assert.equal(lobby.phase, "match");
-  assert.equal(lobby.match!.roster.get(4)?.character, "buzcu", "Kadro, oyuncunun karakterini taşımalı");
+  assert.equal(lobby.match!.roster.get(4)?.face, "kahkaha", "Kadro, oyuncunun kostümünü taşımalı");
   assert.equal(lobby.match!.settings.gameMode, "powers");
+  assert.equal(lobby.match!.settings.theme, "karli", "Maç seçilen temayla başlamalı");
   assert.equal(lobby.setTeam(3, 4, "blue").ok, false, "Maç sürerken takım değişmez");
   lobby.match!.forceFinish("forfeit", "red");
   lobby.finishMatch();
@@ -424,11 +428,11 @@ for (const size of ["small", "medium", "large"] as const) {
   assert.ok(magnetWorld.ball.x < -5, "Mıknatıs topu kendine çekmeli");
 }
 
-// ── Özel Güçler modu: balon, karaktere özel güç, süre, gol sonrası sıfırlama ──
+// ── Özel Güçler modu: rastgele güçlü balon, süre, gol sonrası sıfırlama ──
 {
   const match = new HaliSahaMatch(
     settings({ gameMode: "powers" }),
-    [entry(1, "Roketçi", "red", "roket"), entry(2, "Buzcu", "blue", "buzcu"), entry(3, "Kırmızı2", "red", "hayalet")],
+    [entry(1, "Ali", "red"), entry(2, "Ece", "blue"), entry(3, "Can", "red")],
     { firstKickoff: "red", random: () => 0.5 },
   );
   match.phase = "play";
@@ -436,27 +440,42 @@ for (const size of ["small", "medium", "large"] as const) {
   for (let tick = 0; tick < POWERUPS.firstSpawnTicks + 2; tick += 1) match.step();
   assert.equal(match.bubbleCount, 1, "İlk balon belirlenen sürede çıkmalı");
   const spawn = match.drainEvents().find((event) => event.e.type === "bubble");
-  assert.ok(spawn, "Balon olayı yayınlanmalı");
-  assert.equal(match.snapshot().pu.length, 1, "Snapshot balonu taşımalı");
+  assert.ok(spawn && spawn.e.type === "bubble" && POWER_IDS.includes(spawn.e.power), "Balon olayı gücüyle yayınlanmalı");
+  const puRow = match.snapshot().pu[0];
+  assert.ok(puRow && puRow[3] === match.bubblePowers[0], "Snapshot balonu ve gücünü taşımalı");
+  assert.ok(puRow[4] > 0 && puRow[4] <= POWERUPS.bubbleLifetimeTicks, "Snapshot balonun kalan süresini taşımalı");
 
-  // Kırmızı (Roket) balonu alır → kendi gücü: turbo
+  // Alınmayan balon süresi dolana kadar yerinde kalır, sonra söner
+  const lonely = new HaliSahaMatch(settings({ gameMode: "powers" }), [entry(1, "Ali", "red"), entry(2, "Ece", "blue")], { random: () => 0.9 });
+  lonely.phase = "play";
+  lonely.placeBubble(0, -150, "bomb");
+  for (let tick = 0; tick < POWERUPS.bubbleLifetimeTicks - 1; tick += 1) {
+    lonely.step();
+    lonely.world.players.forEach((player) => { player.x = -400; player.y = 150; });
+  }
+  assert.ok(lonely.bubblePowers.includes("bomb"), "Balon süresi dolmadan sönmemeli");
+  for (let tick = 0; tick < 3; tick += 1) lonely.step();
+  assert.ok(!lonely.bubblePowers.includes("bomb"), "Süresi dolan balon sönmeli");
+  assert.ok(lonely.drainEvents().some((event) => event.e.type === "bubbleGone"));
+
+  // Balonu kim alırsa balonun gücünü alır (oyuncuya bağlı değil)
   const roket = match.world.players.find((player) => player.id === 1)!;
-  match.placeBubble(roket.x, roket.y);
+  match.placeBubble(roket.x, roket.y, "turbo");
   match.step();
-  assert.equal(match.powerOf(1)?.active, "turbo", "Roket karakteri turbo kazanmalı");
+  assert.equal(match.powerOf(1)?.active, "turbo", "Turbo balonunu alan turbo kazanmalı");
   const powerEvent = match.drainEvents().find((event) => event.e.type === "power");
   assert.ok(powerEvent && powerEvent.e.type === "power" && powerEvent.e.power === "turbo");
   const row = match.snapshot().p.find((candidate) => candidate[0] === 1)!;
   assert.equal(row[7], "turbo", "Snapshot aktif gücü taşımalı");
   assert.ok(row[8] > 0, "Snapshot kalan süreyi taşımalı");
 
-  // Buzcu balonu alır → yakındaki rakipler (kırmızılar) donar, takım arkadaşı donmaz
+  // Mavi oyuncu buz balonunu alır → yakındaki rakipler (kırmızılar) donar, takım arkadaşı donmaz
   const buzcu = match.world.players.find((player) => player.id === 2)!;
   const red2 = match.world.players.find((player) => player.id === 3)!;
   buzcu.x = 100; buzcu.y = 0;
   roket.x = 150; roket.y = 30;
   red2.x = -300; red2.y = 0; // menzil dışı
-  match.placeBubble(buzcu.x, buzcu.y);
+  match.placeBubble(buzcu.x, buzcu.y, "freeze");
   match.step();
   assert.equal(match.powerOf(2)?.active, "freeze");
   assert.ok((match.powerOf(1)?.frozenTicks ?? 0) > 0, "Menzildeki rakip donmalı");
@@ -470,9 +489,13 @@ for (const size of ["small", "medium", "large"] as const) {
   assert.ok(match.drainEvents().some((event) => event.e.type === "powerEnd"), "Güç bitişi yayınlanmalı");
 
   // Gol sonrası güçler ve balonlar sıfırlanır
-  match.placeBubble(red2.x, red2.y);
+  match.placeBubble(red2.x, red2.y, "ghost");
   match.step();
-  assert.equal(match.powerOf(3)?.active, "ghost", "Hayalet karakteri hayalet gücü kazanmalı");
+  assert.equal(match.powerOf(3)?.active, "ghost", "Hayalet balonunu alan hayalet olmalı");
+  match.placeBubble(red2.x, red2.y, "tank");
+  match.step();
+  assert.equal(match.powerOf(3)?.active, "tank", "Yeni balon eski gücün yerine geçmeli");
+  assert.ok(match.drainEvents().some((event) => event.e.type === "powerEnd" && event.e.playerId === 3 && event.e.power === "ghost"), "Eski güç bitişi yayınlanmalı");
   match.placeBubble(0, 100);
   match.world.ball.x = FIELD_SIZES.medium.halfWidth - 2;
   match.world.ball.y = 0;
@@ -485,6 +508,23 @@ for (const size of ["small", "medium", "large"] as const) {
   assert.equal(match.bubbleCount, 0, "Başlama vuruşunda balonlar temizlenmeli");
   match.forceFinish("time");
   assert.ok((match.result?.players.find((player) => player.id === 3)?.powerUps ?? 0) >= 1, "İstatistik toplanan gücü saymalı");
+}
+
+// ── Balon güçleri rastgele ve çeşitli: art arda aynı güç gelmez ──
+{
+  let seed = 7;
+  const random = () => ((seed = (seed * 1103515245 + 12345) % 2147483648) / 2147483648);
+  const match = new HaliSahaMatch(settings({ gameMode: "powers" }), [entry(1, "Ali", "red"), entry(2, "Ece", "blue")], { random });
+  match.phase = "play";
+  const seen: PowerId[] = [];
+  for (let tick = 0; tick < 120 * TICK_RATE; tick += 1) {
+    match.world.players.forEach((player) => { player.x = 0; player.y = -FIELD_SIZES.medium.halfHeight + 20; });
+    match.step();
+    for (const event of match.drainEvents()) if (event.e.type === "bubble") seen.push(event.e.power);
+  }
+  assert.ok(seen.length >= 8, `Yeterince balon çıkmalı (${seen.length})`);
+  assert.ok(new Set(seen).size >= 4, `Farklı güçler çıkmalı: ${seen.join(",")}`);
+  for (let index = 1; index < seen.length; index += 1) assert.notEqual(seen[index], seen[index - 1], "Art arda aynı güç gelmemeli");
 }
 
 // ── Klasik modda balon çıkmaz ──────────────────────────────────────────────
@@ -515,9 +555,12 @@ for (const size of ["small", "medium", "large"] as const) {
 
 // ── Profil doğrulama ───────────────────────────────────────────────────────
 {
-  assert.deepEqual(mergeProfile(DEFAULT_PROFILE, { character: "tank", hat: "viking", face: "gunes" }), { character: "tank", hat: "viking", face: "gunes" });
-  assert.deepEqual(mergeProfile(DEFAULT_PROFILE, { character: "<script>", hat: 5 }), DEFAULT_PROFILE, "Geçersiz seçim yok sayılmalı");
-  assert.deepEqual(mergeProfile({ character: "tank", hat: "tac", face: "biyik" }, { face: "none" }), { character: "tank", hat: "tac", face: "none" }, "Kısmi güncelleme");
+  assert.deepEqual(mergeProfile(DEFAULT_PROFILE, { hat: "viking", face: "gunes" }), { hat: "viking", face: "gunes" });
+  assert.deepEqual(mergeProfile(DEFAULT_PROFILE, { character: "tank", hat: "<script>", face: 5 }), DEFAULT_PROFILE, "Geçersiz seçim yok sayılmalı");
+  assert.deepEqual(mergeProfile({ hat: "tac", face: "biyik" }, { face: "none" }), { hat: "tac", face: "none" }, "Kısmi güncelleme");
+  assert.ok(HATS.length >= 20 && FACES.length >= 24, "Yeterince kostüm seçeneği olmalı");
+  assert.equal(new Set(HATS.map((hat) => hat.id)).size, HATS.length, "Şapka kimlikleri benzersiz");
+  assert.equal(new Set(FACES.map((face) => face.id)).size, FACES.length, "Yüz kimlikleri benzersiz");
 }
 
 console.log("✅ Halı Saha fizik, maç, lobi, güç ve ifade testleri geçti");

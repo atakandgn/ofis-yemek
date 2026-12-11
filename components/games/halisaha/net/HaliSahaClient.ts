@@ -43,7 +43,7 @@ export interface HaliSahaClientState {
   ping: number | null;
   /** Ana menüde gösterilecek bilgi (ör. kopma sonrası lobiye dönülemedi). */
   notice: string | null;
-  /** Kendi karakter + kostüm seçimimiz (sunucuda saklanır). */
+  /** Kendi kostüm seçimimiz (sunucuda saklanır). */
   profile: HaliSahaProfile;
 }
 
@@ -389,7 +389,7 @@ export class HaliSahaClient {
     this.set({ result: null, matchStart: null });
   }
 
-  /** Karakter / kostüm seçimini kaydeder (anında yansır, sunucu doğrular). */
+  /** Kostüm seçimini kaydeder (anında yansır, sunucu doğrular). */
   async setProfile(patch: Partial<HaliSahaProfile>): Promise<Result<{ profile: HaliSahaProfile }>> {
     const previous = this.state.profile;
     this.set({ profile: { ...previous, ...patch } });

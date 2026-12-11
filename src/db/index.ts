@@ -302,7 +302,6 @@ function createTables(): void {
     -- Halı Saha: oyuncunun seçtiği karakter ve kostümler
     CREATE TABLE IF NOT EXISTS halisaha_profiles (
       user_id INTEGER PRIMARY KEY,
-      character TEXT NOT NULL DEFAULT 'roket',
       hat TEXT NOT NULL DEFAULT 'none',
       face TEXT NOT NULL DEFAULT 'none',
       updated_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,
