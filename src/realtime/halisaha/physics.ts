@@ -8,7 +8,7 @@
  *
  * Koordinat sistemi: saha merkezi (0,0); kırmızı solda (x<0) kaleyi korur ve sağa hücum eder.
  */
-import { BALL, FIELD_SIZES, KICK, PLAYER, WALLS, type FieldSize, type FieldSpec } from "./config.js";
+import { BALL, FIELD_SIZES, KICK, PLAYER, POWERS, WALLS, type FieldSize, type FieldSpec, type PowerId } from "./config.js";
 
 export type Team = "red" | "blue";
 
@@ -32,6 +32,17 @@ export interface PlayerBody extends Disc {
   kickArmed: boolean;
   /** Top ile temas sürüyor mu (dokunuş sayımında tekrar saymamak için). */
   touchingBall: boolean;
+  // ── Özel güç çarpanları (applyPlayerModifiers ayarlar; klasik modda hep varsayılan) ──
+  /** İvme çarpanı (turbo > 1, donmuş < 1). */
+  accelMul: number;
+  /** Şut gücü çarpanı (bombacı). */
+  kickMul: number;
+  /** Donmuş oyuncu şut atamaz. */
+  canKick: boolean;
+  /** Hayalet: diğer oyuncularla çarpışmaz. */
+  ghost: boolean;
+  /** Mıknatıs: menzildeki topu kendine çeker. */
+  magnet: boolean;
 }
 
 /** Hareket girdisi: analog (-1..1) eksenler + şut. Klavye için eksenler -1/0/1 olur. */
@@ -84,7 +95,7 @@ export interface KickoffRule {
 }
 
 export type PhysicsEvent =
-  | { type: "kick"; playerId: number; x: number; y: number; speed: number }
+  | { type: "kick"; playerId: number; x: number; y: number; speed: number; super?: boolean }
   | { type: "touch"; playerId: number; x: number; y: number; speed: number }
   | { type: "bump"; a: number; b: number; x: number; y: number; impact: number }
   | { type: "wall"; x: number; y: number; impact: number }
@@ -157,16 +168,43 @@ export function createPlayer(id: number, team: Team, x = 0, y = 0): PlayerBody {
     id, team, x, y, vx: 0, vy: 0,
     r: PLAYER.radius, invMass: PLAYER.invMass, damping: PLAYER.damping, bCoef: PLAYER.bCoef,
     kicking: false, kickArmed: true, touchingBall: false,
+    accelMul: 1, kickMul: 1, canKick: true, ghost: false, magnet: false,
   };
 }
+
+/**
+ * Oyuncunun aktif özel gücüne ve donma durumuna göre fizik değerlerini ayarlar.
+ * Sunucu her tick, istemci de kendi oyuncusunu tahmin ederken aynı fonksiyonu çağırır.
+ */
+export function applyPlayerModifiers(player: PlayerBody, power: PowerId | null, frozen: boolean): void {
+  const tank = power === "tank";
+  player.r = tank ? PLAYER.radius * POWERS.tank.radiusMul : PLAYER.radius;
+  player.invMass = tank ? POWERS.tank.invMass : PLAYER.invMass;
+  player.accelMul = (power === "turbo" ? POWERS.turbo.accelMul : 1) * (frozen ? POWERS.freeze.frozenAccelMul : 1);
+  player.kickMul = power === "bomb" ? POWERS.bomb.kickMul : 1;
+  player.canKick = !frozen;
+  player.ghost = power === "ghost";
+  player.magnet = power === "magnet";
+}
+
+/**
+ * Takım boyutuna göre başlangıç dizilişi: [orta çizgiye uzaklık (spawnX katı), dikey konum (halfHeight katı)].
+ * Hepsi orta yuvarlağın dışında ve kendi yarı sahasında kalır.
+ */
+const FORMATIONS: Record<number, ReadonlyArray<readonly [number, number]>> = {
+  1: [[1, 0]],
+  2: [[1, -0.36], [1, 0.36]],
+  3: [[0.8, -0.45], [0.8, 0.45], [1.45, 0]],
+  4: [[0.75, -0.5], [0.75, 0.5], [1.4, -0.25], [1.4, 0.25]],
+  5: [[0.62, 0], [0.8, -0.6], [0.8, 0.6], [1.4, -0.3], [1.4, 0.3]],
+};
 
 /** Takımdaki sıraya göre başlangıç noktası. Mavi, kırmızının ayna görüntüsüdür. */
 export function spawnPosition(field: FieldSpec, team: Team, index: number, teamSize: number): { x: number; y: number } {
   const side = team === "red" ? -1 : 1;
-  if (teamSize <= 1) return { x: side * field.spawnX, y: 0 };
-  const spread = field.halfHeight * 0.36;
-  const y = index === 0 ? -spread : spread;
-  return { x: side * field.spawnX, y };
+  const formation = FORMATIONS[Math.max(1, Math.min(5, teamSize))];
+  const [dx, dy] = formation[Math.min(index, formation.length - 1)];
+  return { x: side * field.spawnX * dx, y: field.halfHeight * dy };
 }
 
 /** Herkesi başlangıç dizilişine, topu ortaya koyar. */
@@ -210,9 +248,9 @@ export function sanitizeInput(input: Partial<PlayerInput> | null | undefined): P
 
 /** Oyuncuya girdiyi uygular: ivmelenme + şut durumu (vuruşun kendisi `tryKick`). */
 function applyInput(player: PlayerBody, input: PlayerInput): void {
-  player.kicking = input.kick;
+  player.kicking = input.kick && player.canKick;
   if (!input.kick) player.kickArmed = true;
-  const acceleration = input.kick ? PLAYER.kickingAcceleration : PLAYER.acceleration;
+  const acceleration = (input.kick ? PLAYER.kickingAcceleration : PLAYER.acceleration) * player.accelMul;
   player.vx += input.mx * acceleration;
   player.vy += input.my * acceleration;
   player.damping = input.kick ? PLAYER.kickingDamping : PLAYER.damping;
@@ -226,10 +264,33 @@ function tryKick(player: PlayerBody, ball: Disc, events: PhysicsEvent[]): void {
   if (distance > player.r + ball.r + KICK.range || distance === 0) return;
   const nx = dx / distance;
   const ny = dy / distance;
-  ball.vx += nx * KICK.strength * ball.invMass;
-  ball.vy += ny * KICK.strength * ball.invMass;
+  const strength = KICK.strength * player.kickMul;
+  ball.vx += nx * strength * ball.invMass;
+  ball.vy += ny * strength * ball.invMass;
+  clampSpeed(ball, BALL.maxSpeed);
   player.kickArmed = false;
-  events.push({ type: "kick", playerId: player.id, x: ball.x, y: ball.y, speed: Math.hypot(ball.vx, ball.vy) });
+  const event: PhysicsEvent = { type: "kick", playerId: player.id, x: ball.x, y: ball.y, speed: Math.hypot(ball.vx, ball.vy) };
+  if (player.kickMul > 1) event.super = true;
+  events.push(event);
+}
+
+function clampSpeed(disc: Disc, max: number): void {
+  const speed = Math.hypot(disc.vx, disc.vy);
+  if (speed <= max) return;
+  disc.vx *= max / speed;
+  disc.vy *= max / speed;
+}
+
+/** Mıknatıs gücü: menzildeki top oyuncuya doğru hafifçe çekilir (yakınken daha güçlü). */
+function applyMagnet(player: PlayerBody, ball: Disc): void {
+  const dx = player.x - ball.x;
+  const dy = player.y - ball.y;
+  const distance = Math.hypot(dx, dy);
+  const { range, pull } = POWERS.magnet;
+  if (distance >= range || distance <= player.r + ball.r + 1) return;
+  const strength = pull * (1 - (distance / range) * 0.6);
+  ball.vx += (dx / distance) * strength;
+  ball.vy += (dy / distance) * strength;
 }
 
 // ── Çarpışmalar ─────────────────────────────────────────────────────────────
@@ -411,13 +472,16 @@ export function stepWorld(
 
   for (const player of players) applyInput(player, inputs.get(player.id) ?? EMPTY_INPUT);
   for (const player of players) tryKick(player, ball, events);
+  for (const player of players) if (player.magnet) applyMagnet(player, ball);
+  clampSpeed(ball, BALL.maxSpeed);
 
   for (const player of players) integrate(player, player.damping);
   integrate(ball, ballInNet(ball, field) ? BALL.netDamping : ball.damping);
 
-  // Oyuncu × oyuncu
+  // Oyuncu × oyuncu (hayalet olan çarpışmaz)
   for (let i = 0; i < players.length; i += 1) {
     for (let j = i + 1; j < players.length; j += 1) {
+      if (players[i].ghost || players[j].ghost) continue;
       const impact = collideDiscs(players[i], players[j]);
       if (impact > 0.6) {
         events.push({

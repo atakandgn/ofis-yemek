@@ -179,6 +179,8 @@ export const ControlsHelp: React.FC<{ compact?: boolean }> = ({ compact }) => (
     <li className="flex items-center gap-2"><span className="hs-kbd">Space</span><span className="hs-kbd">X</span> — şut (basılı tut)</li>
     <li className="flex items-center gap-2"><span className="hs-kbd">Enter</span> — sohbet</li>
     <li className="flex items-center gap-2"><span className="hs-kbd">Esc</span> — menü</li>
+    <li className="flex items-center gap-2"><span className="hs-kbd">1</span>…<span className="hs-kbd">0</span> — ifade at (maç içi)</li>
+    <li className="flex items-center gap-2">⚡ Özel Güçler: balona dokun, karakterinin gücü açılsın</li>
     <li className="flex items-center gap-2 sm:col-span-2">🎮 Gamepad: sol çubuk hareket, A / X / RT şut, Start menü</li>
   </ul>
 );

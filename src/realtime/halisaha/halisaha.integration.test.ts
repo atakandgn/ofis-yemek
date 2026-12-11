@@ -2,8 +2,9 @@
  * Halı Saha uçtan uca çok oyunculu testi: gerçek HTTP + Socket.IO sunucusu, gerçek istemci soketleri.
  *
  * Senaryolar: lobi kurma, davet (SSE kaydı + REST listeleme/reddetme), davet linki/kodla katılma,
- * takım değiştirme, hazır/başlat kuralları, 1v1 / 2v1 / 2v2 maç başlatma, girdi → sunucu fiziği,
- * kopup geri bağlanma, host değişimi, lobiden atma ve maç sonu lobiye dönüş.
+ * takım değiştirme, hazır/başlat kuralları, 1v1 / 2v1 / 2v2 / 5v5 maç başlatma, girdi → sunucu fiziği,
+ * kopup geri bağlanma, host değişimi, lobiden atma, maç sonu lobiye dönüş, Özel Güçler modu,
+ * karakter/kostüm seçiminin kaydı ve maç içi ifadelerin spam koruması.
  *
  * Çalıştır: node --import tsx src/realtime/halisaha/halisaha.integration.test.ts
  */
@@ -25,9 +26,11 @@ type LobbyView = import("./protocol.js").LobbyView;
 type MatchStartPayload = import("./protocol.js").MatchStartPayload;
 type Snapshot = import("./protocol.js").Snapshot;
 type MatchResult = import("./protocol.js").MatchResult;
+type TimedMatchEvent = import("./protocol.js").TimedMatchEvent;
+type HaliSahaProfile = import("./protocol.js").HaliSahaProfile;
 
 initializeDatabase();
-const names = ["Ali", "Ece", "Can", "Deniz", "Efe"];
+const names = ["Ali", "Ece", "Can", "Deniz", "Efe", "Fatma", "Gökhan", "Hale", "Irmak", "Jale", "Kaan"];
 const ids = names.map((name) =>
   Number(db.prepare("INSERT INTO users (username, name, surname, password, approved) VALUES (?, ?, 'Test', 'x', 1)").run(`hs${name}`, name).lastInsertRowid),
 );
@@ -50,11 +53,15 @@ interface Client {
   snapshot: Snapshot | null;
   result: MatchResult | null;
   kicked: boolean;
+  events: TimedMatchEvent[];
+  welcomeProfile: HaliSahaProfile | null;
 }
 
 function client(index: number): Promise<Client> {
   const socket = connect(`${origin}/halisaha`, { auth: { token: tokens[index] }, transports: ["websocket"], forceNew: true, reconnection: false });
-  const state: Client = { name: names[index], id: ids[index], socket, lobby: null, matchStart: null, snapshot: null, result: null, kicked: false };
+  const state: Client = { name: names[index], id: ids[index], socket, lobby: null, matchStart: null, snapshot: null, result: null, kicked: false, events: [], welcomeProfile: null };
+  socket.on("hs:ev", (events: TimedMatchEvent[]) => state.events.push(...events));
+  socket.on("hs:welcome", (payload: { profile: HaliSahaProfile }) => (state.welcomeProfile = payload.profile));
   socket.on("hs:lobby", (lobby: LobbyView) => (state.lobby = lobby));
   socket.on("hs:matchStart", (payload: MatchStartPayload) => (state.matchStart = payload));
   socket.on("hs:s", (snapshot: Snapshot) => (state.snapshot = snapshot));
@@ -188,7 +195,11 @@ try {
   assert.equal((await ask(ali, "hs:team", { userId: can.id, team: "red" })).ok, true, "Host oyuncu taşıyabilmeli");
   assert.equal((await ask(deniz, "hs:team", { team: "blue" })).ok, true, "İzleyici kendini maviye alabilmeli");
   await until("2v1 dizilişi", () => ali.lobby?.mode === "2v1" && teamOf(ali, deniz.id) === "blue" && teamOf(ali, can.id) === "red");
-  assert.equal((await ask(efe, "hs:team", { team: "red" })).ok, false, "Dolu takıma geçilemez");
+  // 3v1 dengesiz: takıma girilir ama maç başlatılamaz
+  assert.equal((await ask(efe, "hs:team", { team: "red" })).ok, true, "Takımda yer varsa geçilebilir (en fazla 5)");
+  await until("3v1 dengesiz", () => ali.lobby?.mode === null && /dengesiz/.test(ali.lobby?.startBlocker ?? ""));
+  assert.equal((await ask(efe, "hs:team", { team: "spectator" })).ok, true);
+  await until("tekrar 2v1", () => ali.lobby?.mode === "2v1");
   assert.equal((await ask(can, "hs:team", { userId: deniz.id, team: "red" })).ok, false, "Başkasını yalnızca host taşır");
   await ask(can, "hs:ready", { ready: true });
   await ask(deniz, "hs:ready", { ready: true });
@@ -244,8 +255,60 @@ try {
   await until("2v2 hazır", () => deniz.lobby?.startBlocker === null);
   assert.equal((await ask(host2, "hs:start")).ok, true);
   await until("2v2 maç", () => deniz.matchStart?.roster.length === 4);
+  assert.equal(deniz.matchStart!.settings.gameMode, "classic", "Varsayılan mod klasik");
 
-  console.log("✅ Halı Saha çok oyunculu entegrasyon testi geçti (1v1, 2v1, 2v2, davet, link, takım, geri bağlanma, host, kick)");
+  // ── Maç içi ifadeler: herkese gider, spam engellenir, izleyici atamaz ──
+  await until("2v2 snapshot", () => deniz.snapshot?.m === deniz.matchStart?.matchId);
+  assert.equal(deniz.snapshot!.p[0].length, 9, "Oyuncu satırı güç bilgisini taşır");
+  assert.deepEqual(deniz.snapshot!.pu, [], "Klasik modda balon yok");
+  deniz.events = [];
+  assert.equal((await ask(can, "hs:emote", { e: 2 })).ok, true, "İlk ifade kabul edilmeli");
+  assert.equal((await ask(can, "hs:emote", { e: 3 })).ok, false, "Hemen ardından ikinci ifade reddedilmeli (spam)");
+  assert.equal((await ask(efe, "hs:emote", { e: 0 })).ok, false, "İzleyici ifade atamaz");
+  assert.equal((await ask(deniz, "hs:emote", { e: 42 })).ok, false, "Geçersiz ifade reddedilir");
+  await until("ifade yayınlandı", () => deniz.events.some((event) => event.e.type === "emote" && event.e.playerId === can.id && event.e.emote === 2));
+  assert.equal(deniz.events.filter((event) => event.e.type === "emote").length, 1, "Reddedilen ifadeler yayınlanmaz");
+
+  // ── Karakter + kostüm: kaydedilir, lobide görünür, yeniden bağlanınca geri gelir ──
+  const saved = await ask<{ ok: boolean; profile: HaliSahaProfile }>(can, "hs:profile", { character: "buzcu", hat: "viking", face: "biyik" });
+  assert.deepEqual(saved.profile, { character: "buzcu", hat: "viking", face: "biyik" });
+  await until("lobide kostüm görünür", () => {
+    const member = deniz.lobby?.members.find((candidate) => candidate.userId === can.id);
+    return member?.character === "buzcu" && member.hat === "viking" && member.face === "biyik";
+  });
+  const invalid = await ask<{ ok: boolean; profile: HaliSahaProfile }>(can, "hs:profile", { hat: "uzay-kaskı" });
+  assert.equal(invalid.profile.hat, "viking", "Geçersiz kostüm yok sayılır");
+  const profileRow = db.prepare("SELECT character, hat, face FROM halisaha_profiles WHERE user_id = ?").get(can.id) as { character: string; hat: string; face: string };
+  assert.deepEqual({ ...profileRow }, { character: "buzcu", hat: "viking", face: "biyik" }, "Seçim veritabanına yazılmalı");
+  const can2 = await client(2);
+  sockets.push(can2);
+  await until("profil geri geldi", () => can2.welcomeProfile?.hat === "viking");
+
+  // ── 5v5 + Özel Güçler modu ──
+  const big = await Promise.all(Array.from({ length: 11 }, (_, index) => client(index)));
+  sockets.push(...big);
+  const [bigHost] = big;
+  const createdBig = await ask<{ ok: boolean; code: string }>(bigHost, "hs:create");
+  assert.ok(createdBig.ok);
+  for (const c of big.slice(1)) assert.equal((await ask(c, "hs:join", { code: createdBig.code })).ok, true, `${c.name} katılmalı`);
+  await until("11 üye", () => bigHost.lobby?.members.length === 11);
+  assert.equal(bigHost.lobby!.mode, "5v5", "10 oyuncu otomatik 5v5 dağılmalı");
+  assert.equal(bigHost.lobby!.members.filter((member) => member.team === "spectator").length, 1, "11. kişi izleyici");
+  assert.equal((await ask(big[10], "hs:team", { team: "red" })).ok, false, "6. oyuncu takıma giremez");
+  assert.equal((await ask(big[3], "hs:settings", { gameMode: "powers" })).ok, false, "Modu yalnızca host seçer");
+  assert.equal((await ask(bigHost, "hs:settings", { gameMode: "powers", fieldSize: "large" })).ok, true);
+  await until("mod herkese yansıdı", () => big[5].lobby?.settings.gameMode === "powers");
+  for (const c of big.slice(1)) if (c.lobby?.members.find((member) => member.userId === c.id)?.team !== "spectator") await ask(c, "hs:ready", { ready: true });
+  await until("5v5 hazır", () => bigHost.lobby?.startBlocker === null);
+  bigHost.matchStart = null;
+  assert.equal((await ask(bigHost, "hs:start")).ok, true);
+  await until("5v5 maç", () => big[7].matchStart?.roster.length === 10);
+  assert.equal(big[7].matchStart!.settings.gameMode, "powers");
+  assert.ok(big[7].matchStart!.roster.every((entry) => typeof entry.character === "string" && typeof entry.hat === "string"), "Kadro kostüm bilgisini taşır");
+  assert.equal(big[7].matchStart!.roster.find((entry) => entry.id === can.id)?.character, "buzcu", "Kayıtlı karakter maça taşınır");
+  await until("5v5 snapshot", () => big[10].snapshot?.m === big[10].matchStart?.matchId && big[10].snapshot!.p.length === 10);
+
+  console.log("✅ Halı Saha çok oyunculu entegrasyon testi geçti (1v1, 2v1, 2v2, 5v5, davet, link, takım, geri bağlanma, host, kick, mod, kostüm, ifade)");
 } finally {
   for (const c of sockets) c.socket.close();
   io.close();

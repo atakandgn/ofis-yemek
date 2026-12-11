@@ -2,20 +2,24 @@
  * Lobi ekranı.
  *  - Sütunlar: Kırmızı | İzleyiciler | Mavi. Oyuncu kendi ismine tıklayınca takım değiştirir;
  *    kartlar sürükle-bırak ile taşınabilir (host herkesi, oyuncu kendini).
- *  - Host: taç ikonu, ayarlar (süre / gol limiti / saha), oyuncuyu takıma atama, lobiden atma.
- *  - "Maçı Başlat" yalnızca host'ta; diziliş 1v1/2v1/2v2 ve herkes hazırsa aktif.
+ *  - Host: taç ikonu, ayarlar (mod / süre / gol limiti / saha), oyuncuyu takıma atama, lobiden atma.
+ *  - "Maçı Başlat" yalnızca host'ta; takımlarda 1–5 kişi (fark en fazla 1) ve herkes hazırsa aktif.
+ *  - Oyuncu kartları kostümlü avatarı ve karakteri gösterir; "Dolap" ile karakter/kostüm seçilir.
  *  - Davet paneli: Kafa Topu'daki gibi ekip arkadaşına davet gönder (anlık bildirim) + davet linki.
  */
 import React, { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import gsap from "gsap";
 import { Flip } from "gsap/Flip";
-import { Check, Copy, Crown, Link2, LogOut, MoreVertical, Play, Search, Send, UserPlus, Users, X } from "lucide-react";
+import { Check, Copy, Crown, Link2, LogOut, MoreVertical, Play, Search, Send, Shirt, UserPlus, Users, X } from "lucide-react";
+import { LOBBY } from "../../../../src/realtime/halisaha/config";
+import { characterById } from "../../../../src/realtime/halisaha/cosmetics";
 import type { LobbyMemberView, LobbySettings, LobbyTeam } from "../../../../src/realtime/halisaha/protocol";
 import { createField } from "../../../../src/realtime/halisaha/physics";
 import { LobbyChat } from "../ChatBox";
 import { prewarmFieldTextures } from "../match/textures";
 import type { HaliSahaClient, HaliSahaClientState } from "../net/HaliSahaClient";
 import { FullscreenButton, HsButton, PingBadge, Segmented, TEAM_META, VolumeControls } from "../ui";
+import { AvatarCanvas } from "./Wardrobe";
 
 gsap.registerPlugin(Flip);
 
@@ -27,8 +31,10 @@ interface LobbyScreenProps {
   fullscreen: boolean;
   onToggleFullscreen: () => void;
   onLeave: () => void;
+  onWardrobe: () => void;
 }
 
+const MAX_PER_TEAM = LOBBY.maxPerTeam;
 const DRAG_TYPE = "application/x-halisaha-member";
 
 function inviteLink(code: string): string {
@@ -43,8 +49,8 @@ const MemberChip: React.FC<{
   onSelfClick: () => void;
   onManage: (anchor: HTMLElement) => void;
 }> = ({ member, isSelf, canDrag, canManage, onSelfClick, onManage }) => {
-  const meta = TEAM_META[member.team];
   const showReady = member.team !== "spectator";
+  const character = characterById(member.character);
   return (
     <li
       data-flip-id={`m-${member.userId}`}
@@ -57,12 +63,11 @@ const MemberChip: React.FC<{
         event.dataTransfer.effectAllowed = "move";
       }}
     >
-      <span
-        aria-hidden="true"
-        className="grid h-9 w-9 shrink-0 place-items-center rounded-full text-xs font-black text-white shadow-inner"
-        style={{ background: `radial-gradient(circle at 35% 30%, rgba(255,255,255,0.45), ${meta.color} 55%, rgba(0,0,0,0.35))` }}
-      >
-        {member.name.slice(0, 2).toLocaleUpperCase("tr")}
+      <span className="relative -my-1 h-11 w-11 shrink-0" title={`${character.name} · ${character.powerName}`}>
+        <AvatarCanvas size={44} team={member.team} hat={member.hat} face={member.face} initials={member.name.slice(0, 2).toLocaleUpperCase("tr")} />
+        <span className="absolute -bottom-0.5 -right-1 grid h-5 w-5 place-items-center rounded-full border border-white/20 bg-black/80 text-[11px] leading-none" aria-label={`Karakter: ${character.name}`}>
+          {character.emoji}
+        </span>
       </span>
       <button
         type="button"
@@ -117,7 +122,7 @@ const TeamColumn: React.FC<{
   const meta = TEAM_META[team];
   const [over, setOver] = useState(false);
   const isTeam = team !== "spectator";
-  const full = isTeam && members.length >= 2;
+  const full = isTeam && members.length >= MAX_PER_TEAM;
   const selfHere = members.some((member) => member.userId === selfId);
   return (
     <section
@@ -141,7 +146,7 @@ const TeamColumn: React.FC<{
           {isTeam ? <span className="h-3 w-3 rounded-full" style={{ background: meta.color, boxShadow: `0 0 12px ${meta.glow}` }} /> : <Users className="h-4 w-4" />}
           {meta.label}
         </h3>
-        <span className="text-[11px] font-black text-white/45">{isTeam ? `${members.length}/2` : members.length}</span>
+        <span className="text-[11px] font-black text-white/45">{isTeam ? `${members.length}/${MAX_PER_TEAM}` : members.length}</span>
       </header>
       <ul className="flex min-h-[96px] flex-col gap-2">
         {members.map((member) => (
@@ -155,7 +160,7 @@ const TeamColumn: React.FC<{
             onManage={(anchor) => onManage(member, anchor)}
           />
         ))}
-        {isTeam && members.length < 2 && (
+        {isTeam && members.length < MAX_PER_TEAM && (
           <li className="grid min-h-[58px] place-items-center rounded-xl border border-dashed border-white/12 text-xs font-bold text-white/30">
             Boş yer
           </li>
@@ -251,7 +256,7 @@ const InvitePanel: React.FC<{
   );
 };
 
-const LobbyScreen: React.FC<LobbyScreenProps> = ({ client, state, selfId, users, fullscreen, onToggleFullscreen, onLeave }) => {
+const LobbyScreen: React.FC<LobbyScreenProps> = ({ client, state, selfId, users, fullscreen, onToggleFullscreen, onLeave, onWardrobe }) => {
   const lobby = state.lobby!;
   const rootRef = useRef<HTMLDivElement>(null);
   const flipState = useRef<Flip.FlipState | null>(null);
@@ -311,9 +316,9 @@ const LobbyScreen: React.FC<LobbyScreenProps> = ({ client, state, selfId, users,
     const red = byTeam("red").length;
     const blue = byTeam("blue").length;
     let next: LobbyTeam;
-    if (self.team === "red") next = blue < 2 ? "blue" : "spectator";
-    else if (self.team === "blue") next = red < 2 ? "red" : "spectator";
-    else next = red <= blue && red < 2 ? "red" : blue < 2 ? "blue" : "spectator";
+    if (self.team === "red") next = blue < MAX_PER_TEAM ? "blue" : "spectator";
+    else if (self.team === "blue") next = red < MAX_PER_TEAM ? "red" : "spectator";
+    else next = red <= blue && red < MAX_PER_TEAM ? "red" : blue < MAX_PER_TEAM ? "blue" : "spectator";
     if (next === self.team) {
       showToast("İki takım da dolu");
       return;
@@ -335,6 +340,10 @@ const LobbyScreen: React.FC<LobbyScreenProps> = ({ client, state, selfId, users,
 
   const durationOptions = [3, 5, 10].map((value) => ({ value: value as LobbySettings["durationMin"], label: `${value} dk` }));
   const goalOptions = [3, 5, 10, 0].map((value) => ({ value: value as LobbySettings["goalLimit"], label: value === 0 ? "∞" : String(value) }));
+  const modeOptions: Array<{ value: LobbySettings["gameMode"]; label: string }> = [
+    { value: "classic", label: "Klasik" },
+    { value: "powers", label: "⚡ Özel Güçler" },
+  ];
   const sizeOptions: Array<{ value: LobbySettings["fieldSize"]; label: string }> = [
     { value: "small", label: "Küçük" },
     { value: "medium", label: "Orta" },
@@ -342,6 +351,7 @@ const LobbyScreen: React.FC<LobbyScreenProps> = ({ client, state, selfId, users,
   ];
 
   const playersInTeams = byTeam("red").length + byTeam("blue").length;
+  const crowded = playersInTeams >= LOBBY.crowdedPlayers && lobby.settings.fieldSize !== "large";
 
   return (
     <div ref={rootRef} className="hs-pitch-bg relative flex h-full w-full flex-col overflow-hidden" onClick={() => setManage(null)}>
@@ -359,6 +369,9 @@ const LobbyScreen: React.FC<LobbyScreenProps> = ({ client, state, selfId, users,
           {lobby.mode && <span className="rounded-lg bg-white/10 px-2.5 py-1 text-xs font-black tracking-wider">{lobby.mode}</span>}
         </div>
         <div className="relative flex items-center gap-2" onClick={(event) => event.stopPropagation()}>
+          <HsButton onClick={onWardrobe} className="h-10 px-3 text-sm" title="Karakter ve kostüm">
+            <Shirt className="h-4 w-4" /> <span className="hidden sm:inline">Dolap</span>
+          </HsButton>
           <HsButton onClick={() => { setInviteOpen((open) => !open); setSettingsOpen(false); }} className="h-10 px-4 text-sm" aria-expanded={inviteOpen}>
             <UserPlus className="h-4 w-4" /> Davet et
           </HsButton>
@@ -393,9 +406,16 @@ const LobbyScreen: React.FC<LobbyScreenProps> = ({ client, state, selfId, users,
               {!isHost && <span className="text-[10px] font-bold text-white/40">Yalnızca host değiştirir</span>}
             </div>
             <div className="space-y-3">
+              <Segmented label="Mod" value={lobby.settings.gameMode} options={modeOptions} disabled={!isHost || locked} onChange={(value) => updateSettings({ gameMode: value })} />
+              {lobby.settings.gameMode === "powers" && (
+                <p className="-mt-1 rounded-lg bg-amber-300/10 px-2.5 py-1.5 text-[11px] font-semibold text-amber-100/90">
+                  Sahada ⚡ balonlar çıkar; dokunan oyuncu kendi karakterinin gücünü kazanır.
+                </p>
+              )}
               <Segmented label="Süre" value={lobby.settings.durationMin} options={durationOptions} disabled={!isHost || locked} onChange={(value) => updateSettings({ durationMin: value })} />
               <Segmented label="Gol limiti" value={lobby.settings.goalLimit} options={goalOptions} disabled={!isHost || locked} onChange={(value) => updateSettings({ goalLimit: value })} />
               <Segmented label="Saha" value={lobby.settings.fieldSize} options={sizeOptions} disabled={!isHost || locked} onChange={(value) => updateSettings({ fieldSize: value })} />
+              {crowded && <p className="-mt-1 text-[11px] font-semibold text-white/55">{playersInTeams} oyuncu için büyük saha önerilir.</p>}
             </div>
           </div>
           <div className="hs-panel flex min-h-[220px] flex-1 flex-col rounded-2xl p-4">
@@ -406,7 +426,7 @@ const LobbyScreen: React.FC<LobbyScreenProps> = ({ client, state, selfId, users,
 
         <div className="hs-lobby-in lg:col-span-3">
           <p className="text-center text-xs text-white/45">
-            Kendi ismine tıklayarak ya da kartını sürükleyerek takım değiştir. {isHost ? "Host olarak oyuncuları sürükleyip takımlara atayabilir, ⋮ menüsünden lobiden çıkarabilirsin." : ""}
+            Kendi ismine tıklayarak ya da kartını sürükleyerek takım değiştir. Takımlar 1–{MAX_PER_TEAM} kişi olabilir (fark en fazla {LOBBY.maxTeamDiff}). {isHost ? "Host olarak oyuncuları sürükleyip takımlara atayabilir, ⋮ menüsünden lobiden çıkarabilirsin." : ""}
           </p>
         </div>
       </main>
@@ -440,7 +460,7 @@ const LobbyScreen: React.FC<LobbyScreenProps> = ({ client, state, selfId, users,
           </>
         ) : (
           <p className="text-sm font-bold text-white/60">
-            İzleyicisin. Oynamak için {playersInTeams < 4 ? "bir takıma geç" : "takımlarda yer açılmasını bekle"}.
+            İzleyicisin. Oynamak için {playersInTeams < MAX_PER_TEAM * 2 ? "bir takıma geç" : "takımlarda yer açılmasını bekle"}.
           </p>
         )}
       </footer>

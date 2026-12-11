@@ -12,6 +12,8 @@
  */
 import { io, type Socket } from "socket.io-client";
 import { API_BASE_URL } from "../../../../constants";
+import { EMOTES_RULES } from "../../../../src/realtime/halisaha/config";
+import { DEFAULT_PROFILE, type HaliSahaProfile } from "../../../../src/realtime/halisaha/cosmetics";
 import type {
   ChatMessage,
   InputPacket,
@@ -41,6 +43,8 @@ export interface HaliSahaClientState {
   ping: number | null;
   /** Ana menüde gösterilecek bilgi (ör. kopma sonrası lobiye dönülemedi). */
   notice: string | null;
+  /** Kendi karakter + kostüm seçimimiz (sunucuda saklanır). */
+  profile: HaliSahaProfile;
 }
 
 export type Result<T = object> = ({ ok: true } & T) | { ok: false; error: string };
@@ -68,6 +72,7 @@ export class HaliSahaClient {
     exitReason: null,
     ping: null,
     notice: null,
+    profile: { ...DEFAULT_PROFILE },
   };
   private listeners = new Set<() => void>();
   private eventListeners = new Set<EventListener>();
@@ -77,6 +82,8 @@ export class HaliSahaClient {
   /** Bağlantı kopup dönünce yeniden katılınacak lobi. */
   private desiredCode: string | null = null;
   private pendingEvents: TimedMatchEvent[] = [];
+  /** Kendi ifade zamanlarımız: sunucudaki spam sınırının aynısı (düğmeler bekleme süresini gösterir). */
+  private emoteTimes: number[] = [];
   match: MatchNet | null = null;
 
   constructor(private readonly token: string) {}
@@ -162,8 +169,11 @@ export class HaliSahaClient {
       }, RECONNECT_GIVE_UP_MS);
     });
 
-    socket.on("hs:welcome", (payload: { userId: number }) => {
-      this.set({ selfId: payload.userId });
+    socket.on("hs:welcome", (payload: { userId: number; lobbyCode?: string | null; profile?: HaliSahaProfile }) => {
+      this.set({ selfId: payload.userId, ...(payload.profile ? { profile: payload.profile } : {}) });
+      // Sayfa yenilendi / pencere kapatılıp açıldı ama lobiden çıkılmadı: kaldığı lobiye (ve maça) dön.
+      // Açılışta başka bir lobi kurulur ya da başka koda katılınırsa sunucu sıralı işler ve son istek kazanır.
+      if (payload.lobbyCode && !this.state.lobby && !this.desiredCode) void this.rejoin(payload.lobbyCode);
     });
 
     socket.on("hs:lobby", (lobby: LobbyView) => {
@@ -199,6 +209,8 @@ export class HaliSahaClient {
       if (!Array.isArray(events)) return;
       const selfId = this.state.selfId;
       for (const event of events) {
+        // Kendi ifademiz tuşa basınca zaten gösterildi
+        if (event.e.type === "emote" && event.e.playerId === selfId) continue;
         // Kendi vuruşumuzun sesi/efekti beklemeden çalsın (tahmin edilen oyuncu "şimdi"de yaşıyor).
         const immediate = event.e.type === "kick" && event.e.playerId === selfId;
         if (immediate) this.eventListeners.forEach((listener) => listener(event, true));
@@ -375,6 +387,42 @@ export class HaliSahaClient {
     this.match = null;
     this.pendingEvents = [];
     this.set({ result: null, matchStart: null });
+  }
+
+  /** Karakter / kostüm seçimini kaydeder (anında yansır, sunucu doğrular). */
+  async setProfile(patch: Partial<HaliSahaProfile>): Promise<Result<{ profile: HaliSahaProfile }>> {
+    const previous = this.state.profile;
+    this.set({ profile: { ...previous, ...patch } });
+    const result = await this.request<{ profile: HaliSahaProfile }>("hs:profile", patch);
+    if (result.ok) this.set({ profile: result.profile });
+    else this.set({ profile: previous });
+    return result;
+  }
+
+  /** İfadenin tekrar atılabilmesine kalan süre (ms); 0 = hazır. Sunucudaki sınırın aynısı. */
+  emoteCooldown(now = Date.now()): number {
+    this.emoteTimes = this.emoteTimes.filter((at) => now - at < EMOTES_RULES.burstWindowMs);
+    const last = this.emoteTimes[this.emoteTimes.length - 1];
+    let wait = last === undefined ? 0 : EMOTES_RULES.cooldownMs - (now - last);
+    if (this.emoteTimes.length >= EMOTES_RULES.burst) {
+      wait = Math.max(wait, EMOTES_RULES.burstWindowMs - (now - this.emoteTimes[0]));
+    }
+    return Math.max(0, wait);
+  }
+
+  /**
+   * Maç içi ifade. Bekleme süresi dolmadıysa gönderilmez (false). Kabul edilirse kendi ekranımızda
+   * hemen gösterilmesi için yerel bir olay üretilir; diğerleri sunucu olayıyla görür.
+   */
+  emote(index: number): boolean {
+    const selfId = this.state.selfId;
+    if (!this.match?.isPlayer || selfId === null || !this.socket?.connected) return false;
+    if (this.emoteCooldown() > 0) return false;
+    this.emoteTimes.push(Date.now());
+    this.socket.emit("hs:emote", { e: index });
+    const event: TimedMatchEvent = { k: 0, e: { type: "emote", playerId: selfId, emote: index } };
+    this.eventListeners.forEach((listener) => listener(event, true));
+    return true;
   }
 
   sendInput(packet: InputPacket): void {

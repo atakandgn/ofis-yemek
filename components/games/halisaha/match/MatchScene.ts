@@ -8,14 +8,18 @@
  *
  * Arayüz (skor, sohbet, menüler) React katmanındadır; sahne yalnızca dünyayı çizer ve olayları
  * `onHudEvent` ile React'e iletir.
+ *
+ * Oyuncular kostümleriyle (şapka + yüz) çizilir. Özel Güçler modunda güç balonları, aktif güç
+ * efektleri (hale, iz, buz…) ve kalan süre halkası; her modda oyuncuların üstünde ifadeler çıkar.
  */
 import Phaser from "phaser";
-import { BALL, PLAYER, TEAM_COLORS, TICK_MS, VISUAL, WALLS } from "../../../../src/realtime/halisaha/config";
-import type { MatchEvent, Snapshot, Team } from "../../../../src/realtime/halisaha/protocol";
+import { BALL, EMOTES_RULES, PLAYER, POWERS, POWERUPS, TEAM_COLORS, TICK_MS, VISUAL, WALLS, type PowerId } from "../../../../src/realtime/halisaha/config";
+import { EMOTES, characterById } from "../../../../src/realtime/halisaha/cosmetics";
+import type { MatchEvent, RosterEntry, Snapshot, Team } from "../../../../src/realtime/halisaha/protocol";
 import type { HaliSahaAudio } from "../audio/HaliSahaAudio";
 import type { InputManager } from "../input/InputManager";
 import type { HaliSahaClient } from "../net/HaliSahaClient";
-import type { MatchNet, RenderFrame } from "../net/MatchNet";
+import type { MatchNet, RenderFrame, RenderPlayer } from "../net/MatchNet";
 import { STANDS_DEPTH, TEX, createGrassTexture, createSpriteTextures, createStadiumTexture } from "./textures";
 
 export interface SceneDeps {
@@ -36,18 +40,45 @@ interface PlayerView {
   id: number;
   team: Team;
   root: Phaser.GameObjects.Container;
+  /** Tank gücünde büyüyen kısım (gövde, kostüm, şut halkası, buz). */
+  scaler: Phaser.GameObjects.Container;
   squash: Phaser.GameObjects.Container;
   body: Phaser.GameObjects.Image;
   kickRing: Phaser.GameObjects.Image;
   initials: Phaser.GameObjects.Text;
   name: Phaser.GameObjects.Text;
   shadow: Phaser.GameObjects.Image;
+  aura: Phaser.GameObjects.Image;
+  ice: Phaser.GameObjects.Image;
   ownRing: Phaser.GameObjects.Image | null;
   ownArrow: Phaser.GameObjects.Image | null;
   squashTween: Phaser.Tweens.Tween | null;
   lastX: number;
   lastY: number;
+  scale: number;
+  emote: { root: Phaser.GameObjects.Container; bornAt: number } | null;
 }
+
+/** Güç başına hale rengi. */
+const POWER_TINT: Record<PowerId, number> = {
+  turbo: 0xfb923c,
+  magnet: 0xf43f5e,
+  tank: 0x94a3b8,
+  bomb: 0xfacc15,
+  freeze: 0x7dd3fc,
+  ghost: 0xc4b5fd,
+};
+
+const POWER_LABEL: Record<PowerId, string> = {
+  turbo: "TURBO!",
+  magnet: "MIKNATIS!",
+  tank: "DEV GÖVDE!",
+  bomb: "FÜZE ŞUT!",
+  freeze: "BUZ DALGASI!",
+  ghost: "HAYALET!",
+};
+
+const EMOJI_FONT = "'Apple Color Emoji', 'Segoe UI Emoji', 'Noto Color Emoji', 'Segoe UI', system-ui, sans-serif";
 
 interface Ripple {
   side: -1 | 1;
@@ -71,6 +102,7 @@ const DEPTH = {
   sparks: 40,
   confetti: 45,
   text: 50,
+  emote: 55,
 } as const;
 
 function initialsOf(name: string): string {
@@ -99,6 +131,9 @@ export class MatchScene extends Phaser.Scene {
   private kickoffGfx!: Phaser.GameObjects.Graphics;
   private sparks!: Phaser.GameObjects.Particles.ParticleEmitter;
   private grassBits!: Phaser.GameObjects.Particles.ParticleEmitter;
+  private flames!: Phaser.GameObjects.Particles.ParticleEmitter;
+  private powerGfx!: Phaser.GameObjects.Graphics;
+  private bubbles = new Map<number, Phaser.GameObjects.Image>();
   private confetti = new Map<string, Phaser.GameObjects.Particles.ParticleEmitter>();
   private ripples: Ripple[] = [];
   private camFx = { zoom: 1, x: 0, y: 0 };
@@ -144,7 +179,8 @@ export class MatchScene extends Phaser.Scene {
     this.ballRoot = this.add.container(0, 0, [this.ballPattern, this.ballShade, this.ballFlash]).setDepth(DEPTH.ball);
 
     // Oyuncular
-    for (const entry of this.deps.net.roster.values()) this.createPlayerView(entry.id, entry.name, entry.team);
+    for (const entry of this.deps.net.roster.values()) this.createPlayerView(entry);
+    this.powerGfx = this.add.graphics().setDepth(DEPTH.player - 1);
 
     // Parçacıklar
     this.sparks = this.add.particles(0, 0, "hs-spark", {
@@ -163,13 +199,22 @@ export class MatchScene extends Phaser.Scene {
       alpha: { start: 1, end: 0 },
       emitting: false,
     }).setDepth(DEPTH.grassBits);
+    this.flames = this.add.particles(0, 0, "hs-flame", {
+      lifespan: { min: 180, max: 380 },
+      speed: { min: 5, max: 30 },
+      scale: { start: 0.9, end: 0.1 },
+      alpha: { start: 0.9, end: 0 },
+      blendMode: Phaser.BlendModes.ADD,
+      emitting: false,
+    }).setDepth(DEPTH.trail);
 
     this.scale.on(Phaser.Scale.Events.RESIZE, this.layout, this);
     this.layout();
     this.events.once(Phaser.Scenes.Events.SHUTDOWN, () => this.scale.off(Phaser.Scale.Events.RESIZE, this.layout, this));
   }
 
-  private createPlayerView(id: number, name: string, team: Team): void {
+  private createPlayerView(entry: RosterEntry): void {
+    const { id, name, team } = entry;
     const own = id === this.deps.selfId;
     const shadow = this.add.image(0, 0, "hs-shadow").setDisplaySize(PLAYER.radius * 2.7, PLAYER.radius * 2.7).setDepth(DEPTH.shadow);
     const body = this.add.image(0, 0, `hs-player-${team}`).setScale(1 / TEX);
@@ -183,7 +228,15 @@ export class MatchScene extends Phaser.Scene {
       stroke: "rgba(0,0,0,0.45)",
       strokeThickness: 2,
     }).setOrigin(0.5);
-    const children: Phaser.GameObjects.GameObject[] = [];
+    // Yüz aksesuarı varsa baş harfler gizlenir (isim zaten altta yazıyor)
+    initials.setVisible(entry.face === "none");
+    const costume: Phaser.GameObjects.GameObject[] = [];
+    if (entry.face !== "none") costume.push(this.add.image(0, 0, `hs-face-${entry.face}`).setScale(1 / TEX));
+    if (entry.hat !== "none") costume.push(this.add.image(0, 0, `hs-hat-${entry.hat}`).setScale(1 / TEX));
+    const ice = this.add.image(0, 0, "hs-ice").setScale(1 / TEX).setAlpha(0);
+    const scaler = this.add.container(0, 0, [squash, initials, ...costume, ice, kickRing]);
+    const aura = this.add.image(0, 0, "hs-aura").setScale(1 / TEX).setAlpha(0).setBlendMode(Phaser.BlendModes.ADD);
+    const children: Phaser.GameObjects.GameObject[] = [aura];
     let ownRing: Phaser.GameObjects.Image | null = null;
     let ownArrow: Phaser.GameObjects.Image | null = null;
     if (own) {
@@ -191,7 +244,7 @@ export class MatchScene extends Phaser.Scene {
       ownArrow = this.add.image(0, -PLAYER.radius - 15, "hs-own-arrow").setScale(1 / TEX);
       children.push(ownRing);
     }
-    children.push(squash, kickRing, initials);
+    children.push(scaler);
     if (ownArrow) children.push(ownArrow);
     const root = this.add.container(0, 0, children).setDepth(DEPTH.player + (own ? 1 : 0));
     const label = own ? `${name} (sen)` : name;
@@ -204,8 +257,8 @@ export class MatchScene extends Phaser.Scene {
       strokeThickness: 2.5,
     }).setOrigin(0.5, 0).setDepth(DEPTH.text);
     this.players.set(id, {
-      id, team, root, squash, body, kickRing, initials, name: nameText, shadow, ownRing, ownArrow,
-      squashTween: null, lastX: 0, lastY: 0,
+      id, team, root, scaler, squash, body, kickRing, initials, name: nameText, shadow, aura, ice, ownRing, ownArrow,
+      squashTween: null, lastX: 0, lastY: 0, scale: 1, emote: null,
     });
   }
 
@@ -251,10 +304,12 @@ export class MatchScene extends Phaser.Scene {
       this.deps.frameSink.snapshot = frame.snapshot;
       this.updateBall(frame, now);
       this.updatePlayers(frame, now, dt);
+      this.updateBubbles(frame.snapshot, now);
       this.drawKickoff(frame.snapshot, now);
       const edge = Math.min(1, (this.field.halfWidth - Math.abs(frame.ball.x)) / (this.field.halfWidth * 0.5));
       this.deps.audio.setExcitement(1 - Math.max(0, edge));
     }
+    this.updateEmotes(now);
     this.drawTrail(now);
     this.drawNets(now);
     this.applyCamera();
@@ -310,6 +365,7 @@ export class MatchScene extends Phaser.Scene {
   private updatePlayers(frame: RenderFrame, now: number, dt: number): void {
     const { net, input, selfId } = this.deps;
     const own = net.displayPosition(now);
+    this.powerGfx.clear();
     for (const view of this.players.values()) {
       const remote = frame.players.get(view.id);
       if (!remote) {
@@ -322,8 +378,9 @@ export class MatchScene extends Phaser.Scene {
       const x = isSelf && own ? own.x : remote.x;
       const y = isSelf && own ? own.y : remote.y;
       view.root.setVisible(true).setPosition(x, y);
-      view.shadow.setVisible(true).setPosition(x + 3, y + 4);
-      view.name.setVisible(true).setPosition(x, y + PLAYER.radius + 6);
+      this.applyPowerVisuals(view, remote, x, y, now, dt);
+      view.shadow.setVisible(true).setPosition(x + 3, y + 4).setDisplaySize(PLAYER.radius * 2.7 * view.scale, PLAYER.radius * 2.7 * view.scale);
+      view.name.setVisible(true).setPosition(x, y + PLAYER.radius * view.scale + 6);
       view.lastX = x;
       view.lastY = y;
 
@@ -332,7 +389,144 @@ export class MatchScene extends Phaser.Scene {
       view.kickRing.alpha += (targetAlpha - view.kickRing.alpha) * Math.min(1, dt / 45);
       view.kickRing.setScale((1 / TEX) * (1 + (kicking ? 0.05 * Math.sin(now / 55) : 0)));
       if (view.ownRing) view.ownRing.rotation += dt * 0.0016;
-      if (view.ownArrow) view.ownArrow.y = -PLAYER.radius - 15 + Math.sin(now / 240) * 2.2;
+      if (view.ownArrow) view.ownArrow.y = -PLAYER.radius * view.scale - 15 + Math.sin(now / 240) * 2.2;
+    }
+  }
+
+  /** Aktif güç / donma görünümü: hale, büyüme, saydamlık, buz, iz ve kalan süre halkası. */
+  private applyPowerVisuals(view: PlayerView, remote: RenderPlayer, x: number, y: number, now: number, dt: number): void {
+    const power = remote.power;
+    const targetScale = power === "tank" ? POWERS.tank.radiusMul : 1;
+    view.scale += (targetScale - view.scale) * Math.min(1, dt / 90);
+    view.scaler.setScale(view.scale);
+    if (view.ownRing) view.ownRing.setScale((1 / TEX) * view.scale);
+
+    // Hayalet: yarı saydam, hafif dalgalanır
+    const ghostAlpha = power === "ghost" ? 0.42 + Math.sin(now / 120) * 0.08 : 1;
+    view.scaler.setAlpha(ghostAlpha);
+    view.shadow.setAlpha(power === "ghost" ? 0.3 : 1);
+
+    // Hale
+    if (power) {
+      const pulse = power === "bomb" ? 0.5 + 0.5 * Math.sin(now / 70) : 0.5 + 0.5 * Math.sin(now / 200);
+      view.aura.setTint(POWER_TINT[power]).setAlpha(0.55 + pulse * 0.35).setScale((1 / TEX) * view.scale * (1 + pulse * 0.08));
+    } else {
+      view.aura.setAlpha(Math.max(0, view.aura.alpha - dt / 200));
+    }
+
+    // Donma: buz kaplaması + mavi ton + titreme
+    const iceTarget = remote.frozen ? 0.95 : 0;
+    view.ice.setAlpha(view.ice.alpha + (iceTarget - view.ice.alpha) * Math.min(1, dt / 80));
+    if (remote.frozen) {
+      view.body.setTint(0xa5e3ff);
+      view.scaler.x = Math.sin(now / 25) * 0.6;
+    } else {
+      view.body.clearTint();
+      view.scaler.x = 0;
+    }
+
+    // Turbo: alev izi
+    if (power === "turbo" && !this.deps.reducedMotion && Math.hypot(remote.vx, remote.vy) > 1) {
+      this.flames.emitParticleAt(x - remote.vx * 3, y - remote.vy * 3, 1);
+    }
+
+    if (!power) return;
+    // Mıknatıs menzili
+    if (power === "magnet") {
+      this.powerGfx.lineStyle(1.2, POWER_TINT.magnet, 0.25 + 0.15 * Math.sin(now / 150));
+      this.powerGfx.strokeCircle(x, y, POWERS.magnet.range * (0.92 + 0.08 * ((now / 600) % 1)));
+    }
+    // Kalan süre halkası
+    const total = POWERS[power].durationTicks;
+    const fraction = Math.max(0, Math.min(1, remote.powerLeft / total));
+    const radius = PLAYER.radius * view.scale + 4.5;
+    this.powerGfx.lineStyle(2.2, 0x000000, 0.35);
+    this.powerGfx.strokeCircle(x, y, radius);
+    this.powerGfx.lineStyle(2.2, POWER_TINT[power], 0.95);
+    this.powerGfx.beginPath();
+    this.powerGfx.arc(x, y, radius, -Math.PI / 2, -Math.PI / 2 + Math.PI * 2 * fraction, false);
+    this.powerGfx.strokePath();
+  }
+
+  /** Güç balonlarını sunucudaki konumlarında, hafifçe süzülür hâlde çizer. */
+  private updateBubbles(snapshot: Snapshot, now: number): void {
+    const alive = new Set<number>();
+    for (const [id, x, y] of snapshot.pu ?? []) {
+      alive.add(id);
+      let image = this.bubbles.get(id);
+      if (!image) {
+        image = this.add.image(x, y, "hs-bubble").setScale(0).setDepth(DEPTH.ball - 1);
+        this.tweens.add({ targets: image, scale: 1 / TEX, duration: 420, ease: "Back.Out" });
+        this.bubbles.set(id, image);
+      }
+      const bob = this.deps.reducedMotion ? 0 : Math.sin(now / 260 + id) * 2.2;
+      image.setPosition(x, y + bob).setRotation(Math.sin(now / 500 + id) * 0.15);
+    }
+    for (const [id, image] of this.bubbles) {
+      if (alive.has(id) || image.getData("leaving")) continue;
+      this.popBubble(id, image.x, image.y, false);
+    }
+  }
+
+  private popBubble(id: number, x: number, y: number, collected: boolean): void {
+    const image = this.bubbles.get(id);
+    if (!image) {
+      if (collected) this.sparks.explode(16, x, y);
+      return;
+    }
+    this.bubbles.delete(id);
+    image.setData("leaving", true);
+    this.sparks.explode(collected ? 22 : 8, image.x, image.y);
+    this.tweens.add({
+      targets: image,
+      scale: collected ? (1.8 / TEX) : 0,
+      alpha: 0,
+      duration: collected ? 260 : 380,
+      ease: "Quad.Out",
+      onComplete: () => image.destroy(),
+    });
+  }
+
+  // ── İfadeler ───────────────────────────────────────────────────────────────
+
+  private showEmote(playerId: number, index: number): void {
+    const view = this.players.get(playerId);
+    const emote = EMOTES[index];
+    if (!view || !emote) return;
+    view.emote?.root.destroy();
+    const resolution = Math.max(1, Math.min(5, this.baseZoom * 1.6));
+    const emoji = this.add.text(0, -3, emote.emoji, { fontFamily: EMOJI_FONT, fontSize: "20px" }).setOrigin(0.5).setResolution(resolution);
+    const caption = this.add.text(0, 12, emote.text, {
+      fontFamily: "'Segoe UI', system-ui, sans-serif",
+      fontStyle: "900",
+      fontSize: "7.5px",
+      color: "#1f2937",
+    }).setOrigin(0.5).setResolution(resolution);
+    const width = Math.max(34, caption.width + 12);
+    const bg = this.add.graphics();
+    bg.fillStyle(0x000000, 0.25);
+    bg.fillRoundedRect(-width / 2 + 1, -17, width, 38, 10);
+    bg.fillStyle(0xffffff, 0.96);
+    bg.fillRoundedRect(-width / 2, -18, width, 38, 10);
+    bg.fillTriangle(-5, 19, 5, 19, 0, 26);
+    const root = this.add.container(view.lastX, view.lastY, [bg, emoji, caption]).setDepth(DEPTH.emote).setScale(0.2).setAlpha(0);
+    view.emote = { root, bornAt: performance.now() };
+    this.tweens.add({ targets: root, scale: 1, alpha: 1, duration: 260, ease: "Back.Out" });
+    this.tweens.add({ targets: emoji, angle: { from: -14, to: 14 }, duration: 160, yoyo: true, repeat: 3, ease: "Sine.InOut" });
+    this.deps.audio.play("pop", { pan: this.pan(view.lastX), rate: 0.9 + Math.random() * 0.25, throttleMs: 60 });
+  }
+
+  private updateEmotes(now: number): void {
+    for (const view of this.players.values()) {
+      const emote = view.emote;
+      if (!emote) continue;
+      const age = now - emote.bornAt;
+      emote.root.setPosition(view.lastX, view.lastY - PLAYER.radius * view.scale - 30 - Math.min(6, age / 120));
+      if (age > EMOTES_RULES.showMs) {
+        const root = emote.root;
+        view.emote = null;
+        this.tweens.add({ targets: root, alpha: 0, scale: 0.6, y: root.y - 8, duration: 220, onComplete: () => root.destroy() });
+      }
     }
   }
 
@@ -474,7 +668,7 @@ export class MatchScene extends Phaser.Scene {
     const camera = this.cameras.main;
     switch (event.type) {
       case "kick": {
-        const hard = event.speed >= VISUAL.hardKickSpeed;
+        const hard = event.speed >= VISUAL.hardKickSpeed || Boolean(event.super);
         audio.play(hard ? "kickHard" : "kick", { pan: this.pan(event.x), rate: 0.94 + Math.random() * 0.12 });
         this.sparks.explode(hard ? 26 : 12, event.x, event.y);
         this.ballFlash.setAlpha(1);
@@ -482,8 +676,32 @@ export class MatchScene extends Phaser.Scene {
         if (hard && !reducedMotion) camera.shake(120, 0.0035);
         this.squashPlayer(event.playerId, event.x, event.y, hard ? 0.24 : 0.14);
         if (!immediate) this.grassBits.explode(4, event.x, event.y);
+        if (event.super) {
+          this.flames.explode(24, event.x, event.y);
+          audio.play("post", { volume: 0.6, pan: this.pan(event.x), rate: 0.7 });
+          this.floatText("FÜZE!", event.x, event.y - 16, "#fdba74");
+          if (!reducedMotion) camera.shake(200, 0.006);
+        }
         break;
       }
+      case "bubble":
+        audio.play("bubble", { pan: this.pan(event.x), throttleMs: 200 });
+        this.sparks.explode(10, event.x, event.y);
+        break;
+      case "bubbleGone":
+        this.popBubble(event.id, event.x, event.y, false);
+        break;
+      case "power":
+        this.onPower(event);
+        this.deps.onHudEvent(event);
+        break;
+      case "powerEnd":
+        if (event.playerId === this.deps.selfId) audio.play("powerDown");
+        this.deps.onHudEvent(event);
+        break;
+      case "emote":
+        this.showEmote(event.playerId, event.emote);
+        break;
       case "touch":
         audio.play("touch", { volume: Math.min(1, 0.45 + event.speed * 0.2), pan: this.pan(event.x), throttleMs: 50 });
         this.grassBits.explode(3, event.x, event.y);
@@ -541,6 +759,48 @@ export class MatchScene extends Phaser.Scene {
         audio.play("whistleShort", { volume: 0.7 });
         this.deps.onHudEvent(event);
         break;
+    }
+  }
+
+  private onPower(event: Extract<MatchEvent, { type: "power" }>): void {
+    const { audio, reducedMotion } = this.deps;
+    const view = this.players.get(event.playerId);
+    const entry = this.deps.net.roster.get(event.playerId);
+    // Balonun id'si olaydan bilinmiyor: alındığı noktadaki balonu patlat
+    for (const [id, image] of this.bubbles) {
+      if (Math.hypot(image.x - event.x, image.y - event.y) < 30) this.popBubble(id, image.x, image.y, true);
+    }
+    audio.play("powerUp", { pan: this.pan(event.x), volume: event.playerId === this.deps.selfId ? 1 : 0.6 });
+    const x = view?.lastX ?? event.x;
+    const y = view?.lastY ?? event.y;
+    const emoji = entry ? characterById(entry.character).emoji : "⚡";
+    this.floatText(`${emoji} ${POWER_LABEL[event.power]}`, x, y - 26, "#fde68a");
+    if (event.power === "freeze") {
+      audio.play("freeze", { pan: this.pan(x) });
+      const ring = this.add.graphics().setDepth(DEPTH.sparks);
+      const state = { r: 10, a: 0.9 };
+      this.tweens.add({
+        targets: state,
+        r: POWERS.freeze.range,
+        a: 0,
+        duration: 520,
+        ease: "Cubic.Out",
+        onUpdate: () => {
+          ring.clear();
+          ring.lineStyle(5, 0xbae6fd, state.a);
+          ring.strokeCircle(x, y, state.r);
+          ring.fillStyle(0x7dd3fc, state.a * 0.18);
+          ring.fillCircle(x, y, state.r);
+        },
+        onComplete: () => ring.destroy(),
+      });
+      for (const id of event.frozenIds) {
+        const frozen = this.players.get(id);
+        if (frozen) this.sparks.explode(10, frozen.lastX, frozen.lastY);
+      }
+      if (!reducedMotion) this.cameras.main.shake(160, 0.003);
+    } else {
+      this.sparks.explode(18, x, y);
     }
   }
 

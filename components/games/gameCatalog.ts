@@ -212,7 +212,7 @@ export const BOOST_EFFECTS: Record<
 };
 
 /**
- * Halı Saha: lobi tabanlı (2–4 oyuncu + izleyici) online futbol. Bire bir skor düellosu olmadığı için
+ * Halı Saha: lobi tabanlı (2–10 oyuncu + izleyici) online futbol. Bire bir skor düellosu olmadığı için
  * meydan okuma kayıtlarına (ChallengeGameId) girmez; davetler ve maç Socket.IO lobisi üzerinden yürür.
  */
 export const HALISAHA_GAME = {
@@ -223,8 +223,8 @@ export const HALISAHA_GAME = {
   type: "Online takım futbolu",
   duration: "3–10 dk",
   difficulty: "Rekabetçi",
-  description: "Yukarıdan bakışlı 1v1, 2v1 veya 2v2 futbol. Lobi kur, arkadaşlarını davet et.",
-  instructions: "WASD / oklarla koş, Space / X ile şut çek. Enter sohbet, Esc menü.",
+  description: "Yukarıdan bakışlı 1v1'den 5v5'e futbol; Klasik ya da ⚡ Özel Güçler modu, karakterler ve kostümler. Lobi kur, arkadaşlarını davet et.",
+  instructions: "WASD / oklarla koş, Space / X ile şut çek. 1–0 ifade, Enter sohbet, Esc menü.",
   accent: "from-lime-500 to-emerald-600",
   glow: "hover:border-lime-300 hover:shadow-lime-200/50 dark:hover:border-lime-700",
 };
@@ -234,7 +234,7 @@ export type LauncherGameId = ChallengeGameId | "halisaha";
 /** Meydan okuma penceresinde en üstte, yan yana gösterilen gerçek zamanlı çok oyunculu oyunlar. */
 export const ONLINE_LAUNCHER_GAMES = [
   { ...CHALLENGE_GAME_CATALOG.headball, players: "1v1" },
-  { ...HALISAHA_GAME, players: "1v1 · 2v1 · 2v2" },
+  { ...HALISAHA_GAME, players: "1v1 – 5v5" },
 ] as const;
 
 /** Skora dayalı bire bir düellolar (aynı oyunu aynı anda oynayıp puan karşılaştırma). */

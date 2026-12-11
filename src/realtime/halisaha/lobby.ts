@@ -2,16 +2,20 @@
  * Halı Saha lobisi — saf iş kuralları (socket'ten bağımsız, test edilebilir).
  *
  * - Üyeler katılma sırasıyla tutulur; host çıkarsa hostluk sıradaki (bağlı) üyeye geçer.
- * - Takımlar: kırmızı / mavi (en fazla 2'şer) + izleyiciler.
- * - Maç yalnızca 1v1, 2v1, 1v2 veya 2v2 dizilişte ve takımlardaki herkes hazırken başlar.
+ * - Takımlar: kırmızı / mavi (en fazla 5'er) + izleyiciler.
+ * - Maç, iki takımda da 1–5 oyuncu varken ve aradaki fark en fazla 1 iken (1v1 … 5v5, 3v2 gibi)
+ *   ve takımlardaki herkes hazırken başlar.
+ * - Her üyenin karakter + kostüm seçimi (profil) vardır; maç başlarken kadroya kopyalanır.
  */
 import { DEFAULT_SETTINGS, LOBBY } from "./config.js";
+import { DEFAULT_PROFILE, mergeProfile, type HaliSahaProfile } from "./cosmetics.js";
 import { HaliSahaMatch } from "./match.js";
 import type { ChatMessage, LobbyMemberView, LobbyPhase, LobbySettings, LobbyTeam, LobbyView, MatchResult } from "./protocol.js";
 
 export interface LobbyMember {
   userId: number;
   name: string;
+  profile: HaliSahaProfile;
   team: LobbyTeam;
   ready: boolean;
   connected: boolean;
@@ -50,6 +54,7 @@ export function isValidSettingsPatch(patch: unknown): patch is Partial<LobbySett
   if ("durationMin" in record && !(LOBBY.durationsMin as readonly unknown[]).includes(record.durationMin)) return false;
   if ("goalLimit" in record && !(LOBBY.goalLimits as readonly unknown[]).includes(record.goalLimit)) return false;
   if ("fieldSize" in record && !(LOBBY.fieldSizes as readonly unknown[]).includes(record.fieldSize)) return false;
+  if ("gameMode" in record && !(LOBBY.gameModes as readonly unknown[]).includes(record.gameMode)) return false;
   return true;
 }
 
@@ -69,10 +74,19 @@ export class HaliSahaLobby {
   private chatSeq = 0;
   private lastChatAt = new Map<number, number>();
 
-  constructor(code: string, host: { userId: number; name: string }, now = Date.now()) {
+  constructor(code: string, host: { userId: number; name: string; profile?: HaliSahaProfile }, now = Date.now()) {
     this.code = code;
     this.hostId = host.userId;
-    this.members.push({ ...host, team: "red", ready: false, connected: true, ping: null, disconnectedAt: null });
+    this.members.push({
+      userId: host.userId,
+      name: host.name,
+      profile: { ...(host.profile ?? DEFAULT_PROFILE) },
+      team: "red",
+      ready: false,
+      connected: true,
+      ping: null,
+      disconnectedAt: null,
+    });
     this.system(`${host.name} lobiyi kurdu. Kod: ${code}`, now);
   }
 
@@ -90,13 +104,14 @@ export class HaliSahaLobby {
 
   // ── Üyelik ─────────────────────────────────────────────────────────────────
 
-  join(user: { userId: number; name: string }, now = Date.now()): LobbyResult<{ rejoined: boolean }> {
+  join(user: { userId: number; name: string; profile?: HaliSahaProfile }, now = Date.now()): LobbyResult<{ rejoined: boolean }> {
     const existing = this.member(user.userId);
     if (existing) {
       const wasDisconnected = !existing.connected;
       existing.connected = true;
       existing.disconnectedAt = null;
       existing.name = user.name;
+      if (user.profile) existing.profile = { ...user.profile };
       if (wasDisconnected) this.system(`${user.name} geri döndü`, now);
       return { ok: true, rejoined: true };
     }
@@ -111,7 +126,16 @@ export class HaliSahaLobby {
       else if (blue < LOBBY.maxPerTeam) team = "blue";
       else if (red < LOBBY.maxPerTeam) team = "red";
     }
-    this.members.push({ ...user, team, ready: false, connected: true, ping: null, disconnectedAt: null });
+    this.members.push({
+      userId: user.userId,
+      name: user.name,
+      profile: { ...(user.profile ?? DEFAULT_PROFILE) },
+      team,
+      ready: false,
+      connected: true,
+      ping: null,
+      disconnectedAt: null,
+    });
     this.emptySince = null;
     this.system(`${user.name} lobiye katıldı`, now);
     return { ok: true, rejoined: false };
@@ -237,13 +261,23 @@ export class HaliSahaLobby {
       durationMin: patch.durationMin ?? this.settings.durationMin,
       goalLimit: patch.goalLimit ?? this.settings.goalLimit,
       fieldSize: patch.fieldSize ?? this.settings.fieldSize,
+      gameMode: patch.gameMode ?? this.settings.gameMode,
     };
     if (JSON.stringify(this.settings) !== before) {
       const sizeLabel = { small: "küçük", medium: "orta", large: "büyük" }[this.settings.fieldSize];
       const goalLabel = this.settings.goalLimit === 0 ? "sınırsız" : `${this.settings.goalLimit} gol`;
-      this.system(`Ayarlar: ${this.settings.durationMin} dk · ${goalLabel} · ${sizeLabel} saha`, now);
+      const modeLabel = this.settings.gameMode === "powers" ? "⚡ Özel Güçler" : "Klasik";
+      this.system(`Ayarlar: ${modeLabel} · ${this.settings.durationMin} dk · ${goalLabel} · ${sizeLabel} saha`, now);
     }
     return { ok: true };
+  }
+
+  /** Karakter / kostüm seçimi. Maç sürerken de değişebilir; maça bir sonraki maçta yansır. */
+  setProfile(userId: number, patch: unknown): LobbyResult<{ profile: HaliSahaProfile }> {
+    const member = this.member(userId);
+    if (!member) return { ok: false, error: "Lobide değilsin" };
+    member.profile = mergeProfile(member.profile, patch);
+    return { ok: true, profile: member.profile };
   }
 
   kick(actorId: number, targetId: number, now = Date.now()): LobbyResult {
@@ -266,12 +300,18 @@ export class HaliSahaLobby {
     const red = this.teamCount("red");
     const blue = this.teamCount("blue");
     if (red < 1 || blue < 1 || red > LOBBY.maxPerTeam || blue > LOBBY.maxPerTeam) return null;
+    if (Math.abs(red - blue) > LOBBY.maxTeamDiff) return null;
     return `${Math.max(red, blue)}v${Math.min(red, blue)}`;
   }
 
   startBlocker(): string | null {
     if (this.phase !== "lobby") return "Maç zaten sürüyor";
-    if (!this.mode) return "Takımlar 1v1, 2v1 veya 2v2 olmalı";
+    if (!this.mode) {
+      const red = this.teamCount("red");
+      const blue = this.teamCount("blue");
+      if (red < 1 || blue < 1) return "İki takımda da en az 1 oyuncu olmalı";
+      return `Takımlar dengesiz (${red}v${blue}): aradaki fark en fazla ${LOBBY.maxTeamDiff} olabilir`;
+    }
     const players = this.members.filter((member) => member.team !== "spectator");
     const offline = players.filter((member) => !member.connected);
     if (offline.length) return `${offline.map((member) => member.name).join(", ")} bağlı değil`;
@@ -286,12 +326,13 @@ export class HaliSahaLobby {
     if (blocker) return { ok: false, error: blocker };
     const roster = this.members
       .filter((member) => member.team !== "spectator")
-      .map((member) => ({ id: member.userId, name: member.name, team: member.team as "red" | "blue" }));
+      .map((member) => ({ id: member.userId, name: member.name, team: member.team as "red" | "blue", ...member.profile }));
     const match = new HaliSahaMatch(this.settings, roster);
     this.match = match;
     this.phase = "match";
     this.lastResult = null;
-    this.system(`🏟️ Maç başladı (${this.mode})`, now);
+    const modeLabel = this.settings.gameMode === "powers" ? " · ⚡ Özel Güçler" : "";
+    this.system(`🏟️ Maç başladı (${this.mode}${modeLabel})`, now);
     return { ok: true, match };
   }
 
@@ -356,6 +397,7 @@ export class HaliSahaLobby {
       connected: member.connected,
       ping: member.ping,
       isHost: member.userId === this.hostId,
+      ...member.profile,
     }));
     return {
       code: this.code,

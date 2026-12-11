@@ -3,8 +3,10 @@
  * Dokular dünya biriminin `TEX` katı çözünürlükte üretilir; kamera yakınlaşınca da keskin kalır.
  */
 import type Phaser from "phaser";
-import { TEAM_COLORS } from "../../../../src/realtime/halisaha/config";
+import { POWERUPS, TEAM_COLORS } from "../../../../src/realtime/halisaha/config";
+import { FACES, HATS } from "../../../../src/realtime/halisaha/cosmetics";
 import type { Field } from "../../../../src/realtime/halisaha/physics";
+import { COSTUME_EXTENT, drawBody, drawFace, drawHat } from "./avatar";
 
 /** Dünya birimi başına doku pikseli. */
 export const TEX = 4;
@@ -58,10 +60,6 @@ export function prewarmFieldTextures(field: Field): () => void {
     cancelFirst();
     cancelNext?.();
   };
-}
-
-function hex(color: number): string {
-  return `#${color.toString(16).padStart(6, "0")}`;
 }
 
 function addCanvas(scene: Phaser.Scene, key: string, element: HTMLCanvasElement): void {
@@ -315,41 +313,124 @@ export function createSpriteTextures(scene: Phaser.Scene, playerRadius: number, 
   const pad = 6 * TEX;
 
   for (const team of ["red", "blue"] as const) {
-    const colors = TEAM_COLORS[team];
+    const size = (R + pad) * 2;
+    const [element, ctx] = canvas(size, size);
+    drawBody(ctx, size / 2, R, TEAM_COLORS[team]);
+    addCanvas(scene, `hs-player-${team}`, element);
+  }
+
+  // Kostümler: şapka ve yüz aksesuarları (diskin dışına taşabilir)
+  {
+    const size = Math.ceil(R * COSTUME_EXTENT * 2);
+    for (const hat of HATS) {
+      if (hat.id === "none") continue;
+      const [element, ctx] = canvas(size, size);
+      drawHat(ctx, hat.id, size / 2, R);
+      addCanvas(scene, `hs-hat-${hat.id}`, element);
+    }
+    for (const face of FACES) {
+      if (face.id === "none") continue;
+      const [element, ctx] = canvas(size, size);
+      drawFace(ctx, face.id, size / 2, R);
+      addCanvas(scene, `hs-face-${face.id}`, element);
+    }
+  }
+
+  // Güç balonu: parlak sabun köpüğü + şimşek
+  {
+    const B = POWERUPS.bubbleRadius * TEX;
+    const size = B * 2 + 8 * TEX;
+    const [element, ctx] = canvas(size, size);
+    const c = size / 2;
+    ctx.shadowColor = "rgba(250, 204, 21, 0.9)";
+    ctx.shadowBlur = 4 * TEX;
+    const fill = ctx.createRadialGradient(c - B * 0.3, c - B * 0.35, B * 0.05, c, c, B);
+    fill.addColorStop(0, "rgba(255,255,255,0.85)");
+    fill.addColorStop(0.35, "rgba(167, 139, 250, 0.35)");
+    fill.addColorStop(0.8, "rgba(56, 189, 248, 0.4)");
+    fill.addColorStop(1, "rgba(250, 204, 21, 0.85)");
+    ctx.fillStyle = fill;
+    ctx.beginPath();
+    ctx.arc(c, c, B, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.shadowBlur = 0;
+    ctx.lineWidth = 1.2 * TEX;
+    ctx.strokeStyle = "rgba(255,255,255,0.9)";
+    ctx.stroke();
+    // Şimşek
+    ctx.beginPath();
+    ctx.moveTo(c + B * 0.12, c - B * 0.62);
+    ctx.lineTo(c - B * 0.34, c + B * 0.08);
+    ctx.lineTo(c - B * 0.02, c + B * 0.08);
+    ctx.lineTo(c - B * 0.14, c + B * 0.62);
+    ctx.lineTo(c + B * 0.36, c - B * 0.1);
+    ctx.lineTo(c + B * 0.04, c - B * 0.1);
+    ctx.closePath();
+    ctx.fillStyle = "#fde047";
+    ctx.fill();
+    ctx.lineWidth = 0.6 * TEX;
+    ctx.strokeStyle = "#a16207";
+    ctx.stroke();
+    addCanvas(scene, "hs-bubble", element);
+  }
+
+  // Güç halesi (renk Phaser'da tint ile verilir)
+  {
+    const auraR = R * 1.9;
+    const size = Math.ceil(auraR * 2);
+    const [element, ctx] = canvas(size, size);
+    const c = size / 2;
+    const glow = ctx.createRadialGradient(c, c, R * 0.85, c, c, auraR);
+    glow.addColorStop(0, "rgba(255,255,255,0.9)");
+    glow.addColorStop(0.35, "rgba(255,255,255,0.35)");
+    glow.addColorStop(1, "rgba(255,255,255,0)");
+    ctx.fillStyle = glow;
+    ctx.beginPath();
+    ctx.arc(c, c, auraR, 0, Math.PI * 2);
+    ctx.fill();
+    addCanvas(scene, "hs-aura", element);
+  }
+
+  // Buz kaplaması (donmuş oyuncu)
+  {
     const size = (R + pad) * 2;
     const [element, ctx] = canvas(size, size);
     const c = size / 2;
-    const body = ctx.createRadialGradient(c - R * 0.35, c - R * 0.4, R * 0.1, c, c, R);
-    body.addColorStop(0, hex(colors.light));
-    body.addColorStop(0.55, hex(colors.main));
-    body.addColorStop(1, hex(colors.dark));
-    ctx.fillStyle = body;
+    const ice = ctx.createRadialGradient(c - R * 0.3, c - R * 0.3, R * 0.1, c, c, R * 1.08);
+    ice.addColorStop(0, "rgba(240, 249, 255, 0.75)");
+    ice.addColorStop(0.6, "rgba(125, 211, 252, 0.45)");
+    ice.addColorStop(1, "rgba(14, 165, 233, 0.75)");
+    ctx.fillStyle = ice;
     ctx.beginPath();
-    ctx.arc(c, c, R, 0, Math.PI * 2);
+    ctx.arc(c, c, R * 1.08, 0, Math.PI * 2);
     ctx.fill();
-    // Forma çizgisi
-    ctx.save();
+    ctx.strokeStyle = "rgba(255,255,255,0.85)";
+    ctx.lineWidth = 0.7 * TEX;
+    for (let index = 0; index < 6; index += 1) {
+      const angle = (index / 6) * Math.PI * 2 + 0.3;
+      ctx.beginPath();
+      ctx.moveTo(c + Math.cos(angle) * R * 0.25, c + Math.sin(angle) * R * 0.25);
+      ctx.lineTo(c + Math.cos(angle) * R * 0.95, c + Math.sin(angle) * R * 0.95);
+      ctx.stroke();
+    }
+    ctx.lineWidth = 1.2 * TEX;
+    ctx.strokeStyle = "rgba(186, 230, 253, 0.95)";
     ctx.beginPath();
-    ctx.arc(c, c, R, 0, Math.PI * 2);
-    ctx.clip();
-    ctx.fillStyle = "rgba(255,255,255,0.14)";
-    ctx.fillRect(c - R * 0.18, c - R, R * 0.36, R * 2);
-    ctx.restore();
-    // Kenar
-    ctx.lineWidth = 1.6 * TEX;
-    ctx.strokeStyle = "rgba(0,0,0,0.55)";
-    ctx.beginPath();
-    ctx.arc(c, c, R - 0.8 * TEX, 0, Math.PI * 2);
+    ctx.arc(c, c, R * 1.08, 0, Math.PI * 2);
     ctx.stroke();
-    // Parlama
-    const gloss = ctx.createRadialGradient(c - R * 0.4, c - R * 0.45, 0, c - R * 0.4, c - R * 0.45, R * 0.55);
-    gloss.addColorStop(0, "rgba(255,255,255,0.55)");
-    gloss.addColorStop(1, "rgba(255,255,255,0)");
-    ctx.fillStyle = gloss;
-    ctx.beginPath();
-    ctx.arc(c, c, R, 0, Math.PI * 2);
-    ctx.fill();
-    addCanvas(scene, `hs-player-${team}`, element);
+    addCanvas(scene, "hs-ice", element);
+  }
+
+  // Ateş/kıvılcım parçacığı (turbo izi, füze şut)
+  {
+    const [element, ctx] = canvas(24, 24);
+    const gradient = ctx.createRadialGradient(12, 12, 0, 12, 12, 12);
+    gradient.addColorStop(0, "rgba(255,255,220,1)");
+    gradient.addColorStop(0.35, "rgba(251,146,60,0.9)");
+    gradient.addColorStop(1, "rgba(239,68,68,0)");
+    ctx.fillStyle = gradient;
+    ctx.fillRect(0, 0, 24, 24);
+    addCanvas(scene, "hs-flame", element);
   }
 
   // Şut halkası (beyaz, parlayan)
