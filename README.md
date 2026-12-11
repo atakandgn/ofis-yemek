@@ -88,8 +88,8 @@ SSE (`/api/events`) ile anlık event yayını:
 Socket.IO ile çok oyunculu oyunlar (ayrıntı: [Halı Saha](#17-hali-saha--online-takim-futbolu)):
 
 - **Kafa Topu**: 1v1 çevrimiçi kafa topu
-- **Halı Saha**: yukarıdan bakışlı 1v1'den 5v5'e takım futbolu; Klasik ve ⚡ Özel Güçler modu, karakterler,
-  kostümler, maç içi ifadeler; lobi, davet ve davet linki
+- **Halı Saha**: yukarıdan bakışlı 1v1'den 5v5'e takım futbolu; Klasik ve ⚡ Özel Güçler modu, 7 saha
+  teması, kostümler, maç içi ifadeler; lobi, davet ve davet linki
 
 ---
 
@@ -1301,8 +1301,8 @@ arasındaki fark en fazla 1'dir: 1v1, 2v1, 2v2, 3v2, 3v3 … 5v4, 5v5 (2–10 oy
 
 - **Lobi:** Kırmızı – İzleyiciler – Mavi sütunları. Kendi isminize tıklayarak ya da kartınızı sürükleyerek takım
   değiştirirsiniz. Host (👑) oyuncuları sürükleyerek veya `⋮` menüsünden takımlara atar, lobiden atar; **mod**
-  (Klasik / ⚡ Özel Güçler), süre (3/5/10 dk), gol limiti (3/5/10/∞) ve saha boyutunu (küçük/orta/büyük) seçer
-  (7+ oyuncuda büyük saha önerilir). **Maçı Başlat** yalnızca hostta görünür ve takımlar geçerliyken (her takımda
+  (Klasik / ⚡ Özel Güçler), süre (3/5/10 dk), gol limiti (3/5/10/∞), saha boyutunu (küçük/orta/büyük) ve
+  **saha temasını** seçer (7+ oyuncuda büyük saha önerilir). **Maçı Başlat** yalnızca hostta görünür ve takımlar geçerliyken (her takımda
   1–5 kişi, fark en fazla 1) herkes **Hazırım** dediğinde açılır. Diziliş oyuncu sayısına göre otomatik kurulur.
 - **Host ayrılırsa** hostluk, katılım sırasına göre sıradaki bağlı üyeye geçer; host 8 sn'den uzun kopuk kalırsa da devredilir.
 - **Kopma:** Bağlantısı kopan oyuncu 60 sn içinde döndüğünde aynı takımda maça devam eder (istemci kendiliğinden
@@ -1314,30 +1314,58 @@ arasındaki fark en fazla 1'dir: 1v1, 2v1, 2v2, 3v2, 3v3 … 5v4, 5v5 (2–10 oy
 - Maç sonunda istatistikler (gol, asist, şut, topla oynama, maçın oyuncusu; Özel Güçler'de toplanan balon ⚡)
   gösterilir; herkes aynı lobiye döner.
 
-#### Karakterler ve ⚡ Özel Güçler modu
+#### ⚡ Özel Güçler modu
 
-Her oyuncu bir **karakter** seçer; her karakterin kendine özel bir gücü vardır. Özel Güçler modunda sahada
-birkaç saniyede bir (aynı anda en fazla 2) **⚡ güç balonu** belirir; balona dokunan oyuncu **kendi karakterinin**
-gücünü belirli bir süre kazanır (balon 14 sn içinde alınmazsa söner). Ekranın üstünde gücün adı ve kalan süre
-çubuğu görünür; gol olunca bütün güçler sıfırlanır. Klasik modda balon çıkmaz, karakterler yalnızca görünüştür.
+Maç sırasında sahada birkaç saniyede bir (aynı anda en fazla 2) **güç balonu** belirir. Her balon **rastgele bir
+güç** taşır ve üstünde o gücün simgesi görünür (art arda aynı güç gelmez). Balon **15 sn** boyunca yerinde kalır;
+çevresindeki halka kalan süreyi gösterir, son 4 saniyede yanıp söner, süre dolunca söner. Balona **ilk dokunan**
+oyuncu o gücü belirli bir süre kazanır; gücü açıkken başka balon alınırsa eskisi biter, yenisi başlar. Ekranın
+üstünde gücün adı, ne yaptığı ve kalan süre çubuğu görünür; gol olunca bütün güçler ve balonlar sıfırlanır.
+Klasik modda balon çıkmaz.
 
-| Karakter | Güç | Süre | Etki |
+| Balon | Güç | Süre | Etki |
 | --- | --- | --- | --- |
-| 🚀 Roket | Turbo | 5 sn | %60 daha hızlı ivmelenir, arkasında alev izi |
-| 🧲 Mıknatıs | Mıknatıs | 6 sn | Yakındaki topu kendine çeker |
-| 🦏 Tank | Dev Gövde | 6 sn | Daha büyük ve neredeyse itilemez |
-| 💣 Bombacı | Füze Şut | 7 sn | Şutlar 1,8 kat sert ("FÜZE!") |
-| ❄️ Buzcu | Buz Dalgası | anında | Yakındaki rakipler 3 sn donar: yavaşlar ve şut atamaz |
-| 👻 Hayalet | Hayalet | 5 sn | Oyuncuların içinden geçer (topla çarpışır) |
+| 🚀 | Turbo | 5 sn | %60 daha hızlı ivmelenir, arkasında alev izi |
+| 🧲 | Top Mıknatısı | 6 sn | Yakındaki topu kendine çeker |
+| 🦏 | Dev Gövde | 6 sn | Daha büyük ve neredeyse itilemez |
+| 💣 | Füze Şut | 7 sn | Şutlar 1,8 kat sert ("FÜZE!") |
+| ❄️ | Buz Dalgası | anında | Yakındaki rakipler 3 sn donar: yavaşlar ve şut atamaz |
+| 👻 | Hayalet | 5 sn | Oyuncuların içinden geçer (topla çarpışır) |
 
 Topun hızı her durumda sınırlıdır, bu yüzden güçlü şutlar da direk/file çarpışmalarını atlamaz.
 
+#### Saha temaları
+
+Host lobideki **Saha teması** önizlemelerinden birini seçer; maç o sahada oynanır ve herkes aynı sahayı görür
+(yalnızca görünüş, fizik aynı):
+
+| Tema | Görünüş |
+| --- | --- |
+| 🌱 Klasik Çim | Biçilmiş yeşil çim, gündüz maçı |
+| 🌙 Gece Maçı | Koyu çim, projektör ışık havuzları, parlayan çizgiler, havada ışık zerreleri |
+| ❄️ Karlı Saha | Kar kaplı zemin, turuncu çizgiler, kar yağışı |
+| 🏖️ Plaj | Kum saha, ip çizgiler, ayak izleri ve deniz kabukları; tribün yerine dalgalı deniz |
+| 🏚️ Mahalle Toprağı | Tozlu toprak, çakıllar, su birikintisi, lastik izi, uçuşan toz; mahalle reklam panoları |
+| 🕹️ Neon Arena | Karanlık ızgara zemin, neon çizgiler, neon panolar |
+| 🍂 Sonbahar | Sararmış çim, yere düşmüş ve uçuşan yapraklar |
+
+Yeni tema eklemek için: `src/realtime/halisaha/config.ts` → `LOBBY.pitchThemes` ve `PITCH_THEMES`'e kimliğini,
+`components/games/halisaha/match/themes.ts` → `PITCH_PALETTES`'e renk paletini ekleyin.
+
 #### Kostümler (Dolap)
 
-Ana menüdeki **Karakter ve kostüm** düğmesi ya da lobideki **Dolap** ile karakter, **şapka** (taç, kep, kovboy,
-parti, Noel, Viking, afro, aşçı, hale) ve **yüz** aksesuarı (güneş gözlüğü, bıyık, palyaço burnu, korsan bandı,
-kahraman maskesi, inek gözlüğü) seçilir. Seçim anında kaydedilir (`halisaha_profiles` tablosu, kullanıcı başına),
-lobide herkesin kartında ve sahada görünür. Maç sürerken yapılan değişiklik bir sonraki maçta geçerli olur.
+Ana menüdeki **Kostüm dolabı** düğmesi ya da lobideki **Dolap** ile seçilir:
+
+- **Şapka (21):** taç, kep, kovboy, parti külahı, Noel Baba, Viking, afro, aşçı, melek halesi, sihirbaz, korsan
+  şapkası, ponponlu bere, fes, inşaat kaskı, tavşan kulakları, kedi kulakları, unicorn boynuzu, çiçek tacı,
+  pervaneli şapka, silindir, ninja bandı.
+- **Yüz – ifadeler (12):** gülen, kahkaha, kızgın, şaşkın, göz kırpan, dil çıkaran, âşık, yıldız gözlü, uykulu,
+  ağlayan, şeytani sırıtış, şaşı. "Sade" seçilirse diskte baş harfler görünür.
+- **Yüz – aksesuarlar (12):** güneş gözlüğü, bıyık, palyaço burnu, korsan bandı, kahraman maskesi, inek gözlüğü,
+  kalp gözlük, monokl, gür sakal, cerrah maskesi, vampir dişleri, 3D gözlük.
+
+Seçim anında kaydedilir (`halisaha_profiles` tablosu, kullanıcı başına), lobide herkesin kartında ve sahada
+görünür. Maç sürerken yapılan değişiklik bir sonraki maçta geçerli olur. Kostümler yalnızca görünüştür.
 
 #### Maç içi ifadeler
 
@@ -1388,7 +1416,8 @@ oyuncuyu **farklı origin** veya ayrı tarayıcı profilinde, **farklı kullanı
 - Ya da gizli pencere / ayrı tarayıcı profili
 
 Önerilen senaryolar: lobi kurma; davetle ve davet linkiyle katılma; takım değiştirme (tıklama ve sürükleme);
-hazır/başlat; 1v1, 2v1, 2v2 ve 3v3+ maç; Özel Güçler modunda balon toplama; Dolap'tan kostüm seçme;
+hazır/başlat; 1v1, 2v1, 2v2 ve 3v3+ maç; Özel Güçler modunda balon toplama; Dolap'tan kostüm seçme; farklı saha
+temalarıyla maç başlatma;
 `1`…`0` ile ifade atma (hızlı art arda basınca reddedilir); sekmeyi kapatıp **Halı Saha lobine geri dön** ile dönme; host'un ayrılması
 (hostluk devri); lobiden atma.
 
@@ -1454,12 +1483,13 @@ Ortak kurallar:
 
 | Katman | Yer | Not |
 | --- | --- | --- |
-| Ayarlar (tek dosya) | `src/realtime/halisaha/config.ts` | Tick hızı, oyuncu/top fiziği, şut gücü, saha boyutları, süreler, lobi limitleri, güçler (`POWERS`, `POWERUPS`), ifade limitleri, görsel eşikler |
-| Karakter / kostüm / ifade | `src/realtime/halisaha/cosmetics.ts` | Karakter–güç eşlemesi, şapka ve yüz listeleri, ifadeler (sunucu + istemci ortak) |
+| Ayarlar (tek dosya) | `src/realtime/halisaha/config.ts` | Tick hızı, oyuncu/top fiziği, şut gücü, saha boyutları, süreler, lobi limitleri, güçler (`POWERS`, `POWERUPS`), saha temaları (`PITCH_THEMES`), ifade limitleri, görsel eşikler |
+| Güç / kostüm / ifade kataloğu | `src/realtime/halisaha/cosmetics.ts` | Güçlerin adı-simgesi-rengi (`POWER_INFO`), şapka ve yüz listeleri, ifadeler (sunucu + istemci ortak) |
+| Tema paletleri | `components/games/halisaha/match/themes.ts` | Her temanın çim/çizgi/tribün renkleri, süslemeleri ve havadaki parçacıkları |
 | Fizik (sunucu + istemci ortak) | `src/realtime/halisaha/physics.ts` | Disk–disk / disk–duvar çarpışmaları, direkler, file, başlama vuruşu bariyeri, gol tespiti |
 | Maç | `src/realtime/halisaha/match.ts` | Faz akışı (geri sayım, başlama, oyun, gol, duraklatma, altın gol, bitiş), girdi kuyruğu, istatistik |
 | Lobi | `src/realtime/halisaha/lobby.ts` | Takımlar, hazır, host devri, kick/ban, ayarlar (mod dahil), sohbet, üye görünümü |
-| Profil kaydı | `src/repositories/halisaha-profile.repo.ts` | `halisaha_profiles` tablosu: kullanıcı başına karakter + şapka + yüz |
+| Profil kaydı | `src/repositories/halisaha-profile.repo.ts` | `halisaha_profiles` tablosu: kullanıcı başına şapka + yüz |
 | Soket + davet | `src/realtime/halisaha/socket.ts`, `src/routes/halisaha.routes.ts` | `/halisaha` namespace'i, davetler, döngüler |
 | İstemci ağ | `components/games/halisaha/net/` | Tahmin + uzlaştırma (kendi oyuncu), 100 ms enterpolasyon (diğerleri ve top) |
 | Oyun sahnesi | `components/games/halisaha/match/` | Phaser 3 sahnesi, prosedürel dokular, HUD (GSAP), maç sonu ekranı |
@@ -1492,8 +1522,8 @@ Socket.IO namespace `/halisaha` (`auth: { token }`):
 | --- | --- |
 | `hs:create`, `hs:join {code}`, `hs:leave` | `hs:welcome`, `hs:lobby`, `hs:chat` |
 | `hs:team {userId?, team}`, `hs:ready {ready}` | `hs:matchStart`, `hs:s` (durum), `hs:ev` (olaylar) |
-| `hs:settings {...}`, `hs:kick {userId}`, `hs:start` | `hs:matchEnd`, `hs:pings` |
+| `hs:settings {durationMin?, goalLimit?, fieldSize?, gameMode?, theme?}`, `hs:kick {userId}`, `hs:start` | `hs:matchEnd`, `hs:pings` |
 | `hs:pause {paused}`, `hs:chat {text}`, `hs:invite {userIds}` | `hs:ping` → `hs:pong` |
 | `hs:in [seq, mx, my, kick]` (girdi, 60 Hz) | `hs:kicked`, `hs:replaced` |
-| `hs:profile {character?, hat?, face?}` → `{ok, profile}` | |
-| `hs:emote {e}` (0–9, spam korumalı) | `hs:ev` içinde `emote`, `bubble`, `power`, `powerEnd` olayları |
+| `hs:profile {hat?, face?}` → `{ok, profile}` | |
+| `hs:emote {e}` (0–9, spam korumalı) | `hs:ev` içinde `emote`, `bubble {power}`, `power`, `powerEnd` olayları; `hs:s` içinde balonlar `[id, x, y, güç, kalan tick]` |

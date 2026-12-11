@@ -223,7 +223,7 @@ export const HALISAHA_GAME = {
   type: "Online takım futbolu",
   duration: "3–10 dk",
   difficulty: "Rekabetçi",
-  description: "Yukarıdan bakışlı 1v1'den 5v5'e futbol; Klasik ya da ⚡ Özel Güçler modu, karakterler ve kostümler. Lobi kur, arkadaşlarını davet et.",
+  description: "Yukarıdan bakışlı 1v1'den 5v5'e futbol; Klasik ya da ⚡ Özel Güçler modu, 7 saha teması ve kostümler. Lobi kur, arkadaşlarını davet et.",
   instructions: "WASD / oklarla koş, Space / X ile şut çek. 1–0 ifade, Enter sohbet, Esc menü.",
   accent: "from-lime-500 to-emerald-600",
   glow: "hover:border-lime-300 hover:shadow-lime-200/50 dark:hover:border-lime-700",

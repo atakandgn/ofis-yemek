@@ -3,17 +3,17 @@
  *
  * Kanallar (Socket.IO "/halisaha" namespace'i):
  *  İstemci → sunucu: hs:create, hs:join, hs:leave, hs:team, hs:ready, hs:settings, hs:kick,
- *                    hs:start, hs:chat, hs:invite, hs:pause, hs:profile (karakter/kostüm),
+ *                    hs:start, hs:chat, hs:invite, hs:pause, hs:profile (kostüm),
  *                    hs:emote (maç içi ifade), hs:in (girdi), hs:pong
  *  Sunucu → istemci: hs:lobby, hs:chat, hs:matchStart, hs:s (durum, 30 Hz), hs:ev (olaylar),
  *                    hs:matchEnd, hs:ping, hs:kicked, hs:replaced, hs:notice
  */
-import type { FieldSize, GameMode, PowerId } from "./config.js";
+import type { FieldSize, GameMode, PitchThemeId, PowerId } from "./config.js";
 import type { HaliSahaProfile } from "./cosmetics.js";
 import type { PhysicsEvent, Team } from "./physics.js";
 
-export type { FieldSize, GameMode, PowerId } from "./config.js";
-export type { CharacterId, FaceId, HaliSahaProfile, HatId } from "./cosmetics.js";
+export type { FieldSize, GameMode, PitchThemeId, PowerId } from "./config.js";
+export type { FaceId, HaliSahaProfile, HatId } from "./cosmetics.js";
 export type { Team } from "./physics.js";
 
 export type LobbyTeam = Team | "spectator";
@@ -25,6 +25,7 @@ export interface LobbySettings {
   fieldSize: FieldSize;
   /** Klasik ya da Özel Güçler. */
   gameMode: GameMode;
+  theme: PitchThemeId;
 }
 
 export interface LobbyMemberView extends HaliSahaProfile {
@@ -82,8 +83,8 @@ export type SnapshotPlayer = [number, number, number, number, number, number, nu
 
 export const PLAYER_FLAG = { kicking: 1, frozen: 2 } as const;
 
-/** Güç balonu: [id, x, y] */
-export type SnapshotBubble = [number, number, number];
+/** Güç balonu: [id, x, y, güç, sönmesine kalan tick] */
+export type SnapshotBubble = [number, number, number, PowerId, number];
 
 /** Sıkıştırılmış durum anlık görüntüsü (saniyede 30). */
 export interface Snapshot {
@@ -120,7 +121,7 @@ export type MatchEvent =
   | { type: "resuming" }
   | { type: "resumed" }
   | { type: "countdown"; seconds: number }
-  | { type: "bubble"; id: number; x: number; y: number }
+  | { type: "bubble"; id: number; x: number; y: number; power: PowerId }
   | { type: "bubbleGone"; id: number; x: number; y: number }
   | { type: "power"; playerId: number; power: PowerId; x: number; y: number; frozenIds: number[] }
   | { type: "powerEnd"; playerId: number; power: PowerId }

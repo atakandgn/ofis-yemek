@@ -98,6 +98,7 @@ export const LOBBY = {
   goalLimits: [3, 5, 10, 0] as const, // 0 = sınırsız
   fieldSizes: ["small", "medium", "large"] as const,
   gameModes: ["classic", "powers"] as const,
+  pitchThemes: ["klasik", "gece", "karli", "kumsal", "toprak", "neon", "sonbahar"] as const,
   /** Bu kadar ve fazla oyuncuda küçük saha için "büyük saha önerilir" uyarısı gösterilir. */
   crowdedPlayers: 7,
   chatMaxLength: 140,
@@ -118,12 +119,29 @@ export const DEFAULT_SETTINGS = {
   goalLimit: 3 as (typeof LOBBY.goalLimits)[number],
   fieldSize: "medium" as FieldSize,
   gameMode: "classic" as GameMode,
+  theme: "klasik" as PitchThemeId,
 };
+
+/**
+ * Saha temaları: host lobide seçer, maçta herkes aynı sahayı görür. Yalnızca görünüştür (fizik aynı).
+ * Renk paletleri istemcide: components/games/halisaha/match/themes.ts
+ */
+export type PitchThemeId = (typeof LOBBY.pitchThemes)[number];
+export const PITCH_THEMES: ReadonlyArray<{ id: PitchThemeId; name: string; emoji: string; description: string }> = [
+  { id: "klasik", name: "Klasik Çim", emoji: "🌱", description: "Biçilmiş yeşil çim, gündüz maçı" },
+  { id: "gece", name: "Gece Maçı", emoji: "🌙", description: "Projektör ışıkları altında koyu çim" },
+  { id: "karli", name: "Karlı Saha", emoji: "❄️", description: "Kar yağarken turuncu çizgili saha" },
+  { id: "kumsal", name: "Plaj", emoji: "🏖️", description: "Kumda futbol, etrafı deniz" },
+  { id: "toprak", name: "Mahalle Toprağı", emoji: "🏚️", description: "Tozlu toprak saha, tebeşir çizgiler" },
+  { id: "neon", name: "Neon Arena", emoji: "🕹️", description: "Karanlıkta parlayan çizgiler" },
+  { id: "sonbahar", name: "Sonbahar", emoji: "🍂", description: "Sararmış çim, uçuşan yapraklar" },
+];
 
 // ── Özel Güçler modu ─────────────────────────────────────────────────────────
 /**
- * Sahada rastgele "güç balonları" çıkar. Balona dokunan oyuncu, KENDİ KARAKTERİNİN gücünü
- * belirli bir süre kullanır (karakterler: cosmetics.ts). Süreler tick cinsindendir.
+ * Maç sırasında sahada rastgele bir güç taşıyan "güç balonları" çıkar. Balon süresi dolana kadar
+ * yerinde kalır; ona ilk dokunan oyuncu balonun gücünü belirli bir süre kullanır.
+ * Güçlerin adı/simgesi: cosmetics.ts → POWER_INFO. Süreler tick cinsindendir.
  */
 export const POWERUPS = {
   bubbleRadius: 13,
@@ -131,7 +149,8 @@ export const POWERUPS = {
   spawnMinTicks: 6 * TICK_RATE, // iki balon arası en az / en çok bekleme
   spawnMaxTicks: 10 * TICK_RATE,
   maxBubbles: 2, // sahada aynı anda en fazla
-  bubbleLifetimeTicks: 14 * TICK_RATE, // alınmayan balon söner
+  bubbleLifetimeTicks: 15 * TICK_RATE, // alınmayan balon bu sürenin sonunda söner
+  bubbleWarnTicks: 4 * TICK_RATE, // sönmesine bu kadar kala yanıp söner
   minDistanceFromPlayers: 70, // balon oyuncuların dibinde doğmasın
 } as const;
 

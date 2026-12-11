@@ -1,81 +1,23 @@
 /**
- * Halı Saha kataloğu: karakterler (her birinin kendine özel gücü), kostümler (şapka + yüz)
- * ve maç içi ifadeler. Sunucu gelen seçimleri buna göre doğrular; istemci de aynı listeyi çizer.
+ * Halı Saha kataloğu: özel güçlerin görünen bilgileri, kostümler (şapka + yüz) ve maç içi ifadeler.
+ * Sunucu gelen seçimleri buna göre doğrular; istemci de aynı listeyi çizer.
  *
  * Yeni bir kostüm eklemek için: buraya kimliğini ekle, çizimini
  * components/games/halisaha/match/avatar.ts içindeki drawHat / drawFace'e ekle.
  */
 import type { PowerId } from "./config.js";
 
-export interface CharacterDef {
-  id: string;
-  name: string;
-  emoji: string;
-  /** Kartlarda ve güç efektlerinde kullanılan vurgu rengi. */
-  color: string;
-  power: PowerId;
-  powerName: string;
-  powerDescription: string;
-}
+/** Özel güçlerin adı, simgesi, rengi ve açıklaması (balonun üstünde ve HUD'da görünür). */
+export const POWER_INFO: Record<PowerId, { name: string; emoji: string; color: string; description: string }> = {
+  turbo: { name: "Turbo", emoji: "🚀", color: "#f97316", description: "5 sn boyunca çok daha hızlı koşarsın." },
+  magnet: { name: "Top Mıknatısı", emoji: "🧲", color: "#e11d48", description: "6 sn boyunca yakındaki top sana doğru çekilir." },
+  tank: { name: "Dev Gövde", emoji: "🦏", color: "#94a3b8", description: "6 sn boyunca kocaman ve ağır olursun; kimse seni itemez." },
+  bomb: { name: "Füze Şut", emoji: "💣", color: "#facc15", description: "7 sn boyunca şutların neredeyse iki kat sert gider." },
+  freeze: { name: "Buz Dalgası", emoji: "❄️", color: "#38bdf8", description: "Yakınındaki rakipler 3 sn donar: yavaşlar ve şut atamaz." },
+  ghost: { name: "Hayalet", emoji: "👻", color: "#c4b5fd", description: "5 sn boyunca oyuncuların içinden geçersin; topa yine dokunursun." },
+};
 
-export const CHARACTERS = [
-  {
-    id: "roket",
-    name: "Roket",
-    emoji: "🚀",
-    color: "#f97316",
-    power: "turbo",
-    powerName: "Turbo",
-    powerDescription: "5 sn boyunca çok daha hızlı koşar.",
-  },
-  {
-    id: "miknatis",
-    name: "Mıknatıs",
-    emoji: "🧲",
-    color: "#e11d48",
-    power: "magnet",
-    powerName: "Top Mıknatısı",
-    powerDescription: "6 sn boyunca yakındaki top ona doğru çekilir.",
-  },
-  {
-    id: "tank",
-    name: "Tank",
-    emoji: "🦏",
-    color: "#64748b",
-    power: "tank",
-    powerName: "Dev Gövde",
-    powerDescription: "6 sn boyunca kocaman ve ağır olur; kimse onu itemez.",
-  },
-  {
-    id: "bombaci",
-    name: "Bombacı",
-    emoji: "💣",
-    color: "#facc15",
-    power: "bomb",
-    powerName: "Füze Şut",
-    powerDescription: "7 sn boyunca şutları neredeyse iki kat sert gider.",
-  },
-  {
-    id: "buzcu",
-    name: "Buzcu",
-    emoji: "❄️",
-    color: "#38bdf8",
-    power: "freeze",
-    powerName: "Buz Dalgası",
-    powerDescription: "Yakınındaki rakipleri 3 sn dondurur: yavaşlarlar ve şut atamazlar.",
-  },
-  {
-    id: "hayalet",
-    name: "Hayalet",
-    emoji: "👻",
-    color: "#c4b5fd",
-    power: "ghost",
-    powerName: "Hayalet",
-    powerDescription: "5 sn boyunca oyuncuların içinden geçer; topa yine dokunur.",
-  },
-] as const satisfies readonly CharacterDef[];
-
-export type CharacterId = (typeof CHARACTERS)[number]["id"];
+export const POWER_IDS = Object.keys(POWER_INFO) as PowerId[];
 
 export interface CostumeDef {
   id: string;
@@ -94,36 +36,65 @@ export const HATS = [
   { id: "afro", name: "Afro", emoji: "💇" },
   { id: "asci", name: "Aşçı", emoji: "👨‍🍳" },
   { id: "hale", name: "Melek Halesi", emoji: "😇" },
+  { id: "sihirbaz", name: "Sihirbaz", emoji: "🧙" },
+  { id: "korsansapka", name: "Korsan Şapkası", emoji: "🏴‍☠️" },
+  { id: "bere", name: "Ponponlu Bere", emoji: "🧶" },
+  { id: "fes", name: "Fes", emoji: "🟥" },
+  { id: "kask", name: "İnşaat Kaskı", emoji: "👷" },
+  { id: "tavsan", name: "Tavşan Kulakları", emoji: "🐰" },
+  { id: "kedi", name: "Kedi Kulakları", emoji: "🐱" },
+  { id: "unicorn", name: "Unicorn Boynuzu", emoji: "🦄" },
+  { id: "cicek", name: "Çiçek Tacı", emoji: "🌼" },
+  { id: "pervane", name: "Pervaneli Şapka", emoji: "🚁" },
+  { id: "silindir", name: "Silindir", emoji: "🎩" },
+  { id: "ninja", name: "Ninja Bandı", emoji: "🥷" },
 ] as const satisfies readonly CostumeDef[];
 
+export interface FaceDef extends CostumeDef {
+  /** Dolap'ta iki bölüm: yüz ifadeleri ve aksesuarlar. */
+  group: "ifade" | "aksesuar";
+}
+
 export const FACES = [
-  { id: "none", name: "Sade", emoji: "🙂" },
-  { id: "gunes", name: "Güneş Gözlüğü", emoji: "😎" },
-  { id: "biyik", name: "Bıyık", emoji: "🥸" },
-  { id: "palyaco", name: "Palyaço Burnu", emoji: "🤡" },
-  { id: "korsan", name: "Korsan", emoji: "🏴‍☠️" },
-  { id: "maske", name: "Kahraman Maskesi", emoji: "🦸" },
-  { id: "inek", name: "İnek Gözlüğü", emoji: "🤓" },
-] as const satisfies readonly CostumeDef[];
+  { id: "none", name: "Sade (baş harfler)", emoji: "🙂", group: "ifade" },
+  { id: "gulen", name: "Gülen", emoji: "😊", group: "ifade" },
+  { id: "kahkaha", name: "Kahkaha", emoji: "😆", group: "ifade" },
+  { id: "kizgin", name: "Kızgın", emoji: "😠", group: "ifade" },
+  { id: "saskin", name: "Şaşkın", emoji: "😮", group: "ifade" },
+  { id: "gozkirp", name: "Göz Kırpan", emoji: "😉", group: "ifade" },
+  { id: "dil", name: "Dil Çıkaran", emoji: "😛", group: "ifade" },
+  { id: "asik", name: "Âşık", emoji: "😍", group: "ifade" },
+  { id: "yildiz", name: "Yıldız Gözlü", emoji: "🤩", group: "ifade" },
+  { id: "uykulu", name: "Uykulu", emoji: "😴", group: "ifade" },
+  { id: "aglayan", name: "Ağlayan", emoji: "😭", group: "ifade" },
+  { id: "seytani", name: "Şeytani Sırıtış", emoji: "😈", group: "ifade" },
+  { id: "sasi", name: "Şaşı", emoji: "🤪", group: "ifade" },
+  { id: "gunes", name: "Güneş Gözlüğü", emoji: "😎", group: "aksesuar" },
+  { id: "biyik", name: "Bıyık", emoji: "🥸", group: "aksesuar" },
+  { id: "palyaco", name: "Palyaço Burnu", emoji: "🤡", group: "aksesuar" },
+  { id: "korsan", name: "Korsan Bandı", emoji: "🏴‍☠️", group: "aksesuar" },
+  { id: "maske", name: "Kahraman Maskesi", emoji: "🦸", group: "aksesuar" },
+  { id: "inek", name: "İnek Gözlüğü", emoji: "🤓", group: "aksesuar" },
+  { id: "kalpgozluk", name: "Kalp Gözlük", emoji: "💖", group: "aksesuar" },
+  { id: "monokl", name: "Monokl", emoji: "🧐", group: "aksesuar" },
+  { id: "sakal", name: "Gür Sakal", emoji: "🧔", group: "aksesuar" },
+  { id: "cerrah", name: "Cerrah Maskesi", emoji: "😷", group: "aksesuar" },
+  { id: "vampir", name: "Vampir Dişleri", emoji: "🧛", group: "aksesuar" },
+  { id: "ucd", name: "3D Gözlük", emoji: "🎬", group: "aksesuar" },
+] as const satisfies readonly FaceDef[];
 
 export type HatId = (typeof HATS)[number]["id"];
 export type FaceId = (typeof FACES)[number]["id"];
 
 export interface HaliSahaProfile {
-  character: CharacterId;
   hat: HatId;
   face: FaceId;
 }
 
-export const DEFAULT_PROFILE: HaliSahaProfile = { character: "roket", hat: "none", face: "none" };
+export const DEFAULT_PROFILE: HaliSahaProfile = { hat: "none", face: "none" };
 
-const CHARACTER_IDS: ReadonlySet<string> = new Set(CHARACTERS.map((item) => item.id));
 const HAT_IDS: ReadonlySet<string> = new Set(HATS.map((item) => item.id));
 const FACE_IDS: ReadonlySet<string> = new Set(FACES.map((item) => item.id));
-
-export function characterById(id: string): (typeof CHARACTERS)[number] {
-  return CHARACTERS.find((item) => item.id === id) ?? CHARACTERS[0];
-}
 
 /** Gelen (güvenilmeyen) kısmi seçimi mevcut profile uygular; geçersiz alanlar yok sayılır. */
 export function mergeProfile(current: HaliSahaProfile, patch: unknown): HaliSahaProfile {
@@ -131,7 +102,6 @@ export function mergeProfile(current: HaliSahaProfile, patch: unknown): HaliSaha
   const pick = <T extends string>(value: unknown, allowed: ReadonlySet<string>, fallback: T): T =>
     typeof value === "string" && allowed.has(value) ? (value as T) : fallback;
   return {
-    character: pick(record.character, CHARACTER_IDS, current.character),
     hat: pick(record.hat, HAT_IDS, current.hat),
     face: pick(record.face, FACE_IDS, current.face),
   };

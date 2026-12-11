@@ -260,7 +260,7 @@ const MatchView: React.FC<MatchViewProps> = ({ client, state, selfId, audio, ful
       </div>
 
       {selfEntry && selfRow && (
-        <PowerCard character={selfEntry.character} power={selfRow[7] || null} powerLeft={selfRow[8]} frozen={(selfRow[5] & PLAYER_FLAG.frozen) !== 0} />
+        <PowerCard power={selfRow[7] || null} powerLeft={selfRow[8]} frozen={(selfRow[5] & PLAYER_FLAG.frozen) !== 0} />
       )}
       {!spectator && !state.result && <EmoteBar cooldown={emoteCooldown} onEmote={sendEmote} flash={emoteFlash} />}
 

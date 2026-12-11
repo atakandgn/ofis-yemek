@@ -6,7 +6,7 @@
  * - Fizik yalnızca burada çalışır (otoriter sunucu): istemciler sadece tuş girdisi gönderir.
  * - Tek global döngü: tüm maçlar sabit 60 tick/sn ilerler, durum saniyede 30 kez yayınlanır.
  * - Davetler Kafa Topu'daki gibi SSE ile (publishToUser) anında bildirilir; 2 dk sonra düşer.
- * - Karakter/kostüm seçimi (profil) veritabanında saklanır; bağlanınca okunur, hs:profile ile değişir.
+ * - Kostüm seçimi (profil) veritabanında saklanır; bağlanınca okunur, hs:profile ile değişir.
  * - Maç içi ifadeler (hs:emote) sunucuda hız sınırına tabidir (spam yok).
  */
 import type { Namespace, Server, Socket } from "socket.io";

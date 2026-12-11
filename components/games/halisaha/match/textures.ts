@@ -3,10 +3,11 @@
  * Dokular dünya biriminin `TEX` katı çözünürlükte üretilir; kamera yakınlaşınca da keskin kalır.
  */
 import type Phaser from "phaser";
-import { POWERUPS, TEAM_COLORS } from "../../../../src/realtime/halisaha/config";
-import { FACES, HATS } from "../../../../src/realtime/halisaha/cosmetics";
+import { POWERUPS, TEAM_COLORS, type PitchThemeId } from "../../../../src/realtime/halisaha/config";
+import { FACES, HATS, POWER_IDS, POWER_INFO } from "../../../../src/realtime/halisaha/cosmetics";
 import type { Field } from "../../../../src/realtime/halisaha/physics";
 import { COSTUME_EXTENT, drawBody, drawFace, drawHat } from "./avatar";
+import { paletteOf, type PitchPalette } from "./themes";
 
 /** Dünya birimi başına doku pikseli. */
 export const TEX = 4;
@@ -14,6 +15,8 @@ export const TEX = 4;
 export const GRASS_TEX = 2.5;
 /** Saha çevresindeki tribün bandının derinliği (dünya birimi). */
 export const STANDS_DEPTH = 110;
+/** Renkli emojiler için yazı tipi yığını (tuvale emoji çizerken). */
+export const EMOJI_FONT = "'Apple Color Emoji', 'Segoe UI Emoji', 'Noto Color Emoji', 'Segoe UI', system-ui, sans-serif";
 
 function canvas(width: number, height: number, readback = false): [HTMLCanvasElement, CanvasRenderingContext2D] {
   const element = document.createElement("canvas");
@@ -25,7 +28,7 @@ function canvas(width: number, height: number, readback = false): [HTMLCanvasEle
 }
 
 /**
- * Büyük saha dokuları (çim, tribün) pahalıdır; saha boyutu başına bir kez üretilip saklanır.
+ * Büyük saha dokuları (çim, tribün) pahalıdır; saha boyutu + tema başına bir kez üretilip saklanır.
  * Lobi beklerken `prewarmFieldTextures` ile önceden hazırlanır; böylece maç başında takılma olmaz.
  */
 const fieldCanvasCache = new Map<string, HTMLCanvasElement>();
@@ -40,7 +43,7 @@ function cachedCanvas(key: string, build: () => HTMLCanvasElement): HTMLCanvasEl
 }
 
 /** Lobideyken boşta kalan zamanda çağrılır: sıradaki maçın saha dokularını hazırlar. */
-export function prewarmFieldTextures(field: Field): () => void {
+export function prewarmFieldTextures(field: Field, theme: PitchThemeId = "klasik"): () => void {
   const idle = (callback: () => void): (() => void) => {
     if (typeof window.requestIdleCallback === "function") {
       const handle = window.requestIdleCallback(callback, { timeout: 1500 });
@@ -51,9 +54,9 @@ export function prewarmFieldTextures(field: Field): () => void {
   };
   let cancelNext: (() => void) | null = null;
   const cancelFirst = idle(() => {
-    cachedCanvas(`grass-${field.size}`, () => drawGrass(field));
+    cachedCanvas(`grass-${theme}-${field.size}`, () => drawGrass(field, paletteOf(theme)));
     cancelNext = idle(() => {
-      cachedCanvas(`stadium-${field.size}`, () => drawStadium(field));
+      cachedCanvas(`stadium-${theme}-${field.size}`, () => drawStadium(field, paletteOf(theme)));
     });
   });
   return () => {
@@ -79,13 +82,13 @@ function seeded(seed: number): () => number {
 
 // ── Çim + çizgiler ──────────────────────────────────────────────────────────
 
-export function createGrassTexture(scene: Phaser.Scene, field: Field): string {
-  const key = `hs-grass-${field.size}`;
-  addCanvas(scene, key, cachedCanvas(`grass-${field.size}`, () => drawGrass(field)));
+export function createGrassTexture(scene: Phaser.Scene, field: Field, theme: PitchThemeId = "klasik"): string {
+  const key = `hs-grass-${theme}-${field.size}`;
+  addCanvas(scene, key, cachedCanvas(`grass-${theme}-${field.size}`, () => drawGrass(field, paletteOf(theme))));
   return key;
 }
 
-function drawGrass(field: Field): HTMLCanvasElement {
+function drawGrass(field: Field, palette: PitchPalette): HTMLCanvasElement {
   const halfW = field.halfWidth + field.margin;
   const halfH = field.halfHeight + field.margin;
   const S = GRASS_TEX;
@@ -100,54 +103,62 @@ function drawGrass(field: Field): HTMLCanvasElement {
   for (let index = 0, x = start; x < halfW; index += 1, x += stripeWidth) {
     const light = index % 2 === 0;
     const gradient = ctx.createLinearGradient(toX(x), 0, toX(x + stripeWidth), 0);
-    gradient.addColorStop(0, light ? "#47a24b" : "#3b8f40");
-    gradient.addColorStop(0.5, light ? "#4fac52" : "#378a3c");
-    gradient.addColorStop(1, light ? "#47a24b" : "#3b8f40");
+    const [edge, middle] = light ? palette.stripeLight : palette.stripeDark;
+    gradient.addColorStop(0, edge);
+    gradient.addColorStop(0.5, middle);
+    gradient.addColorStop(1, edge);
     ctx.fillStyle = gradient;
     ctx.fillRect(toX(x), 0, stripeWidth * S + 1, element.height);
   }
 
   // Saha dışındaki pay biraz daha koyu
-  ctx.fillStyle = "rgba(10, 40, 18, 0.28)";
+  ctx.fillStyle = palette.outside;
   ctx.fillRect(0, 0, element.width, toY(-field.halfHeight));
   ctx.fillRect(0, toY(field.halfHeight), element.width, element.height);
   ctx.fillRect(0, toY(-field.halfHeight), toX(-field.halfWidth), toY(field.halfHeight) - toY(-field.halfHeight));
   ctx.fillRect(toX(field.halfWidth), toY(-field.halfHeight), element.width, toY(field.halfHeight) - toY(-field.halfHeight));
 
-  // Piksel gürültüsü: çim dokusu
+  // Piksel gürültüsü: çim / kum / toprak dokusu
   const image = ctx.getImageData(0, 0, element.width, element.height);
   const random = seeded(1234);
+  const [gr, gg, gb] = palette.grain;
+  const [sr, sg, sb] = palette.speck;
+  const speckAbove = 1 - palette.speckChance;
   for (let index = 0; index < image.data.length; index += 4) {
-    const grain = (random() - 0.5) * 18;
-    const blade = random() > 0.985 ? 14 : 0;
-    image.data[index] = Math.max(0, Math.min(255, image.data[index] + grain * 0.6 + blade * 0.4));
-    image.data[index + 1] = Math.max(0, Math.min(255, image.data[index + 1] + grain + blade));
-    image.data[index + 2] = Math.max(0, Math.min(255, image.data[index + 2] + grain * 0.4));
+    const grain = (random() - 0.5) * palette.grainAmount;
+    const speck = random() > speckAbove ? 1 : 0;
+    image.data[index] = Math.max(0, Math.min(255, image.data[index] + grain * gr + speck * sr));
+    image.data[index + 1] = Math.max(0, Math.min(255, image.data[index + 1] + grain * gg + speck * sg));
+    image.data[index + 2] = Math.max(0, Math.min(255, image.data[index + 2] + grain * gb + speck * sb));
   }
   ctx.putImageData(image, 0, 0);
 
   // Hafif "yıpranmış" lekeler (kale önleri ve orta saha)
   const wear = (x: number, y: number, radius: number, alpha: number) => {
     const gradient = ctx.createRadialGradient(toX(x), toY(y), 0, toX(x), toY(y), radius * S);
-    gradient.addColorStop(0, `rgba(120, 110, 60, ${alpha})`);
-    gradient.addColorStop(1, "rgba(120, 110, 60, 0)");
+    gradient.addColorStop(0, `rgba(${palette.wear}, ${alpha})`);
+    gradient.addColorStop(1, `rgba(${palette.wear}, 0)`);
     ctx.fillStyle = gradient;
     ctx.fillRect(toX(x - radius), toY(y - radius), radius * 2 * S, radius * 2 * S);
   };
-  wear(-field.halfWidth + 30, 0, 70, 0.16);
-  wear(field.halfWidth - 30, 0, 70, 0.16);
-  wear(0, 0, 60, 0.1);
+  if (palette.wearAlpha > 0) {
+    wear(-field.halfWidth + 30, 0, 70, palette.wearAlpha);
+    wear(field.halfWidth - 30, 0, 70, palette.wearAlpha);
+    wear(0, 0, 60, palette.wearAlpha * 0.62);
+  }
+
+  drawGrassDecor(ctx, field, palette, toX, toY, S);
 
   // Saha çizgileri
   const W = field.halfWidth;
   const H = field.halfHeight;
   const G = field.goalHalf;
-  ctx.strokeStyle = "rgba(255, 255, 255, 0.82)";
-  ctx.fillStyle = "rgba(255, 255, 255, 0.85)";
+  ctx.strokeStyle = palette.line;
+  ctx.fillStyle = palette.line;
   ctx.lineWidth = 2.6 * S;
   ctx.lineJoin = "round";
-  ctx.shadowColor = "rgba(255, 255, 255, 0.25)";
-  ctx.shadowBlur = 3 * S;
+  ctx.shadowColor = palette.lineGlow;
+  ctx.shadowBlur = palette.lineGlowBlur * S;
   ctx.strokeRect(toX(-W), toY(-H), W * 2 * S, H * 2 * S);
   ctx.beginPath();
   ctx.moveTo(toX(0), toY(-H));
@@ -192,18 +203,174 @@ function drawGrass(field: Field): HTMLCanvasElement {
     }
   }
 
+  ctx.shadowBlur = 0;
+  if (palette.decor === "floodlights") {
+    // Projektör ışığı havuzları çizgilerin de üstüne düşer
+    ctx.globalCompositeOperation = "lighter";
+    for (const [x, y] of [[-W * 0.7, -H * 0.85], [W * 0.7, -H * 0.85], [-W * 0.7, H * 0.85], [W * 0.7, H * 0.85]]) {
+      const pool = ctx.createRadialGradient(toX(x), toY(y), 0, toX(x), toY(y), W * 0.75 * S);
+      pool.addColorStop(0, "rgba(255, 248, 220, 0.16)");
+      pool.addColorStop(1, "rgba(255, 248, 220, 0)");
+      ctx.fillStyle = pool;
+      ctx.fillRect(0, 0, element.width, element.height);
+    }
+    ctx.globalCompositeOperation = "source-over";
+  }
+
   return element;
+}
+
+/** Temaya özel çim süslemeleri (çizgilerin altında kalır). */
+function drawGrassDecor(
+  ctx: CanvasRenderingContext2D,
+  field: Field,
+  palette: PitchPalette,
+  toX: (x: number) => number,
+  toY: (y: number) => number,
+  S: number,
+): void {
+  const random = seeded(4242);
+  const W = field.halfWidth + field.margin;
+  const H = field.halfHeight + field.margin;
+  const anywhere = () => [(random() * 2 - 1) * W, (random() * 2 - 1) * H] as const;
+  switch (palette.decor) {
+    case "snowdrifts": {
+      // Kar yığıntıları ve yer yer görünen çim
+      for (let index = 0; index < 26; index += 1) {
+        const [x, y] = anywhere();
+        const radius = 18 + random() * 46;
+        const patch = ctx.createRadialGradient(toX(x), toY(y), 0, toX(x), toY(y), radius * S);
+        const grassy = index % 3 === 0;
+        patch.addColorStop(0, grassy ? "rgba(90, 140, 90, 0.22)" : "rgba(255, 255, 255, 0.55)");
+        patch.addColorStop(1, grassy ? "rgba(90, 140, 90, 0)" : "rgba(255, 255, 255, 0)");
+        ctx.fillStyle = patch;
+        ctx.fillRect(toX(x - radius), toY(y - radius), radius * 2 * S, radius * 2 * S);
+      }
+      // Kenarlara birikmiş kar
+      const edge = ctx.createLinearGradient(0, toY(-H), 0, toY(-H + 30));
+      edge.addColorStop(0, "rgba(255,255,255,0.7)");
+      edge.addColorStop(1, "rgba(255,255,255,0)");
+      ctx.fillStyle = edge;
+      ctx.fillRect(toX(-W), toY(-H), W * 2 * S, 30 * S);
+      break;
+    }
+    case "footprints": {
+      ctx.fillStyle = "rgba(150, 110, 60, 0.22)";
+      for (let trail = 0; trail < 9; trail += 1) {
+        let [x, y] = anywhere();
+        const angle = random() * Math.PI * 2;
+        for (let step = 0; step < 9; step += 1) {
+          const side = step % 2 === 0 ? 1 : -1;
+          const px = x + Math.cos(angle + Math.PI / 2) * side * 3.5;
+          const py = y + Math.sin(angle + Math.PI / 2) * side * 3.5;
+          ctx.beginPath();
+          ctx.ellipse(toX(px), toY(py), 3.4 * S, 1.8 * S, angle, 0, Math.PI * 2);
+          ctx.fill();
+          x += Math.cos(angle) * 9;
+          y += Math.sin(angle) * 9;
+        }
+      }
+      // Deniz kabukları
+      for (let index = 0; index < 22; index += 1) {
+        const [x, y] = anywhere();
+        ctx.fillStyle = index % 2 ? "rgba(255, 240, 245, 0.85)" : "rgba(251, 207, 232, 0.8)";
+        ctx.beginPath();
+        ctx.arc(toX(x), toY(y), (1.6 + random() * 1.4) * S, Math.PI, 0);
+        ctx.fill();
+      }
+      break;
+    }
+    case "pebbles": {
+      for (let index = 0; index < 160; index += 1) {
+        const [x, y] = anywhere();
+        const shade = 90 + Math.floor(random() * 70);
+        ctx.fillStyle = `rgba(${shade}, ${shade - 8}, ${shade - 16}, 0.75)`;
+        ctx.beginPath();
+        ctx.ellipse(toX(x), toY(y), (1 + random() * 2.2) * S, (0.8 + random() * 1.6) * S, random() * Math.PI, 0, Math.PI * 2);
+        ctx.fill();
+      }
+      // Su birikintisi ve lastik izi
+      const [px, py] = [field.halfWidth * 0.45, field.halfHeight * 0.55];
+      const puddle = ctx.createRadialGradient(toX(px), toY(py), 0, toX(px), toY(py), 34 * S);
+      puddle.addColorStop(0, "rgba(70, 50, 35, 0.55)");
+      puddle.addColorStop(0.7, "rgba(80, 60, 40, 0.35)");
+      puddle.addColorStop(1, "rgba(80, 60, 40, 0)");
+      ctx.fillStyle = puddle;
+      ctx.beginPath();
+      ctx.ellipse(toX(px), toY(py), 40 * S, 22 * S, 0.3, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.strokeStyle = "rgba(60, 38, 20, 0.22)";
+      ctx.lineWidth = 5 * S;
+      ctx.setLineDash([4 * S, 3 * S]);
+      for (const offset of [0, 14]) {
+        ctx.beginPath();
+        ctx.moveTo(toX(-W), toY(-field.halfHeight * 0.3 + offset));
+        ctx.bezierCurveTo(toX(-W * 0.3), toY(-field.halfHeight * 0.7 + offset), toX(W * 0.2), toY(field.halfHeight * 0.1 + offset), toX(W), toY(-field.halfHeight * 0.4 + offset));
+        ctx.stroke();
+      }
+      ctx.setLineDash([]);
+      break;
+    }
+    case "grid": {
+      ctx.strokeStyle = "rgba(168, 85, 247, 0.22)";
+      ctx.lineWidth = 1 * S;
+      for (let x = -W; x <= W; x += 40) {
+        ctx.beginPath();
+        ctx.moveTo(toX(x), toY(-H));
+        ctx.lineTo(toX(x), toY(H));
+        ctx.stroke();
+      }
+      for (let y = -H; y <= H; y += 40) {
+        ctx.beginPath();
+        ctx.moveTo(toX(-W), toY(y));
+        ctx.lineTo(toX(W), toY(y));
+        ctx.stroke();
+      }
+      const glow = ctx.createRadialGradient(toX(0), toY(0), 0, toX(0), toY(0), field.halfWidth * S);
+      glow.addColorStop(0, "rgba(236, 72, 153, 0.14)");
+      glow.addColorStop(1, "rgba(236, 72, 153, 0)");
+      ctx.fillStyle = glow;
+      ctx.fillRect(0, 0, toX(W), toY(H));
+      break;
+    }
+    case "leaves": {
+      const colors = ["#ea580c", "#f59e0b", "#b91c1c", "#facc15", "#92400e"];
+      for (let index = 0; index < 140; index += 1) {
+        const [x, y] = anywhere();
+        ctx.save();
+        ctx.translate(toX(x), toY(y));
+        ctx.rotate(random() * Math.PI * 2);
+        ctx.fillStyle = colors[Math.floor(random() * colors.length)];
+        ctx.globalAlpha = 0.55 + random() * 0.4;
+        const size = (2.2 + random() * 2.2) * S;
+        ctx.beginPath();
+        ctx.ellipse(0, 0, size, size * 0.55, 0, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.restore();
+      }
+      break;
+    }
+    case "floodlights": {
+      // Hafif karartma: ışık havuzları çizgilerden sonra eklenir
+      ctx.fillStyle = "rgba(0, 8, 20, 0.12)";
+      ctx.fillRect(toX(-W), toY(-H), W * 2 * S, H * 2 * S);
+      break;
+    }
+    case "none":
+    default:
+      break;
+  }
 }
 
 // ── Tribün + reklam panoları ────────────────────────────────────────────────
 
-export function createStadiumTexture(scene: Phaser.Scene, field: Field): string {
-  const key = `hs-stadium-${field.size}`;
-  addCanvas(scene, key, cachedCanvas(`stadium-${field.size}`, () => drawStadium(field)));
+export function createStadiumTexture(scene: Phaser.Scene, field: Field, theme: PitchThemeId = "klasik"): string {
+  const key = `hs-stadium-${theme}-${field.size}`;
+  addCanvas(scene, key, cachedCanvas(`stadium-${theme}-${field.size}`, () => drawStadium(field, paletteOf(theme))));
   return key;
 }
 
-function drawStadium(field: Field): HTMLCanvasElement {
+function drawStadium(field: Field, palette: PitchPalette): HTMLCanvasElement {
   const S = 2;
   const halfW = field.halfWidth + field.margin + STANDS_DEPTH;
   const halfH = field.halfHeight + field.margin + STANDS_DEPTH;
@@ -213,16 +380,42 @@ function drawStadium(field: Field): HTMLCanvasElement {
   const grassW = field.halfWidth + field.margin;
   const grassH = field.halfHeight + field.margin;
 
-  // Zemin: koyu beton
+  // Zemin: beton (ya da plajda deniz)
   const base = ctx.createRadialGradient(element.width / 2, element.height / 2, 0, element.width / 2, element.height / 2, element.width * 0.6);
-  base.addColorStop(0, "#1b2a22");
-  base.addColorStop(1, "#0a120e");
+  base.addColorStop(0, palette.stands[0]);
+  base.addColorStop(1, palette.stands[1]);
   ctx.fillStyle = base;
   ctx.fillRect(0, 0, element.width, element.height);
-
-  // Kalabalık: sıra sıra renkli noktalar (formalar), arkaya doğru kararır
   const random = seeded(99);
-  const shirtColors = ["#e5484d", "#3b82f6", "#f5f5f4", "#facc15", "#22c55e", "#f97316", "#a855f7", "#ec4899", "#94a3b8"];
+  if (palette.standsStyle === "sea") {
+    // Kumdan denize geçiş + dalga köpükleri
+    const sand = 30;
+    ctx.fillStyle = "#e9cf97";
+    ctx.fillRect(toX(-grassW - sand), toY(-grassH - sand), (grassW + sand) * 2 * S, (grassH + sand) * 2 * S);
+    ctx.strokeStyle = "rgba(255, 255, 255, 0.55)";
+    ctx.lineWidth = 1.6 * S;
+    for (let ring = 0; ring < 8; ring += 1) {
+      const distance = sand + 6 + ring * 11;
+      ctx.beginPath();
+      for (let x = -grassW - distance; x <= grassW + distance; x += 8) {
+        const wave = Math.sin(x * 0.12 + ring) * 2.2;
+        if (x === -grassW - distance) ctx.moveTo(toX(x), toY(-grassH - distance + wave));
+        else ctx.lineTo(toX(x), toY(-grassH - distance + wave));
+      }
+      ctx.stroke();
+      ctx.beginPath();
+      for (let x = -grassW - distance; x <= grassW + distance; x += 8) {
+        const wave = Math.sin(x * 0.12 + ring * 2) * 2.2;
+        if (x === -grassW - distance) ctx.moveTo(toX(x), toY(grassH + distance + wave));
+        else ctx.lineTo(toX(x), toY(grassH + distance + wave));
+      }
+      ctx.stroke();
+    }
+  }
+
+  // Kalabalık: sıra sıra renkli noktalar (formalar / şemsiyeler), arkaya doğru kararır
+  const shirtColors = palette.crowd;
+  const emptyChance = 1 - palette.crowdFill;
   const rowGap = 7;
   const seatGap = 7;
   const boardGap = 26;
@@ -232,7 +425,7 @@ function drawStadium(field: Field): HTMLCanvasElement {
     const ringW = grassW + distance;
     const ringH = grassH + distance;
     const plot = (x: number, y: number) => {
-      if (random() < 0.12) return; // boş koltuk
+      if (random() < emptyChance) return; // boş koltuk
       const color = shirtColors[Math.floor(random() * shirtColors.length)];
       ctx.globalAlpha = 0.55 * shade + random() * 0.2;
       ctx.fillStyle = color;
@@ -259,13 +452,7 @@ function drawStadium(field: Field): HTMLCanvasElement {
   // Reklam panoları (çimin hemen dışında)
   const boardInset = 6;
   const boardDepth = 13;
-  const boards = [
-    { text: "FOODY", bg: "#e5484d", fg: "#ffffff" },
-    { text: "HALI SAHA", bg: "#0f172a", fg: "#facc15" },
-    { text: "ETE", bg: "#3b82f6", fg: "#ffffff" },
-    { text: "AFİYET OLSUN", bg: "#f5f5f4", fg: "#0f172a" },
-    { text: "DÖNER LİGİ", bg: "#16a34a", fg: "#ffffff" },
-  ];
+  const boards = palette.boards;
   const drawBoardRow = (x0: number, y0: number, length: number, horizontal: boolean, offset: number) => {
     const segment = 120;
     for (let position = 0, index = offset; position < length; position += segment, index += 1) {
@@ -300,7 +487,7 @@ function drawStadium(field: Field): HTMLCanvasElement {
   // Çimin etrafında hafif gölge (çim tribünden "yüksekte" görünsün)
   ctx.shadowColor = "rgba(0,0,0,0.7)";
   ctx.shadowBlur = 14 * S;
-  ctx.fillStyle = "#1d3b22";
+  ctx.fillStyle = palette.pitchShadow;
   ctx.fillRect(toX(-grassW), toY(-grassH), grassW * 2 * S, grassH * 2 * S);
 
   return element;
@@ -336,42 +523,41 @@ export function createSpriteTextures(scene: Phaser.Scene, playerRadius: number, 
     }
   }
 
-  // Güç balonu: parlak sabun köpüğü + şimşek
-  {
+  // Güç balonları: her güç için kendi renginde parlak sabun köpüğü + içinde gücün simgesi
+  for (const power of POWER_IDS) {
+    const info = POWER_INFO[power];
     const B = POWERUPS.bubbleRadius * TEX;
     const size = B * 2 + 8 * TEX;
     const [element, ctx] = canvas(size, size);
     const c = size / 2;
-    ctx.shadowColor = "rgba(250, 204, 21, 0.9)";
-    ctx.shadowBlur = 4 * TEX;
+    ctx.shadowColor = info.color;
+    ctx.shadowBlur = 5 * TEX;
     const fill = ctx.createRadialGradient(c - B * 0.3, c - B * 0.35, B * 0.05, c, c, B);
-    fill.addColorStop(0, "rgba(255,255,255,0.85)");
-    fill.addColorStop(0.35, "rgba(167, 139, 250, 0.35)");
-    fill.addColorStop(0.8, "rgba(56, 189, 248, 0.4)");
-    fill.addColorStop(1, "rgba(250, 204, 21, 0.85)");
+    fill.addColorStop(0, "rgba(255,255,255,0.9)");
+    fill.addColorStop(0.45, `${info.color}55`);
+    fill.addColorStop(0.85, `${info.color}99`);
+    fill.addColorStop(1, info.color);
     ctx.fillStyle = fill;
     ctx.beginPath();
     ctx.arc(c, c, B, 0, Math.PI * 2);
     ctx.fill();
     ctx.shadowBlur = 0;
     ctx.lineWidth = 1.2 * TEX;
-    ctx.strokeStyle = "rgba(255,255,255,0.9)";
+    ctx.strokeStyle = "rgba(255,255,255,0.95)";
     ctx.stroke();
-    // Şimşek
+    ctx.font = `${B * 1.05}px ${EMOJI_FONT}`;
+    ctx.textAlign = "center";
+    ctx.textBaseline = "middle";
+    ctx.shadowColor = "rgba(0,0,0,0.45)";
+    ctx.shadowBlur = 1.5 * TEX;
+    ctx.fillText(info.emoji, c, c + B * 0.06);
+    ctx.shadowBlur = 0;
+    // Üst parlama
     ctx.beginPath();
-    ctx.moveTo(c + B * 0.12, c - B * 0.62);
-    ctx.lineTo(c - B * 0.34, c + B * 0.08);
-    ctx.lineTo(c - B * 0.02, c + B * 0.08);
-    ctx.lineTo(c - B * 0.14, c + B * 0.62);
-    ctx.lineTo(c + B * 0.36, c - B * 0.1);
-    ctx.lineTo(c + B * 0.04, c - B * 0.1);
-    ctx.closePath();
-    ctx.fillStyle = "#fde047";
+    ctx.ellipse(c - B * 0.38, c - B * 0.48, B * 0.26, B * 0.13, -0.6, 0, Math.PI * 2);
+    ctx.fillStyle = "rgba(255,255,255,0.75)";
     ctx.fill();
-    ctx.lineWidth = 0.6 * TEX;
-    ctx.strokeStyle = "#a16207";
-    ctx.stroke();
-    addCanvas(scene, "hs-bubble", element);
+    addCanvas(scene, `hs-bubble-${power}`, element);
   }
 
   // Güç halesi (renk Phaser'da tint ile verilir)
@@ -596,10 +782,21 @@ export function createSpriteTextures(scene: Phaser.Scene, playerRadius: number, 
     addCanvas(scene, "hs-spark", element);
   }
   {
+    const [element, ctx] = canvas(10, 16);
+    ctx.fillStyle = "#ffffff";
+    ctx.fillRect(0, 0, 10, 16);
+    addCanvas(scene, "hs-confetti", element);
+  }
+}
+
+/** Temaya bağlı küçük dokular: saçılan zemin parçası ve havada uçuşan parçacık (kar, yaprak, toz, ışık). */
+export function createThemeTextures(scene: Phaser.Scene, theme: PitchThemeId): void {
+  const palette = paletteOf(theme);
+  {
     const [element, ctx] = canvas(8, 16);
     const gradient = ctx.createLinearGradient(0, 0, 0, 16);
-    gradient.addColorStop(0, "#9be27a");
-    gradient.addColorStop(1, "#2f7a2f");
+    gradient.addColorStop(0, palette.bits[0]);
+    gradient.addColorStop(1, palette.bits[1]);
     ctx.fillStyle = gradient;
     ctx.beginPath();
     ctx.moveTo(4, 0);
@@ -610,9 +807,49 @@ export function createSpriteTextures(scene: Phaser.Scene, playerRadius: number, 
     addCanvas(scene, "hs-grass-bit", element);
   }
   {
-    const [element, ctx] = canvas(10, 16);
-    ctx.fillStyle = "#ffffff";
-    ctx.fillRect(0, 0, 10, 16);
-    addCanvas(scene, "hs-confetti", element);
+    const [element, ctx] = canvas(24, 24);
+    switch (palette.ambient) {
+      case "snow": {
+        const flake = ctx.createRadialGradient(12, 12, 0, 12, 12, 12);
+        flake.addColorStop(0, "rgba(255,255,255,1)");
+        flake.addColorStop(0.45, "rgba(255,255,255,0.85)");
+        flake.addColorStop(1, "rgba(255,255,255,0)");
+        ctx.fillStyle = flake;
+        ctx.fillRect(0, 0, 24, 24);
+        break;
+      }
+      case "leaves": {
+        ctx.translate(12, 12);
+        ctx.rotate(0.6);
+        ctx.fillStyle = "#f97316";
+        ctx.beginPath();
+        ctx.ellipse(0, 0, 10, 5, 0, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.strokeStyle = "#9a3412";
+        ctx.lineWidth = 1.2;
+        ctx.beginPath();
+        ctx.moveTo(-10, 0);
+        ctx.lineTo(10, 0);
+        ctx.stroke();
+        break;
+      }
+      case "dust": {
+        const puff = ctx.createRadialGradient(12, 12, 0, 12, 12, 12);
+        puff.addColorStop(0, "rgba(214, 180, 140, 0.55)");
+        puff.addColorStop(1, "rgba(214, 180, 140, 0)");
+        ctx.fillStyle = puff;
+        ctx.fillRect(0, 0, 24, 24);
+        break;
+      }
+      default: {
+        const mote = ctx.createRadialGradient(12, 12, 0, 12, 12, 12);
+        mote.addColorStop(0, "rgba(255,255,255,1)");
+        mote.addColorStop(0.3, "rgba(255,255,255,0.6)");
+        mote.addColorStop(1, "rgba(255,255,255,0)");
+        ctx.fillStyle = mote;
+        ctx.fillRect(0, 0, 24, 24);
+      }
+    }
+    addCanvas(scene, "hs-ambient", element);
   }
 }

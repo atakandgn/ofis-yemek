@@ -260,7 +260,6 @@ const HaliSahaApp: React.FC<HaliSahaAppProps> = ({ token, user, users, launch, o
           team={selfMember?.team ?? "red"}
           initials={selfInitials}
           matchRunning={state.lobby?.phase === "match"}
-          powersMode={state.lobby ? state.lobby.settings.gameMode === "powers" : undefined}
           onChange={(patch) => client.setProfile(patch)}
           onClose={() => setWardrobeOpen(false)}
         />

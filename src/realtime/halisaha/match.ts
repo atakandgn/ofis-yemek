@@ -7,11 +7,11 @@
  * Saf sınıftır (zamanlayıcı/socket içermez): `step()` her çağrıldığında tam bir tick ilerler.
  * Böylece testlerde maç tick tick, deterministik biçimde oynatılabilir.
  *
- * Özel Güçler modunda sahada güç balonları çıkar; balona dokunan oyuncu kendi karakterinin
+ * Özel Güçler modunda sahada rastgele güç taşıyan balonlar çıkar; balona dokunan oyuncu o balonun
  * gücünü (cosmetics.ts) süreli olarak kazanır. Güçler gol sonrası başlama vuruşunda sıfırlanır.
  */
 import { EMOTES_RULES, MATCH, MAX_QUEUED_INPUTS, POWERS, POWERUPS, TICK_RATE, type PowerId } from "./config.js";
-import { EMOTES, characterById } from "./cosmetics.js";
+import { EMOTES, POWER_IDS } from "./cosmetics.js";
 import {
   EMPTY_INPUT,
   applyPlayerModifiers,
@@ -56,8 +56,6 @@ interface Touch {
 }
 
 interface PowerState {
-  /** Karakterin gücü (balon alınınca bu güç açılır). */
-  own: PowerId;
   active: PowerId | null;
   ticks: number;
   frozenTicks: number;
@@ -67,12 +65,14 @@ interface Bubble {
   id: number;
   x: number;
   y: number;
+  /** Balonun taşıdığı güç: doğarken rastgele seçilir, herkes sahada görür. */
+  power: PowerId;
   age: number;
 }
 
 export interface MatchOptions {
   firstKickoff?: Team;
-  /** Balon konumları için (testlerde deterministik). */
+  /** Balon konumları ve güçleri için (testlerde deterministik). */
   random?: () => number;
 }
 
@@ -119,6 +119,7 @@ export class HaliSahaMatch {
   private bubbles: Bubble[] = [];
   private bubbleSeq = 0;
   private nextBubbleIn: number = POWERUPS.firstSpawnTicks;
+  private lastSpawnedPower: PowerId | null = null;
   private readonly random: () => number;
   private readonly emoteLog = new Map<number, number[]>();
 
@@ -133,7 +134,7 @@ export class HaliSahaMatch {
       this.world.players.push(createPlayer(entry.id, entry.team));
       this.inputs.set(entry.id, { queue: [], last: EMPTY_INPUT, ack: 0, received: 0, starved: 0 });
       this.stats.set(entry.id, { id: entry.id, name: entry.name, team: entry.team, goals: 0, assists: 0, ownGoals: 0, shots: 0, touches: 0, powerUps: 0 });
-      this.powers.set(entry.id, { own: characterById(entry.character).power, active: null, ticks: 0, frozenTicks: 0 });
+      this.powers.set(entry.id, { active: null, ticks: 0, frozenTicks: 0 });
     }
     this.random = options.random ?? Math.random;
     this.kickoffTeam = options.firstKickoff ?? (Math.random() < 0.5 ? "red" : "blue");
@@ -476,11 +477,20 @@ export class HaliSahaMatch {
         this.bubbles.every((bubble) => Math.hypot(bubble.x - x, bubble.y - y) >= 90);
       if (!clear && attempt < 15) continue;
       this.bubbleSeq += 1;
-      const bubble: Bubble = { id: this.bubbleSeq, x: Math.round(x), y: Math.round(y), age: 0 };
+      const bubble: Bubble = { id: this.bubbleSeq, x: Math.round(x), y: Math.round(y), power: this.pickPower(), age: 0 };
       this.bubbles.push(bubble);
-      this.emit({ type: "bubble", id: bubble.id, x: bubble.x, y: bubble.y });
+      this.lastSpawnedPower = bubble.power;
+      this.emit({ type: "bubble", id: bubble.id, x: bubble.x, y: bubble.y, power: bubble.power });
       return;
     }
+  }
+
+  /** Rastgele güç; art arda aynı güç gelmesin (sahada zaten olanlar da tercih edilmez). */
+  private pickPower(): PowerId {
+    const onField = new Set(this.bubbles.map((bubble) => bubble.power));
+    const fresh = POWER_IDS.filter((power) => power !== this.lastSpawnedPower && !onField.has(power));
+    const pool = fresh.length ? fresh : POWER_IDS;
+    return pool[Math.min(pool.length - 1, Math.floor(this.random() * pool.length))];
   }
 
   private grantPower(playerId: number, bubble: Bubble): void {
@@ -488,10 +498,13 @@ export class HaliSahaMatch {
     const player = this.world.players.find((candidate) => candidate.id === playerId);
     const entry = this.roster.get(playerId);
     if (!state || !player || !entry) return;
-    state.active = state.own;
-    state.ticks = POWERS[state.own].durationTicks;
+    const power = bubble.power;
+    // Başka bir güç açıkken yeni balon alınırsa eskisi biter, yenisi başlar
+    if (state.active && state.active !== power) this.emit({ type: "powerEnd", playerId, power: state.active });
+    state.active = power;
+    state.ticks = POWERS[power].durationTicks;
     const frozenIds: number[] = [];
-    if (state.own === "freeze") {
+    if (power === "freeze") {
       for (const other of this.world.players) {
         if (other.team === entry.team) continue;
         if (Math.hypot(other.x - player.x, other.y - player.y) > POWERS.freeze.range) continue;
@@ -503,7 +516,7 @@ export class HaliSahaMatch {
     }
     const stats = this.stats.get(playerId);
     if (stats) stats.powerUps += 1;
-    this.emit({ type: "power", playerId, power: state.own, x: bubble.x, y: bubble.y, frozenIds });
+    this.emit({ type: "power", playerId, power, x: bubble.x, y: bubble.y, frozenIds });
   }
 
   private clearPowers(): void {
@@ -525,11 +538,16 @@ export class HaliSahaMatch {
     return state ? { active: state.active, ticks: state.ticks, frozenTicks: state.frozenTicks } : null;
   }
 
-  /** Testler için: belirli bir noktaya balon koyar. */
-  placeBubble(x: number, y: number): number {
+  /** Testler için: belirli bir noktaya belirli güçte balon koyar. */
+  placeBubble(x: number, y: number, power: PowerId = "turbo"): number {
     this.bubbleSeq += 1;
-    this.bubbles.push({ id: this.bubbleSeq, x, y, age: 0 });
+    this.bubbles.push({ id: this.bubbleSeq, x, y, power, age: 0 });
     return this.bubbleSeq;
+  }
+
+  /** Testler ve teşhis için: sahadaki balonların güçleri. */
+  get bubblePowers(): PowerId[] {
+    return this.bubbles.map((bubble) => bubble.power);
   }
 
   get bubbleCount(): number {
@@ -656,7 +674,7 @@ export class HaliSahaMatch {
       ov: this.overtime,
       pt: phaseTicks,
       pp: this.pausedFrom,
-      pu: this.bubbles.map((bubble) => [bubble.id, bubble.x, bubble.y]),
+      pu: this.bubbles.map((bubble) => [bubble.id, bubble.x, bubble.y, bubble.power, POWERUPS.bubbleLifetimeTicks - bubble.age]),
     };
   }
 }

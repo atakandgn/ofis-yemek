@@ -30,6 +30,7 @@ import type {
   InputPacket,
   MatchPhase,
   MatchStartPayload,
+  PitchThemeId,
   PowerId,
   RosterEntry,
   Snapshot,
@@ -72,6 +73,8 @@ export class MatchNet {
   readonly field: Field;
   readonly roster: Map<number, RosterEntry>;
   readonly matchId: string;
+  /** Saha teması (yalnızca görünüş). Eski sunucudan gelmezse klasik. */
+  readonly theme: PitchThemeId;
   readonly selfId: number;
   readonly selfTeam: Team | null;
 
@@ -88,6 +91,7 @@ export class MatchNet {
   constructor(start: MatchStartPayload, selfId: number) {
     this.matchId = start.matchId;
     this.field = createField(start.fieldSize);
+    this.theme = start.settings?.theme ?? "klasik";
     this.roster = new Map(start.roster.map((entry) => [entry.id, entry]));
     this.selfId = selfId;
     this.selfTeam = this.roster.get(selfId)?.team ?? null;

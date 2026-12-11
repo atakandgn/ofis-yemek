@@ -270,16 +270,16 @@ try {
   assert.equal(deniz.events.filter((event) => event.e.type === "emote").length, 1, "Reddedilen ifadeler yayınlanmaz");
 
   // ── Karakter + kostüm: kaydedilir, lobide görünür, yeniden bağlanınca geri gelir ──
-  const saved = await ask<{ ok: boolean; profile: HaliSahaProfile }>(can, "hs:profile", { character: "buzcu", hat: "viking", face: "biyik" });
-  assert.deepEqual(saved.profile, { character: "buzcu", hat: "viking", face: "biyik" });
+  const saved = await ask<{ ok: boolean; profile: HaliSahaProfile }>(can, "hs:profile", { hat: "viking", face: "biyik" });
+  assert.deepEqual(saved.profile, { hat: "viking", face: "biyik" });
   await until("lobide kostüm görünür", () => {
     const member = deniz.lobby?.members.find((candidate) => candidate.userId === can.id);
-    return member?.character === "buzcu" && member.hat === "viking" && member.face === "biyik";
+    return member?.hat === "viking" && member.face === "biyik";
   });
   const invalid = await ask<{ ok: boolean; profile: HaliSahaProfile }>(can, "hs:profile", { hat: "uzay-kaskı" });
   assert.equal(invalid.profile.hat, "viking", "Geçersiz kostüm yok sayılır");
-  const profileRow = db.prepare("SELECT character, hat, face FROM halisaha_profiles WHERE user_id = ?").get(can.id) as { character: string; hat: string; face: string };
-  assert.deepEqual({ ...profileRow }, { character: "buzcu", hat: "viking", face: "biyik" }, "Seçim veritabanına yazılmalı");
+  const profileRow = db.prepare("SELECT hat, face FROM halisaha_profiles WHERE user_id = ?").get(can.id) as { hat: string; face: string };
+  assert.deepEqual({ ...profileRow }, { hat: "viking", face: "biyik" }, "Seçim veritabanına yazılmalı");
   const can2 = await client(2);
   sockets.push(can2);
   await until("profil geri geldi", () => can2.welcomeProfile?.hat === "viking");
@@ -296,7 +296,8 @@ try {
   assert.equal(bigHost.lobby!.members.filter((member) => member.team === "spectator").length, 1, "11. kişi izleyici");
   assert.equal((await ask(big[10], "hs:team", { team: "red" })).ok, false, "6. oyuncu takıma giremez");
   assert.equal((await ask(big[3], "hs:settings", { gameMode: "powers" })).ok, false, "Modu yalnızca host seçer");
-  assert.equal((await ask(bigHost, "hs:settings", { gameMode: "powers", fieldSize: "large" })).ok, true);
+  assert.equal((await ask(bigHost, "hs:settings", { gameMode: "powers", fieldSize: "large", theme: "neon" })).ok, true);
+  assert.equal((await ask(bigHost, "hs:settings", { theme: "lav" })).ok, false, "Bilinmeyen tema reddedilir");
   await until("mod herkese yansıdı", () => big[5].lobby?.settings.gameMode === "powers");
   for (const c of big.slice(1)) if (c.lobby?.members.find((member) => member.userId === c.id)?.team !== "spectator") await ask(c, "hs:ready", { ready: true });
   await until("5v5 hazır", () => bigHost.lobby?.startBlocker === null);
@@ -304,8 +305,9 @@ try {
   assert.equal((await ask(bigHost, "hs:start")).ok, true);
   await until("5v5 maç", () => big[7].matchStart?.roster.length === 10);
   assert.equal(big[7].matchStart!.settings.gameMode, "powers");
-  assert.ok(big[7].matchStart!.roster.every((entry) => typeof entry.character === "string" && typeof entry.hat === "string"), "Kadro kostüm bilgisini taşır");
-  assert.equal(big[7].matchStart!.roster.find((entry) => entry.id === can.id)?.character, "buzcu", "Kayıtlı karakter maça taşınır");
+  assert.ok(big[7].matchStart!.roster.every((entry) => typeof entry.face === "string" && typeof entry.hat === "string"), "Kadro kostüm bilgisini taşır");
+  assert.equal(big[7].matchStart!.roster.find((entry) => entry.id === can.id)?.hat, "viking", "Kayıtlı kostüm maça taşınır");
+  assert.equal(big[7].matchStart!.settings.theme, "neon", "Seçilen saha teması maça taşınır");
   await until("5v5 snapshot", () => big[10].snapshot?.m === big[10].matchStart?.matchId && big[10].snapshot!.p.length === 10);
 
   console.log("✅ Halı Saha çok oyunculu entegrasyon testi geçti (1v1, 2v1, 2v2, 5v5, davet, link, takım, geri bağlanma, host, kick, mod, kostüm, ifade)");
