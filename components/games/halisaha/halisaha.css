@@ -1,0 +1,238 @@
+/* Halı Saha — oyuna özel stiller (tema renklerinden bağımsız, sabit oyun paleti). */
+
+.hs-root {
+  --hs-bg: #06110b;
+  --hs-panel: rgba(9, 22, 15, 0.78);
+  --hs-panel-strong: rgba(7, 17, 11, 0.92);
+  --hs-line: rgba(255, 255, 255, 0.09);
+  --hs-accent: #c6f432;
+  --hs-accent-deep: #8fbf12;
+  --hs-red: #e5484d;
+  --hs-blue: #3b82f6;
+  --hs-gold: #ffd43b;
+  --hs-text-dim: rgba(226, 240, 230, 0.62);
+  font-family: "Segoe UI", system-ui, -apple-system, "Helvetica Neue", Arial, sans-serif;
+  background: var(--hs-bg);
+  color: #f1f7f2;
+  -webkit-font-smoothing: antialiased;
+  user-select: none;
+}
+
+.hs-root input,
+.hs-root textarea {
+  user-select: text;
+}
+
+.hs-display {
+  font-weight: 900;
+  font-style: italic;
+  letter-spacing: -0.02em;
+  text-transform: uppercase;
+}
+
+.hs-panel {
+  background: var(--hs-panel);
+  border: 1px solid var(--hs-line);
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.05), 0 18px 50px rgba(0, 0, 0, 0.35);
+  backdrop-filter: blur(10px);
+}
+
+/* Çim şeritli, yavaş kayan arka plan (menü + lobi) */
+.hs-pitch-bg {
+  background:
+    radial-gradient(ellipse at 50% 35%, rgba(198, 244, 50, 0.1), transparent 60%),
+    repeating-linear-gradient(90deg, #12301b 0 80px, #0f2817 80px 160px);
+  animation: hs-pitch-scroll 28s linear infinite;
+}
+
+@keyframes hs-pitch-scroll {
+  to {
+    background-position: 0 0, 320px 0;
+  }
+}
+
+.hs-vignette {
+  pointer-events: none;
+  background: radial-gradient(ellipse at center, transparent 52%, rgba(0, 0, 0, 0.62) 100%);
+}
+
+.hs-btn {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 0.5rem;
+  border-radius: 0.9rem;
+  font-weight: 900;
+  letter-spacing: 0.02em;
+  transition: transform 0.15s ease, box-shadow 0.2s ease, background-color 0.2s ease, opacity 0.2s ease;
+  outline: none;
+}
+
+.hs-btn:focus-visible {
+  box-shadow: 0 0 0 3px rgba(198, 244, 50, 0.6);
+}
+
+.hs-btn:not(:disabled):hover {
+  transform: translateY(-2px);
+}
+
+.hs-btn:not(:disabled):active {
+  transform: translateY(1px) scale(0.98);
+}
+
+.hs-btn:disabled {
+  cursor: not-allowed;
+  opacity: 0.42;
+}
+
+.hs-btn-primary {
+  background: linear-gradient(180deg, #d4ff45, #a6d81c);
+  color: #0c1a06;
+  box-shadow: 0 6px 0 #6f9410, 0 14px 30px rgba(166, 216, 28, 0.3);
+}
+
+.hs-btn-primary:not(:disabled):active {
+  box-shadow: 0 2px 0 #6f9410, 0 8px 20px rgba(166, 216, 28, 0.3);
+}
+
+.hs-btn-ghost {
+  background: rgba(255, 255, 255, 0.06);
+  border: 1px solid rgba(255, 255, 255, 0.1);
+  color: #eaf5ec;
+}
+
+.hs-btn-ghost:not(:disabled):hover {
+  background: rgba(255, 255, 255, 0.12);
+}
+
+.hs-btn-danger {
+  background: rgba(229, 72, 77, 0.16);
+  border: 1px solid rgba(229, 72, 77, 0.4);
+  color: #ffb4b0;
+}
+
+.hs-chip {
+  will-change: transform;
+}
+
+.hs-dropzone-active {
+  outline: 2px dashed rgba(198, 244, 50, 0.7);
+  outline-offset: 4px;
+  background-color: rgba(198, 244, 50, 0.06);
+}
+
+.hs-ready-glow {
+  box-shadow: 0 0 0 1px rgba(134, 239, 172, 0.55), 0 0 18px rgba(74, 222, 128, 0.25);
+}
+
+/* Ekran geçişi: diyagonal şerit süpürmesi */
+.hs-wipe {
+  pointer-events: none;
+  background: linear-gradient(100deg, transparent 0%, #c6f432 18%, #0b1d10 30%, #0b1d10 70%, #c6f432 82%, transparent 100%);
+  /* Konumu yalnızca GSAP yönetir (CSS transform'u GSAP'in x değerine karışmasın); boşta görünmez. */
+  visibility: hidden;
+}
+
+/* Son 10 saniye: kırmızı nabız */
+.hs-clock-danger {
+  color: #ff6b6b;
+  animation: hs-pulse 1s ease-in-out infinite;
+  text-shadow: 0 0 18px rgba(255, 70, 70, 0.75);
+}
+
+@keyframes hs-pulse {
+  0%,
+  100% {
+    transform: scale(1);
+  }
+  50% {
+    transform: scale(1.16);
+  }
+}
+
+.hs-goal-text {
+  font-size: clamp(5rem, 16vw, 13rem);
+  line-height: 0.85;
+  -webkit-text-stroke: 4px rgba(0, 0, 0, 0.35);
+  text-shadow: 0 10px 0 rgba(0, 0, 0, 0.25), 0 0 60px currentColor;
+}
+
+.hs-scroll::-webkit-scrollbar {
+  width: 6px;
+}
+
+.hs-scroll::-webkit-scrollbar-thumb {
+  background: rgba(255, 255, 255, 0.15);
+  border-radius: 999px;
+}
+
+.hs-range {
+  appearance: none;
+  height: 6px;
+  border-radius: 999px;
+  background: rgba(255, 255, 255, 0.14);
+  outline: none;
+}
+
+.hs-range::-webkit-slider-thumb {
+  appearance: none;
+  width: 18px;
+  height: 18px;
+  border-radius: 50%;
+  background: var(--hs-accent);
+  box-shadow: 0 0 0 4px rgba(198, 244, 50, 0.2);
+  cursor: pointer;
+}
+
+.hs-range::-moz-range-thumb {
+  width: 18px;
+  height: 18px;
+  border: 0;
+  border-radius: 50%;
+  background: var(--hs-accent);
+  cursor: pointer;
+}
+
+.hs-spinner {
+  width: 42px;
+  height: 42px;
+  border-radius: 50%;
+  border: 4px solid rgba(255, 255, 255, 0.12);
+  border-top-color: var(--hs-accent);
+  animation: hs-spin 0.8s linear infinite;
+}
+
+@keyframes hs-spin {
+  to {
+    transform: rotate(360deg);
+  }
+}
+
+.hs-kbd {
+  display: inline-flex;
+  min-width: 1.7rem;
+  height: 1.7rem;
+  align-items: center;
+  justify-content: center;
+  padding: 0 0.4rem;
+  border-radius: 0.45rem;
+  background: rgba(255, 255, 255, 0.08);
+  border: 1px solid rgba(255, 255, 255, 0.16);
+  border-bottom-width: 3px;
+  font-size: 0.7rem;
+  font-weight: 800;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .hs-pitch-bg,
+  .hs-clock-danger,
+  .hs-spinner {
+    animation: none;
+  }
+}
+
+/* Oyun açıkken en üst katmandaki Noel kızağı maçın üstünden geçmesin */
+html.hs-game-open [data-xmas-overlay] {
+  display: none !important;
+}
