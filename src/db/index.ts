@@ -2,7 +2,7 @@ import Database from "better-sqlite3";
 import fs from "fs";
 import bcrypt from "bcryptjs";
 import path from "path";
-import { DB_PATH, DATA_DIR, BACKUP_DIR } from "../config/env.js";
+import { DB_PATH, DATA_DIR, BACKUP_DIR, IS_EXE, ROOT_DIR } from "../config/env.js";
 import { planBackups } from "../utils/backupRules.js";
 import { calculateOrderScore } from "../utils/orderScore.js";
 
@@ -31,7 +31,22 @@ if (fs.existsSync(DB_PATH)) {
 }
 
 // ─── Database instance ───────────────────────────────────────────────────────
-export const db: Database.Database = new Database(DB_PATH);
+/**
+ * Exe'de `require` yalnızca Node'un kendi modüllerini yükleyebilir; better-sqlite3'ün yerel
+ * bileşenini exe'nin yanındaki better_sqlite3.node dosyasından doğrudan yükle.
+ */
+function exeNativeBinding(): object | undefined {
+  if (!IS_EXE) return undefined;
+  const file = path.join(ROOT_DIR, "better_sqlite3.node");
+  const addon = { exports: {} as object };
+  process.dlopen(addon, file);
+  return addon.exports;
+}
+
+// @types/better-sqlite3 yalnızca string yazıyor; kütüphane addon nesnesini de kabul ediyor (lib/database.js).
+export const db: Database.Database = new Database(DB_PATH, {
+  nativeBinding: exeNativeBinding() as unknown as string | undefined,
+});
 
 // ─── Schema ──────────────────────────────────────────────────────────────────
 function createTables(): void {

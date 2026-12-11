@@ -219,6 +219,39 @@ Notlar:
 
 `npm run serve` aynı production sunucusunu pm2 olmadan (build + `start:prod`) tek komutla açar.
 
+### Tek dosya: `foody-office.exe`
+
+Sunucu bilgisayara Node.js kurmadan çalıştırmak için uygulama tek bir çalıştırılabilir dosyaya
+paketlenebilir (Node'un yerleşik "Single Executable Application" özelliği):
+
+```bash
+npm run build:exe:win   # Windows x64 → release/win-x64/foody-office.exe (Linux'tan da üretilir)
+npm run build:exe       # bu bilgisayarın sistemi için (ör. Linux → release/linux-x64/foody-office)
+```
+
+`release/<hedef>/` klasörünü olduğu gibi sunucu bilgisayara kopyalayın; dosyalar birlikte durmalı:
+
+| Dosya | Ne |
+| --- | --- |
+| `foody-office.exe` | Node + sunucunun tamamı |
+| `better_sqlite3.node` | SQLite'ın yerel bileşeni (exe'ye gömülemez) |
+| `dist/` | derlenmiş arayüz |
+| `data/` | veritabanı ve haftalık yedekler (mevcut `data/database.db`'yi buraya kopyalayın) |
+| `ecosystem.config.cjs` | exe için pm2 ayarı (`interpreter: "none"`) |
+| `OKUBENI.txt` | kurulum adımları |
+
+Exe klasöründe `pm2 start ecosystem.config.cjs && pm2 save` ile pm2'ye verilir ya da çift tıklanıp/terminalden
+doğrudan çalıştırılır. Exe'de arayüz her zaman sunulur (`--serve-client` gerekmez), proje kökü exe'nin klasörüdür.
+
+Notlar:
+
+- Windows için üretirken nodejs.org'dan bu makinedeki sürümle aynı `node.exe` (SHA256 doğrulanır) ve GitHub'dan
+  better-sqlite3'ün hazır Windows bileşeni indirilir; `release/.cache/` altında saklanır. `postject` aracı `npx` ile gelir.
+- Exe imzasızdır (gömme işlemi Node'un imzasını geçersiz kılar); Windows ilk açılışta SmartScreen uyarısı
+  gösterebilir: "Ek bilgi" → "Yine de çalıştır".
+- Güncelleme: `pm2 stop foody-office` → yeni `foody-office.exe`, `better_sqlite3.node` ve `dist/`'i üzerine kopyalayın
+  (`data/`'ya dokunmayın) → `pm2 restart foody-office`.
+
 ### Build
 
 ```bash

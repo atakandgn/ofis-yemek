@@ -36,7 +36,7 @@ module.exports = {
         PORT: process.env.PORT || "3001",
         APP_TIMEZONE: "Europe/Istanbul",
         // Veritabanını proje dışında tutmak için (önerilir, git pull'da ezilmez):
-        // FOODY_DATA_DIR: "C:\\\\FoodyData",   // Windows
+        // FOODY_DATA_DIR: "C:/FoodyData",   // Windows
         // FOODY_DATA_DIR: "/var/lib/foody",     // Linux
       },
     },

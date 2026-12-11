@@ -7,6 +7,8 @@ import { startNotificationScheduler } from "./services/notification-scheduler.se
 import { attachHeadballSocket } from "./realtime/headballSocket.js";
 
 // ── Boot ─────────────────────────────────────────────────────────────────────
+// Top-level await yerine async main: exe paketi (CommonJS) top-level await desteklemez.
+async function main(): Promise<void> {
 initializeDatabase();
 const interruptedHeadballMatches = (await import("./services/challenge.service.js")).challengeService.closeInterruptedHeadballMatches();
 if (interruptedHeadballMatches > 0) {
@@ -50,6 +52,12 @@ server.listen(PORT, "0.0.0.0", () => {
   console.log("   Şifre: titan321");
   console.log("═══════════════════════════════════════════════");
   console.log("");
+});
+}
+
+main().catch((error) => {
+  console.error("❌ Sunucu başlatılamadı:", error);
+  process.exit(1);
 });
 
 // ── Kapanış ──────────────────────────────────────────────────────────────────

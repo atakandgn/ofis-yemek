@@ -2,7 +2,7 @@ import express from "express";
 import cors from "cors";
 import fs from "fs";
 import path from "path";
-import { ROOT_DIR } from "./config/env.js";
+import { ROOT_DIR, SERVE_CLIENT } from "./config/env.js";
 
 import authRoutes from "./routes/auth.routes.js";
 import adminRoutes from "./routes/admin.routes.js";
@@ -59,10 +59,10 @@ app.get(
 );
 
 // ── Derlenmiş frontend (npm run serve) ──────────────────────────────────────
-// `--serve-client` ile başlatılınca `vite build` çıktısı (dist/) bu sunucudan
+// `--serve-client` ile (exe'de her zaman) başlatılınca `vite build` çıktısı (dist/) bu sunucudan
 // sunulur; dev modunda (npm run dev) frontend'i Vite verir, burası devre dışıdır.
 const DIST_DIR = path.join(ROOT_DIR, "dist");
-if (process.argv.includes("--serve-client")) {
+if (SERVE_CLIENT) {
   if (!fs.existsSync(path.join(DIST_DIR, "index.html"))) {
     console.warn("⚠️ dist/ bulunamadı; önce `npm run build` çalıştırın.");
   }

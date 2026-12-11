@@ -11,6 +11,8 @@
     "build:client": "vite build",
     "build:server": "node -e \"require('fs').rmSync('dist-server',{recursive:true,force:true})\" && tsc -p tsconfig.server.build.json",
     "start:prod": "node dist-server/server.js --serve-client",
+    "build:exe": "node scripts/build-exe.mjs",
+    "build:exe:win": "node scripts/build-exe.mjs --target win-x64",
     "serve": "npm run build && npm run start:prod",
     "pm2:start": "pm2 start ecosystem.config.cjs",
     "pm2:reload": "pm2 reload ecosystem.config.cjs",
