@@ -236,7 +236,7 @@ npm run build:exe       # bu bilgisayarın sistemi için (ör. Linux → release
 | `foody-office.exe` | Node + sunucunun tamamı |
 | `better_sqlite3.node` | SQLite'ın yerel bileşeni (exe'ye gömülemez) |
 | `dist/` | derlenmiş arayüz |
-| `data/` | veritabanı ve haftalık yedekler (mevcut `data/database.db`'yi buraya kopyalayın) |
+| `data/` | veritabanı ve haftalık yedekler (projedeki `data/database.db` paketlemede buraya kopyalanır) |
 | `ecosystem.config.cjs` | exe için pm2 ayarı (`interpreter: "none"`) |
 | `OKUBENI.txt` | kurulum adımları |
 
@@ -251,9 +251,14 @@ Notlar:
   gösterebilir: "Ek bilgi" → "Yine de çalıştır".
 - Güncelleme: `pm2 stop foody-office` → yeni `foody-office.exe`, `better_sqlite3.node` ve `dist/`'i üzerine kopyalayın
   (`data/`'ya dokunmayın) → `pm2 restart foody-office`.
-- Aynı bilgisayarda yeniden paketlemek güvenlidir: `npm run build:exe` `release/<hedef>/` klasörünü silmez; yalnızca exe,
-  `better_sqlite3.node`, `dist/` ve `OKUBENI.txt` yenilenir. `data/`, `logs/` ve düzenlediğiniz `ecosystem.config.cjs`
-  korunur. Sonra `pm2 restart foody-office` (Windows'ta exe çalışırken paketleme durur, önce `pm2 stop foody-office`).
+- Veritabanı: her paketlemede projedeki `data/database.db`, `release/<hedef>/data/database.db`'ye kopyalanır (SQLite
+  yedekleme API'siyle). Orada zaten bir veritabanı varsa önce `data/backup/build-oncesi_<tarih>.db` olarak saklanır;
+  oradaki projedekinden yeniyse (canlıda yazılmış veri) ayrıca uyarı verilir. Exe çalışırken o veritabanı
+  kullanımda olduğu için paketleme baştan durur. Canlı veritabanına dokunmadan yalnızca exe'yi güncellemek için:
+  `npm run build:exe -- --keep-db`.
+- Aynı bilgisayarda güncelleme: `pm2 stop foody-office` → `npm run build:exe` → `pm2 restart foody-office`.
+  `release/<hedef>/` silinmez; exe, `better_sqlite3.node`, `dist/`, `OKUBENI.txt` ve veritabanı yenilenir,
+  `logs/` ve düzenlediğiniz `ecosystem.config.cjs` korunur.
 
 ### Build
 
