@@ -1,10 +1,5 @@
-// API, sayfanın açıldığı makinenin 3001 portunda çalışır. Böylece sunucunun IP
-// adresi değişse de (DHCP) kod değiştirmek gerekmez. Farklı bir adres gerekirse
-// .env.local içinde VITE_API_URL tanımlanabilir.
-export const API_BASE_URL: string =
-  (import.meta as unknown as { env?: Record<string, string | undefined> }).env
-    ?.VITE_API_URL ??
-  `${window.location.protocol}//${window.location.hostname}:3001/api`;
+// API aynı origin'den sunulur; hostname ve port dağıtımda açılan URL'den alınır.
+export const API_BASE_URL = `${window.location.origin}/api`;
 
 /**
  * Noel (yılbaşı) temasını açar/kapatır.

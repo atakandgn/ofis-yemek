@@ -29,6 +29,7 @@
     "test:challenges": "node --import tsx src/services/challenge.service.test.ts",
     "test:headball": "node --import tsx src/realtime/headballRules.test.ts && node --import tsx src/realtime/headballPhysics.test.ts && node --import tsx src/realtime/headballPowerUps.test.ts && node --import tsx components/games/headballAudio.test.ts",
     "test:profile": "node --import tsx src/utils/personName.test.ts && node --import tsx src/services/auth-identity.test.ts",
+    "test:api-config": "node --import tsx constants.test.ts",
     "test:orders": "node --import tsx utils/orderSync.test.ts && node --import tsx utils/foodyWrapped.test.ts",
     "test:orders:integration": "node --import tsx tests/orders-regression.test.ts",
     "test:vote-ban": "node --import tsx src/services/restaurant-vote-ban.test.ts",

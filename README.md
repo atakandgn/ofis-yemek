@@ -212,8 +212,8 @@ Notlar:
 - **Tek örnek şart.** SQLite, SSE yayını ve Kafa Topu soketi süreç içi bellekte tutulur; `ecosystem.config.cjs`
   bilerek `fork` modunda tek örnek açar. `pm2 scale` / cluster kullanmayın.
 - Sunucu çökerse pm2 3 sn sonra yeniden başlatır; 700 MB'ı aşarsa da yeniden başlatır.
-- Port: `ecosystem.config.cjs` içindeki `PORT` (varsayılan 3001). Arayüz API'yi sayfanın açıldığı makinenin
-  3001 portunda arar; başka port kullanırsanız `VITE_API_URL` ile build alın.
+- Port: `ecosystem.config.cjs` içindeki `PORT` (varsayılan 3001). Arayüz API adresini açıldığı sayfanın
+  origin'inden (IP/host ve port) otomatik alır; port değiştirince frontend için ayrıca `.env.local` gerekmez.
 - Veritabanını proje dışında tutmak için `ecosystem.config.cjs` içinde `FOODY_DATA_DIR` açın (önerilir:
   `git pull` repodaki `data/database.db` ile canlı veriyi ezemez). Mevcut `data/database.db`'yi oraya kopyalayın.
 
@@ -274,7 +274,7 @@ npm run build:server   # yalnızca sunucu (dist-server/)
 
 ### API Base URL
 
-Frontend API adresi `constants.ts` içinde sayfanın açıldığı makineden türetilir (`http://<sayfanın-host'u>:3001/api`). Sunucunun IP'si değişse de kod değiştirmek gerekmez. Farklı bir adres için `.env.local` dosyasına `VITE_API_URL=http://.../api` yazılabilir.
+Frontend API adresi `constants.ts` içinde `window.location.origin` üzerinden oluşturulur (`http(s)://<sayfanın-host'u>:<açılan-port>/api`). Böylece istemci sunucuya hangi IP/host ve porttan ulaştıysa API de onu kullanır; `.env.local` veya ayrıca `VITE_API_URL` ayarı gerekmez.
 
 ### Backend Konfigürasyonu
 
