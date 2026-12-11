@@ -13,7 +13,7 @@ import type { HaliSahaProfile } from "./cosmetics.js";
 import type { PhysicsEvent, Team } from "./physics.js";
 
 export type { FieldSize, GameMode, PitchThemeId, PowerId } from "./config.js";
-export type { FaceId, HaliSahaProfile, HatId } from "./cosmetics.js";
+export type { FaceId, HaliSahaProfile, HatId, SuitId } from "./cosmetics.js";
 export type { Team } from "./physics.js";
 
 export type LobbyTeam = Team | "spectator";

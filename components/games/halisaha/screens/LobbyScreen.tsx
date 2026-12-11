@@ -103,7 +103,7 @@ const MemberChip: React.FC<{
       }}
     >
       <span className="relative -my-1 h-11 w-11 shrink-0" aria-hidden="true">
-        <AvatarCanvas size={44} team={member.team} hat={member.hat} face={member.face} initials={member.name.slice(0, 2).toLocaleUpperCase("tr")} />
+        <AvatarCanvas size={44} team={member.team} hat={member.hat} face={member.face} suit={member.suit} initials={member.name.slice(0, 2).toLocaleUpperCase("tr")} />
       </span>
       <button
         type="button"

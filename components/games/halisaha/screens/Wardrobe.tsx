@@ -1,5 +1,5 @@
 /**
- * Dolap: kostüm seçimi (şapka + yüz ifadesi/aksesuarı).
+ * Dolap: kostüm seçimi (süper kahraman kostümü + şapka + yüz ifadesi/aksesuarı).
  *
  * Seçim anında kaydedilir (sunucuda, kullanıcı başına) ve lobideki herkes yeni görünümü görür.
  * Maç sürerken yapılan değişiklik bir sonraki maçta geçerli olur.
@@ -11,9 +11,11 @@ import { Check, Shirt, X } from "lucide-react";
 import {
   FACES,
   HATS,
+  SUITS,
   type FaceId,
   type HaliSahaProfile,
   type HatId,
+  type SuitId,
 } from "../../../../src/realtime/halisaha/cosmetics";
 import type { LobbyTeam } from "../../../../src/realtime/halisaha/protocol";
 import { paintAvatar, teamColors } from "../match/avatar";
@@ -25,19 +27,21 @@ export const AvatarCanvas: React.FC<{
   team: LobbyTeam;
   hat: HatId;
   face: FaceId;
+  suit?: SuitId;
   initials?: string;
   className?: string;
-}> = ({ size, team, hat, face, initials, className = "" }) => {
+}> = ({ size, team, hat, face, suit = "none", initials, className = "" }) => {
   const ref = useRef<HTMLCanvasElement>(null);
   useEffect(() => {
-    if (ref.current) paintAvatar(ref.current, size, { colors: teamColors(team), hat, face, initials });
-  }, [size, team, hat, face, initials]);
+    if (ref.current) paintAvatar(ref.current, size, { colors: teamColors(team), hat, face, suit, initials });
+  }, [size, team, hat, face, suit, initials]);
   return <canvas ref={ref} aria-hidden="true" className={className} style={{ width: size, height: size }} />;
 };
 
-type Tab = "hat" | "face";
+type Tab = "suit" | "hat" | "face";
 
 const TABS: Array<{ id: Tab; label: string }> = [
+  { id: "suit", label: `🦸 Kahraman (${SUITS.length - 1})` },
   { id: "hat", label: `Şapka (${HATS.length - 1})` },
   { id: "face", label: `Yüz (${FACES.length - 1})` },
 ];
@@ -58,13 +62,15 @@ interface WardrobeProps {
 }
 
 const Wardrobe: React.FC<WardrobeProps> = ({ profile, team, initials, matchRunning, onChange, onClose }) => {
-  const [tab, setTab] = useState<Tab>("hat");
+  const [tab, setTab] = useState<Tab>("suit");
   const [error, setError] = useState<string | null>(null);
   const panelRef = useRef<HTMLDivElement>(null);
   const previewRef = useRef<HTMLDivElement>(null);
   const sound = useUiSound();
   const hat = HATS.find((item) => item.id === profile.hat) ?? HATS[0];
   const face = FACES.find((item) => item.id === profile.face) ?? FACES[0];
+  const suit = SUITS.find((item) => item.id === profile.suit) ?? SUITS[0];
+  const suitId = suit.id;
 
   useEffect(() => {
     if (panelRef.current) gsap.fromTo(panelRef.current, { y: 30, opacity: 0, scale: 0.96 }, { y: 0, opacity: 1, scale: 1, duration: 0.35, ease: "back.out(1.6)" });
@@ -131,9 +137,10 @@ const Wardrobe: React.FC<WardrobeProps> = ({ profile, team, initials, matchRunni
           {/* Önizleme */}
           <aside className="flex flex-col items-center gap-3 border-b border-white/10 p-5 md:border-b-0 md:border-r">
             <div ref={previewRef} className="relative grid h-[150px] w-[150px] place-items-center rounded-full" style={{ background: "radial-gradient(circle, rgba(198,244,50,0.18), transparent 70%)" }}>
-              <AvatarCanvas size={150} team={team} hat={profile.hat} face={profile.face} initials={initials} />
+              <AvatarCanvas size={150} team={team} hat={profile.hat} face={profile.face} suit={suitId} initials={initials} />
             </div>
             <div className="text-center">
+              {suitId !== "none" && <p className="text-sm font-black text-[color:var(--hs-accent)]">{suit.name}</p>}
               <p className="text-sm font-black">{hat.name}</p>
               <p className="text-sm font-black text-white/70">{face.name}</p>
             </div>
@@ -161,6 +168,25 @@ const Wardrobe: React.FC<WardrobeProps> = ({ profile, team, initials, matchRunni
               ))}
             </div>
             <div className="hs-scroll min-h-0 flex-1 overflow-y-auto p-4">
+              {tab === "suit" && (
+                <>
+                  <p className="mb-3 text-xs text-white/55">Pelerin, göğüs amblemi ve maske. Şapka ve yüz ifadesiyle birlikte giyilebilir; pelerin koşarken arkanda dalgalanır.</p>
+                  <div role="radiogroup" aria-label="Süper kahraman kostümü" className="grid grid-cols-3 gap-2.5 sm:grid-cols-5">
+                    {SUITS.map((item) =>
+                      option(
+                        suitId === item.id,
+                        item.id,
+                        () => void choose({ suit: item.id }),
+                        <>
+                          <AvatarCanvas size={72} team={team} hat={profile.hat} face={profile.face} suit={item.id} initials={initials} />
+                          <span className="text-[11px] font-black leading-tight">{item.name}</span>
+                        </>,
+                        item.cape || undefined,
+                      ),
+                    )}
+                  </div>
+                </>
+              )}
               {tab === "hat" && (
                 <div role="radiogroup" aria-label="Şapka" className="grid grid-cols-3 gap-2.5 sm:grid-cols-5">
                   {HATS.map((item) =>
@@ -169,7 +195,7 @@ const Wardrobe: React.FC<WardrobeProps> = ({ profile, team, initials, matchRunni
                       item.id,
                       () => void choose({ hat: item.id }),
                       <>
-                        <AvatarCanvas size={64} team={team} hat={item.id} face={profile.face} initials={initials} />
+                        <AvatarCanvas size={64} team={team} hat={item.id} face={profile.face} suit={suitId} initials={initials} />
                         <span className="text-[11px] font-black leading-tight">{item.name}</span>
                       </>,
                     ),
@@ -187,7 +213,7 @@ const Wardrobe: React.FC<WardrobeProps> = ({ profile, team, initials, matchRunni
                           item.id,
                           () => void choose({ face: item.id }),
                           <>
-                            <AvatarCanvas size={64} team={team} hat={profile.hat} face={item.id} initials={initials} />
+                            <AvatarCanvas size={64} team={team} hat={profile.hat} face={item.id} suit={suitId} initials={initials} />
                             <span className="text-[11px] font-black leading-tight">{item.name}</span>
                           </>,
                         ),

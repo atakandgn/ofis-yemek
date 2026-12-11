@@ -53,6 +53,10 @@ interface PlayerView {
   ice: Phaser.GameObjects.Image;
   ownRing: Phaser.GameObjects.Image | null;
   ownArrow: Phaser.GameObjects.Image | null;
+  /** Süper kahraman pelerini: hareket yönünün tersine savrulur. */
+  cape: Phaser.GameObjects.Image | null;
+  capeAngle: number;
+  capeSpeed: number;
   squashTween: Phaser.Tweens.Tween | null;
   lastX: number;
   lastY: number;
@@ -251,13 +255,18 @@ export class MatchScene extends Phaser.Scene {
       stroke: "rgba(0,0,0,0.45)",
       strokeThickness: 2,
     }).setOrigin(0.5);
-    // Yüz aksesuarı varsa baş harfler gizlenir (isim zaten altta yazıyor)
-    initials.setVisible(entry.face === "none");
+    const suit = entry.suit && entry.suit !== "none" ? entry.suit : null;
+    // Yüz aksesuarı ya da kahraman maskesi varsa baş harfler gizlenir (isim zaten altta yazıyor)
+    initials.setVisible(entry.face === "none" && !suit);
+    // Katman sırası: pelerin → gövde → kahraman ön yüzü → yüz → başlık süsü → şapka
+    const cape = suit ? this.add.image(0, 0, `hs-cape-${suit}`).setScale(1 / TEX) : null;
     const costume: Phaser.GameObjects.GameObject[] = [];
+    if (suit) costume.push(this.add.image(0, 0, `hs-suit-${suit}`).setScale(1 / TEX));
     if (entry.face !== "none") costume.push(this.add.image(0, 0, `hs-face-${entry.face}`).setScale(1 / TEX));
+    if (suit) costume.push(this.add.image(0, 0, `hs-suittop-${suit}`).setScale(1 / TEX));
     if (entry.hat !== "none") costume.push(this.add.image(0, 0, `hs-hat-${entry.hat}`).setScale(1 / TEX));
     const ice = this.add.image(0, 0, "hs-ice").setScale(1 / TEX).setAlpha(0);
-    const scaler = this.add.container(0, 0, [squash, initials, ...costume, ice, kickRing]);
+    const scaler = this.add.container(0, 0, [...(cape ? [cape] : []), squash, initials, ...costume, ice, kickRing]);
     const aura = this.add.image(0, 0, "hs-aura").setScale(1 / TEX).setAlpha(0).setBlendMode(Phaser.BlendModes.ADD);
     const children: Phaser.GameObjects.GameObject[] = [aura];
     let ownRing: Phaser.GameObjects.Image | null = null;
@@ -281,8 +290,32 @@ export class MatchScene extends Phaser.Scene {
     }).setOrigin(0.5, 0).setDepth(DEPTH.text);
     this.players.set(id, {
       id, team, root, scaler, squash, body, kickRing, initials, name: nameText, shadow, aura, ice, ownRing, ownArrow,
+      cape, capeAngle: 0, capeSpeed: 0,
       squashTween: null, lastX: 0, lastY: 0, scale: 1, emote: null,
     });
+  }
+
+  /**
+   * Pelerin: hareket yönünün tersine döner, hızlandıkça uzar ve dalgalanır; dururken yavaşça aşağı sarkar.
+   * (Pelerin dokusu aşağıyı (+y) gösterir; rotasyon 0 = aşağı.)
+   */
+  private updateCape(view: PlayerView, dx: number, dy: number, now: number, dt: number): void {
+    const cape = view.cape!;
+    const distance = Math.hypot(dx, dy);
+    // Işınlanma (gol sonrası diziliş) pelerini savurmasın
+    const speed = distance > 40 ? 0 : distance / Math.max(1, dt);
+    view.capeSpeed += (speed - view.capeSpeed) * Math.min(1, dt / 120);
+    let target = view.capeAngle;
+    if (speed > 0.02) target = Math.atan2(dy, dx) + Math.PI / 2;
+    else target = view.capeAngle * (1 - Math.min(1, dt / 900)); // yavaşça aşağı sark
+    let delta = target - view.capeAngle;
+    delta = Math.atan2(Math.sin(delta), Math.cos(delta));
+    view.capeAngle += delta * Math.min(1, dt / 110);
+    const reduced = this.deps.reducedMotion;
+    const run = Math.min(1, view.capeSpeed / 0.25);
+    const flutter = reduced ? 0 : Math.sin(now / (70 - run * 25) + view.id) * (0.03 + run * 0.06);
+    cape.setRotation(view.capeAngle + flutter * 0.6);
+    cape.setScale((1 / TEX) * (1 - run * 0.12 + flutter * 0.4), (1 / TEX) * (0.82 + run * 0.32 + flutter));
   }
 
   /** Ekran boyutu değişince: sahayı sığdır, yazıları kamera yakınlığına göre keskinleştir. */
@@ -404,6 +437,7 @@ export class MatchScene extends Phaser.Scene {
       this.applyPowerVisuals(view, remote, x, y, now, dt);
       view.shadow.setVisible(true).setPosition(x + 3, y + 4).setDisplaySize(PLAYER.radius * 2.7 * view.scale, PLAYER.radius * 2.7 * view.scale);
       view.name.setVisible(true).setPosition(x, y + PLAYER.radius * view.scale + 6);
+      if (view.cape) this.updateCape(view, x - view.lastX, y - view.lastY, now, dt);
       view.lastX = x;
       view.lastY = y;
 
